@@ -19,7 +19,11 @@
   "exclude_channels": [],
   "force_include_urls": [
     "http://31.148.48.15/Russkiy_Detektiv/index.m3u8",
-    "http://stream.mcquack.net/204/index.m3u8"
+    "http://stream.mcquack.net/204/index.m3u8",
+    "https://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIA1/variant.m3u8",
+    "https://streaming.televizor-24-tochka.ru/live/5.m3u8",
+    "https://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIA24/variant.m3u8",
+    "https://streaming.televizor-24-tochka.ru/live/10.m3u8"
   ],
   "priority_channels": [
     "Первый канал", "НТВ", "Россия 1", "Россия 24", "Матч ТВ", "СТС",
@@ -35,6 +39,20 @@
   "decode_timeout_seconds": 15,
   "black_check": true,
   "black_check_seconds": 8,
+  "ru_monitor_url": "https://chelslava.github.io/iptv-ru-monitor/ru/streams.json",
+  "ru_monitor_enabled": true,
+  "ru_monitor_min_score": 50,
+  "trusted_source_prefixes": [
+    "https://zabava-htlive.cdn.ngenix.net/",
+    "http://zabava-htlive.cdn.ngenix.net/",
+    "https://streaming.televizor-24-tochka.ru/",
+    "http://streaming.televizor-24-tochka.ru/",
+    "https://flussonic.mkpnet.ru/",
+    "http://flussonic.mkpnet.ru/",
+    "http://31.148.48.15/",
+    "http://31.148.5.241/",
+    "http://31.131."
+  ],
   "static_check": true,
   "static_frame_first_second": 3,
   "static_frame_interval_seconds": 20,

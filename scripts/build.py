@@ -50,7 +50,18 @@ COUNTRY_TAGS = {
 }
 IGNORED_PARENS = {'архив', 'archive', 'архивная версия', 'запись', 'recap'}
 BAD_CHARS_RE = re.compile(r'[^\w ]+', re.UNICODE)
+EKANON_RE = re.compile(r'\.E\.F', re.IGNORECASE)
+EKANON_TAIL_RE = re.compile(r'[0-9. ]*')
 SPACE_RE = re.compile(r'\s+')
+
+REASON_LABELS = {
+    'probe': 'Не проходит проверку',
+    'decode': 'Не декодируется',
+    'black': 'Черный экран',
+    'static': 'Застывший кадр',
+    'hls': 'Просроченный или архив',
+    '': 'Недоступен',
+}
 
 DEFAULT_UA = (
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
@@ -97,9 +108,22 @@ def canonical_key(value: str) -> str:
     return ''.join(char for char in (value or '').lower() if char.isalnum())
 
 
+def strip_ekanon_prefix(text: str) -> str:
+    """Убирает мусорные префиксы E-Kanon до реального названия канала."""
+    matches = list(EKANON_RE.finditer(text[:100]))
+    if not matches:
+        return text
+    end = matches[-1].end()
+    if any('\u0400' <= char <= '\u04ff' for char in text[:end]):
+        return text
+    tail = EKANON_TAIL_RE.match(text[end:])
+    return text[end + (tail.end() if tail else 0):].lstrip()
+
+
 def clean_official(value: str) -> str:
     """Читаемое имя: убирает HD/гео/сдвиг, но сохраняет регион в скобках."""
     text = (value or '').strip()
+    text = strip_ekanon_prefix(text)
     text = MARK_RE.sub(' ', text)
     text = SHIFT_RE.sub(' ', text)
     text = SQUARE_RE.sub(' ', text)
@@ -297,6 +321,8 @@ class Channel:
     tvg_shift: int = 0
     forced: bool = False
     reject_reason: str = ''
+    trust_source: str = ''
+    monitor_score: float = 0
     attrs: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -326,8 +352,30 @@ def channel_to_state(channel: Channel) -> dict:
         'score': channel.score,
         'alive': channel.score >= 0,
         'reject_reason': channel.reject_reason,
+        'trust_source': channel.trust_source,
+        'monitor_score': channel.monitor_score,
         'last_seen': datetime.now(timezone.utc).isoformat(),
     }
+
+
+def load_ru_monitor(settings: dict) -> dict[str, dict]:
+    """Проверки из российской сети (home-ru) как авторитетный источник."""
+    url = settings.get('ru_monitor_url', '')
+    if not url or not settings.get('ru_monitor_enabled', True):
+        return {}
+    try:
+        raw = json.loads(fetch_text(url, timeout=60))
+    except Exception as error:
+        log(f'EPG-монитор RU недоступен: {error}')
+        return {}
+    result: dict[str, dict] = {}
+    for item in raw:
+        stream_url = (item.get('url') or '').strip()
+        if not stream_url:
+            continue
+        result[stream_url] = item
+    log(f'Монитор RU: {len(result)} потоков с адресами')
+    return result
 
 
 def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
@@ -364,6 +412,8 @@ def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
                 epg_score=float(item.get('epg_score', 0) or 0),
                 score=int(item.get('score', -1)),
                 reject_reason=item.get('reject_reason', ''),
+                trust_source=item.get('trust_source', ''),
+                monitor_score=float(item.get('monitor_score', 0)),
             )
         )
     log(f'Из состояния восстановлено потоков: {len(restored)}')
@@ -795,25 +845,53 @@ def decode_frame_ok(channel: Channel, settings: dict) -> bool:
 
 
 def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> None:
-    if no_probe:
-        for channel in channels:
-            channel.score = 1
-        return
-    for channel in channels:
+    monitor = settings.get('_ru_monitor', {})
+    prefixes = tuple(settings.get('trusted_source_prefixes', []))
+
+    def mark_trusted(channel: Channel) -> None:
         if channel.forced:
+            channel.trust_source = 'whitelist'
+            channel.score = 1
+            return
+        entry = monitor.get(channel.url.strip())
+        if (
+            entry
+            and entry.get('included') is True
+            and float(entry.get('score') or 0) >= int(settings.get('ru_monitor_min_score', 50))
+        ):
+            channel.trust_source = 'monitor'
+            channel.monitor_score = float(entry.get('score') or 0)
+            channel.score = 1000 + channel.monitor_score
+            if entry.get('ua_required') and not channel.user_agent:
+                channel.user_agent = DEFAULT_UA
+            return
+        if prefixes and channel.url.startswith(prefixes):
+            channel.trust_source = 'trusted'
+            channel.score = 500
+
+    for channel in channels:
+        mark_trusted(channel)
+        if no_probe and not channel.trust_source:
             channel.score = 1
 
+    if no_probe:
+        return
+
+    checkable = [channel for channel in channels if not channel.trust_source]
+    trusted_count = len(channels) - len(checkable)
+    if trusted_count:
+        log(f'Доверенных потоков без облачной проверки: {trusted_count}')
+
     workers = int(settings.get('parallel', 16))
-    log(f'Проверяю {len(channels)} потоков ({workers} параллельно) через ffprobe…')
+    log(f'Проверяю {len(checkable)} потоков ({workers} параллельно) через ffprobe…')
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        to_check = [channel for channel in channels if not channel.forced]
-        futures = {pool.submit(probe_with_retry, channel, settings): channel for channel in to_check}
+        futures = {pool.submit(probe_with_retry, channel, settings): channel for channel in checkable}
         for future in as_completed(futures):
             futures[future].score = future.result()
             if futures[future].score < 0:
                 futures[future].reject_reason = 'probe'
-    alive = [channel for channel in channels if channel.score >= 0]
-    log(f'Живых потоков после ffprobe: {len(alive)} из {len(channels)}')
+    alive = [channel for channel in checkable if channel.score >= 0]
+    log(f'Живых потоков после ffprobe: {len(alive)} из {len(checkable)}')
 
     if alive and settings.get('decode_check', True):
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -824,7 +902,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
                 if not future.result():
                     futures[future].score = -1
                     futures[future].reject_reason = 'decode'
-        alive = [channel for channel in channels if channel.score >= 0]
+        alive = [channel for channel in checkable if channel.score >= 0]
         log(f'Живых потоков после декодирования кадра: {len(alive)}')
 
     if alive and settings.get('black_check', True):
@@ -836,7 +914,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
                 if not future.result():
                     futures[future].score = -1
                     futures[future].reject_reason = 'black'
-        alive = [channel for channel in channels if channel.score >= 0]
+        alive = [channel for channel in checkable if channel.score >= 0]
         log(f'Живых потоков после проверки на чёрный экран: {len(alive)}')
 
     if alive and settings.get('static_check', True):
@@ -851,7 +929,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
                     futures[future].reject_reason = 'static'
                     static_rejected += 1
         settings['_static_rejected'] = static_rejected
-        alive = [channel for channel in channels if channel.score >= 0]
+        alive = [channel for channel in checkable if channel.score >= 0]
         log(f'Живых потоков после проверки на статику: {len(alive)} '
             f'(отсеяно {static_rejected})')
 
@@ -865,7 +943,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
                     futures[future].score = -1
                     futures[future].reject_reason = 'hls'
         log(f'Живых потоков после проверки HLS: '
-            f'{sum(1 for channel in channels if channel.score >= 0)}')
+            f'{sum(1 for channel in checkable if channel.score >= 0)}')
 
 
 def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, base_url: str) -> None:
@@ -924,6 +1002,10 @@ def write_status(prepared: list[dict], output_dir: Path, report: dict) -> None:
         f"Резервных потоков в плейлисте: {report['backup_streams']}",
         f"Отслеживается потоков всего: {report['tracked_streams']}",
         f"Отсеяно статикой: {report['static_rejected']}",
+        f"Подтверждено монитором RU: {report['monitor_trusted']}",
+        f"Доверенных источников: {report['trusted_sources']}",
+        f"Белый список: {report['whitelisted']}",
+        f"Проверено облаком: {report['live_streams'] - report['monitor_trusted'] - report['trusted_sources'] - report['whitelisted']}",
         f"Из них сейчас нерабочих: {report['tracked_dead']}",
         f"Каналов без рабочего потока: {len(dead)}",
         '',
@@ -944,7 +1026,8 @@ def write_rejected(channels: list[Channel], output_dir: Path) -> None:
 
     lines = [
         '#EXTM3U',
-        '# Причины: probe, decode, black, static, hls',
+        '# Причины: Не проходит проверку, Не декодируется, Черный экран, '
+        'Застывший кадр, Просроченный или архив, Недоступен',
     ]
     rejected = [channel for channel in channels if channel.score < 0]
     rejected.sort(
@@ -955,7 +1038,7 @@ def write_rejected(channels: list[Channel], output_dir: Path) -> None:
     )
     for channel in rejected:
         name = channel.official_name or clean_official(channel.name)
-        reason = channel.reject_reason or 'dead'
+        reason = REASON_LABELS.get(channel.reject_reason, channel.reject_reason or 'Недоступен')
         lines.append(
             f'#EXTINF:-1 group-title="{safe(reason)}" '
             f'tvg-name="{safe(name)}",{safe(name)}'
@@ -1000,6 +1083,7 @@ def main() -> int:
     args = parser.parse_args()
 
     settings = read_settings(args.config)
+    settings['_ru_monitor'] = load_ru_monitor(settings)
     source_file = ROOT / settings.get('sources_file', 'config/sources.txt')
     base_url = os.environ.get('BASE_URL') or settings.get('base_url') or (
         f'https://{settings.get("github_user", "USER")}.github.io/'
@@ -1140,7 +1224,10 @@ def main() -> int:
             best = working[0]
             base_id = best.tvg_id.split('@')[0].lower()
             official = (
-                name_overrides.get(canonical_key(best.tvg_name or best.name))
+                (
+                    name_overrides.get(canonical_key(best.tvg_name or best.name))
+                    or name_overrides.get(normalize(best.tvg_name or best.name))
+                )
                 or canonical_names.get(best.epg_id)
                 or database_names.get(base_id)
                 or (
@@ -1188,7 +1275,11 @@ def main() -> int:
                     merged[key]['streams'].append(stream)
         prepared = list(merged.values())
         for item in prepared:
-            name = name_overrides.get(canonical_key(item['name']), item['name'])
+            name = (
+                name_overrides.get(canonical_key(item['name']))
+                or name_overrides.get(normalize(item['name']))
+                or item['name']
+            )
             item['name'] = name
             for stream in item['streams']:
                 stream.official_name = name
@@ -1235,6 +1326,9 @@ def main() -> int:
             'backup_streams': sum(1 for channel in final_streams if channel.score < 0),
             'tracked_streams': len(kept),
             'static_rejected': settings.get('_static_rejected', 0),
+            'monitor_trusted': sum(1 for c in final_streams if c.trust_source == 'monitor'),
+            'trusted_sources': sum(1 for c in final_streams if c.trust_source == 'trusted'),
+            'whitelisted': sum(1 for c in final_streams if c.trust_source == 'whitelist'),
             'tracked_dead': sum(1 for channel in kept if channel.score < 0),
             'with_epg': sum(1 for item in prepared if item['streams'][0].epg_id),
             'categories': sorted({item['category'] for item in prepared}),
