@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "sources_file": "config/sources.txt",
+  "candidate_file": "config/source_candidates.txt",
+  "disabled_file": "config/disabled_sources.txt",
+  "candidate_probe_size": 8,
+  "min_new_streams": 20,
+  "min_relevant_ratio": 0.35,
+  "min_alive_ratio": 0.3,
+  "trial_days": 3,
+  "max_added_per_run": 3,
+  "min_source_alive_ratio": 0.1,
+  "min_source_days": 3,
+  "max_disabled_per_run": 2,
+  "quality_drop_threshold": 0.1
+}

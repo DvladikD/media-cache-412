@@ -1,0 +1,7 @@
+# Кандидаты для авто-смотрителя: проходят 3 дня испытательного срока перед добавлением в sources.txt
+https://raw.githubusercontent.com/IgorPolyakov/iptv-curated/main/curated.m3u
+https://raw.githubusercontent.com/SNICKERS741/SNICKERSTV/main/Snickers_TV_cable_order.m3u
+https://raw.githubusercontent.com/spookyhost1/yarr-stremio/main/src/iptv/m3u-sources/ru_televizor24.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/by.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/kz.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ua.m3u

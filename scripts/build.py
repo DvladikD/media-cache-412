@@ -1010,6 +1010,16 @@ def write_status(prepared: list[dict], output_dir: Path, report: dict) -> None:
         f"Каналов без рабочего потока: {len(dead)}",
         '',
     ]
+    watchdog_path = ROOT / 'state' / 'watchdog.json'
+    if watchdog_path.exists():
+        try:
+            watchdog = json.loads(watchdog_path.read_text(encoding='utf-8'))
+            if watchdog.get('warnings'):
+                lines.append('Авто-смотритель:')
+                lines.extend(f'- {warning}' for warning in watchdog['warnings'])
+                lines.append('')
+        except (OSError, ValueError):
+            pass
     if dead:
         lines.append('Каналы только с резервными (сейчас не отвечают):')
         lines.extend(f'- {name}' for name in dead)
@@ -1105,9 +1115,14 @@ def main() -> int:
         name_overrides = settings.get('name_overrides', {})
 
         channels: list[Channel] = []
+        disabled_file = ROOT / 'config' / 'disabled_sources.txt'
+        disabled_sources = {
+            line.strip() for line in disabled_file.read_text(encoding='utf-8').splitlines()
+            if line.strip() and not line.startswith('#')
+        } if disabled_file.exists() else set()
         for line in source_file.read_text(encoding='utf-8').splitlines():
             url = line.strip()
-            if not url or url.startswith('#'):
+            if not url or url.startswith('#') or url in disabled_sources:
                 continue
             try:
                 if url.startswith(('http://', 'https://')):
