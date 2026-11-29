@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-11-29T07:44:08.923101+00:00",
-  "channels": 543,
-  "streams": 811,
-  "live_streams": 811,
+  "generated_at": "2026-11-29T13:33:26.969592+00:00",
+  "channels": 450,
+  "streams": 649,
+  "live_streams": 649,
   "backup_streams": 0,
-  "tracked_streams": 2450,
-  "tracked_dead": 1557,
-  "with_epg": 146,
+  "tracked_streams": 2387,
+  "tracked_dead": 1699,
+  "with_epg": 118,
   "categories": [
     "ДНР",
     "Детям",
@@ -18,7 +18,6 @@
     "Познавательное",
     "Развлечения",
     "Религия",
-    "Россия",
     "СНГ",
     "Спорт"
   ],
