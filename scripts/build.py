@@ -833,6 +833,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
         log(f'Живых потоков после проверки на чёрный экран: {len(alive)}')
 
     if alive and settings.get('static_check', True):
+        static_rejected = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {
                 pool.submit(static_frame_ok, channel, settings): channel for channel in alive
@@ -840,8 +841,11 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             for future in as_completed(futures):
                 if not future.result():
                     futures[future].score = -1
+                    static_rejected += 1
+        settings['_static_rejected'] = static_rejected
         alive = [channel for channel in channels if channel.score >= 0]
-        log(f'Живых потоков после проверки на статику: {len(alive)}')
+        log(f'Живых потоков после проверки на статику: {len(alive)} '
+            f'(отсеяно {static_rejected})')
 
     if alive and settings.get('hls_check', True):
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -910,6 +914,7 @@ def write_status(prepared: list[dict], output_dir: Path, report: dict) -> None:
         f"Рабочих потоков: {report['live_streams']}",
         f"Резервных потоков в плейлисте: {report['backup_streams']}",
         f"Отслеживается потоков всего: {report['tracked_streams']}",
+        f"Отсеяно статикой: {report['static_rejected']}",
         f"Из них сейчас нерабочих: {report['tracked_dead']}",
         f"Каналов без рабочего потока: {len(dead)}",
         '',
@@ -1192,6 +1197,7 @@ def main() -> int:
             'live_streams': sum(1 for channel in final_streams if channel.score >= 0),
             'backup_streams': sum(1 for channel in final_streams if channel.score < 0),
             'tracked_streams': len(kept),
+            'static_rejected': settings.get('_static_rejected', 0),
             'tracked_dead': sum(1 for channel in kept if channel.score < 0),
             'with_epg': sum(1 for item in prepared if item['streams'][0].epg_id),
             'categories': sorted({item['category'] for item in prepared}),
