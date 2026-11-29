@@ -12,5 +12,14 @@
   "min_source_alive_ratio": 0.1,
   "min_source_days": 3,
   "max_disabled_per_run": 2,
-  "quality_drop_threshold": 0.1
+  "quality_drop_threshold": 0.1,
+  "discovery_enabled": true,
+  "discovery_max_per_run": 10,
+  "discovery_stream_prefixes": ["ru", "by", "ua", "kz"],
+  "discovery_queries": [
+    "extension:m3u \"Первый канал\"",
+    "extension:m3u8 \"Россия 1\"",
+    "extension:m3u \"Новороссия ТВ\"",
+    "topic:iptv-ru extension:m3u"
+  ]
 }

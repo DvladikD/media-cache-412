@@ -323,6 +323,7 @@ class Channel:
     reject_reason: str = ''
     trust_source: str = ''
     monitor_score: float = 0
+    alive_days: int = 0
     attrs: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -354,6 +355,7 @@ def channel_to_state(channel: Channel) -> dict:
         'reject_reason': channel.reject_reason,
         'trust_source': channel.trust_source,
         'monitor_score': channel.monitor_score,
+        'alive_days': channel.alive_days,
         'last_seen': datetime.now(timezone.utc).isoformat(),
     }
 
@@ -414,6 +416,7 @@ def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
                 reject_reason=item.get('reject_reason', ''),
                 trust_source=item.get('trust_source', ''),
                 monitor_score=float(item.get('monitor_score', 0)),
+                alive_days=int(item.get('alive_days', 0) or 0),
             )
         )
     log(f'Из состояния восстановлено потоков: {len(restored)}')
@@ -946,6 +949,28 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             f'{sum(1 for channel in checkable if channel.score >= 0)}')
 
 
+def stability_key(channel: Channel, settings: dict) -> tuple:
+    """Стабильные и проверенные потоки идут первыми."""
+    reputation = settings.get('_source_reputation', {}).get(channel.source, {})
+    trust_rank = {
+        'monitor': 5,
+        'whitelist': 4,
+        'trusted': 3,
+    }.get(channel.trust_source, 2 if channel.score >= 0 else 0)
+    priority_names = settings.get('_priority_names', set())
+    return (
+        trust_rank,
+        min(int(channel.alive_days), 30),
+        round(float(channel.monitor_score), 2),
+        round(float(reputation.get('alive_ratio', 0) or 0), 3),
+        int(reputation.get('days', 0) or 0),
+        channel.norm_name in priority_names,
+        channel.epg_score,
+        bool(channel.epg_id),
+        max(0, int(channel.score)),
+    )
+
+
 def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, base_url: str) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     epg_sources = list(settings.get('extra_epg_urls', []))
@@ -969,8 +994,6 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
         attrs = [f'ch-number="{channel.ch_number}"']
         if channel.epg_id:
             attrs.append(f'tvg-id="{safe(channel.epg_id)}"')
-        if channel.tvg_shift:
-            attrs.append(f'tvg-shift="{channel.tvg_shift}"')
         attrs.append(f'tvg-name="{safe(name)}"')
         if channel.logo and not (
             channel.epg_id and settings.get('use_epg_logo_for_matched', False)
@@ -1109,6 +1132,16 @@ def main() -> int:
         token_index = build_token_index(name_to_ids)
         priority_names = {canonical_key(name) for name in settings.get('priority_channels', [])}
         excluded_names = {canonical_key(name) for name in settings.get('exclude_channels', [])}
+        settings['_priority_names'] = priority_names
+        watchdog_state_path = ROOT / 'state' / 'watchdog.json'
+        settings['_source_reputation'] = {}
+        if watchdog_state_path.exists():
+            try:
+                settings['_source_reputation'] = json.loads(
+                    watchdog_state_path.read_text(encoding='utf-8')
+                ).get('reputation', {})
+            except ValueError:
+                pass
         canonical_names = load_canonical_names(settings)
         database_names, database_categories = load_database_names(settings)
         settings['_database_categories'] = database_categories
@@ -1186,6 +1219,11 @@ def main() -> int:
 
         log(f'После фильтрации: {len(kept)} потоков')
         check_streams(kept, settings, args.no_probe)
+        for channel in kept:
+            if channel.score >= 0:
+                channel.alive_days = min(30, channel.alive_days + 1)
+            else:
+                channel.alive_days = 0
         save_known_streams(state_path, kept)
 
         groups: dict[str, list[Channel]] = {}
@@ -1218,24 +1256,23 @@ def main() -> int:
                 candidates = list(options)
             elif publish_dead:
                 candidates.extend(channel for channel in options if channel.score < 0)
-            candidates.sort(
-                key=lambda item: (
-                    item.score >= 0,
-                    item.score,
-                    is_priority(item, priority_names),
-                    item.epg_score,
-                    bool(item.epg_id),
-                ),
-                reverse=True,
-            )
-            working = candidates[:max_streams]
+            candidates.sort(key=lambda item: stability_key(item, settings), reverse=True)
+            working: list[Channel] = []
+            unverified = 0
+            unverified_limit = max(1, int(settings.get('max_unverified_streams', 2)))
+            for stream in candidates:
+                if stream.trust_source in ('trusted', 'whitelist'):
+                    if unverified >= unverified_limit:
+                        continue
+                    unverified += 1
+                working.append(stream)
+                if len(working) >= max_streams:
+                    break
             group_epg_id = next((c.epg_id for c in working if c.epg_id), '')
-            group_shift = next((c.tvg_shift for c in working if c.tvg_shift), 0)
             for stream in working:
                 if group_epg_id:
                     stream.epg_id = group_epg_id
-                if group_shift:
-                    stream.tvg_shift = group_shift
+                stream.tvg_shift = 0
             best = working[0]
             base_id = best.tvg_id.split('@')[0].lower()
             official = (
@@ -1251,12 +1288,8 @@ def main() -> int:
                     else clean_official(best.name)
                 )
             )
-            shift_in_name = SHIFT_RE.search(official)
-            if shift_in_name and not best.tvg_shift:
-                detected = int(shift_in_name.group(1))
-                if -12 <= detected <= 12:
-                    best.tvg_shift = detected
-            official = with_source_details(official, best.name, best.tvg_shift)
+            official = clean_official(official)
+            official = with_source_details(official, best.name, 0)
             category = assign_category(best, settings)
             for stream in working:
                 stream.official_name = official

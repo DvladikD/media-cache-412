@@ -61,6 +61,8 @@
   "max_segment_age_minutes": 120,
   "min_channels": 20,
   "max_streams_per_channel": 4,
+  "max_unverified_streams": 2,
+  "include_shifted_channels": false,
   "min_sources": 1,
   "include_shifted_channels": false,
   "keep_dead_streams": false,

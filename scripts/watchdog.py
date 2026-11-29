@@ -85,6 +85,71 @@ def alive_sample(urls: list[str], size: int) -> tuple[int, int]:
     return alive, len(sample)
 
 
+def gh_api(path: str, token: str) -> object:
+    headers = {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'iptv-watchdog',
+        'X-GitHub-Api-Version': '2022-11-28',
+    }
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    with urlopen(Request('https://api.github.com' + path, headers=headers), timeout=30) as response:
+        return json.load(response)
+
+
+def raw_from_html(html_url: str) -> str:
+    match = re.match(r'https://github\.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$', html_url)
+    if not match:
+        return ''
+    owner, repo, branch, path = match.groups()
+    if not path.lower().endswith(('.m3u', '.m3u8')):
+        return ''
+    return f'https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}'
+
+
+def discover_candidates(config: dict, known: set[str], existing: set[str]) -> list[str]:
+    """Ищет новые плейлисты через GitHub Code Search и каталог iptv-org/streams."""
+    import os
+    from urllib.parse import quote
+
+    token = os.environ.get('GITHUB_TOKEN', '')
+    found: list[str] = []
+    if not config.get('discovery_enabled', True):
+        return found
+    if not token:
+        log('GITHUB_TOKEN не найден — пропускаю discovery')
+        return found
+
+    for query in config.get('discovery_queries', []):
+        if len(found) >= int(config.get('discovery_max_per_run', 10)):
+            break
+        try:
+            result = gh_api('/search/code?q=' + quote(query) + '&per_page=20', token)
+        except Exception as error:
+            log(f'Code Search недоступен ({query[:40]}): {str(error)[:120]}')
+            continue
+        for item in result.get('items', []):
+            raw = raw_from_html(item.get('html_url', ''))
+            if raw and raw not in known and raw not in existing and raw not in found:
+                found.append(raw)
+
+    try:
+        listing = gh_api('/repos/iptv-org/iptv/contents/streams', token)
+    except Exception as error:
+        log(f'Каталог iptv-org/streams недоступен: {str(error)[:120]}')
+        listing = []
+    prefixes = tuple(config.get('discovery_stream_prefixes', ('ru', 'by', 'ua', 'kz')))
+    for item in listing if isinstance(listing, list) else []:
+        name = item.get('name', '')
+        if not name.endswith(('.m3u', '.m3u8')) or not name.lower().startswith(prefixes):
+            continue
+        raw = item.get('download_url', '')
+        if raw and raw not in known and raw not in existing and raw not in found:
+            found.append(raw)
+
+    return found[:int(config.get('discovery_max_per_run', 10))]
+
+
 def main() -> int:
     config = load_json(ROOT / 'config' / 'watchdog.json', {})
     if not config.get('enabled', True):
@@ -115,6 +180,15 @@ def main() -> int:
     else:
         known = {item.get('url', '') for item in known_payload}
         stream_items = known_payload
+
+    discovered = discover_candidates(
+        config, known, set(candidates) | set(sources) | disabled
+    )
+    if discovered:
+        candidates.extend(discovered)
+        candidates_file.write_text('\n'.join(candidates) + '\n', encoding='utf-8')
+        log(f'Обнаружено новых кандидатов: {len(discovered)}')
+    state['discovered'] = discovered
 
     now = datetime.now(timezone.utc)
     added: list[str] = []
