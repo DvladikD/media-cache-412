@@ -92,6 +92,11 @@ def kept_parentheses(value: str) -> list[str]:
     return result
 
 
+def canonical_key(value: str) -> str:
+    """Ключ для слияния имён: «ТВ3», «ТВ-3» и «ТВ 3» дают один ключ."""
+    return ''.join(char for char in (value or '').lower() if char.isalnum())
+
+
 def clean_official(value: str) -> str:
     """Читаемое имя: убирает HD/гео/сдвиг, но сохраняет регион в скобках."""
     text = (value or '').strip()
@@ -577,7 +582,7 @@ def is_blocked(channel: Channel, settings: dict) -> bool:
 
 
 def is_priority(channel: Channel, wanted: set[str]) -> bool:
-    return channel.norm_name in wanted or normalize(channel.name) in wanted
+    return canonical_key(channel.tvg_name or channel.name) in wanted
 
 
 def in_focus(channel: Channel, settings: dict) -> bool:
@@ -688,6 +693,43 @@ def black_frame_ok(channel: Channel, settings: dict) -> bool:
     return 'black_start:' not in result.stderr
 
 
+def static_frame_ok(channel: Channel, settings: dict) -> bool:
+    """Отсекает потоки с застывшей рекламной картинкой вместо эфира."""
+    def frame(at_second: int) -> bytes | None:
+        command = [
+            'ffmpeg', '-v', 'error',
+            '-user_agent', channel.user_agent or settings.get('user_agent', DEFAULT_UA),
+            '-ss', str(at_second),
+            '-i', channel.url,
+            '-frames:v', '1',
+            '-vf', 'scale=32:18,format=gray',
+            '-f', 'rawvideo', '-',
+        ]
+        if channel.referrer:
+            command.insert(4, '-headers')
+            command.insert(5, f'Referer: {channel.referrer}\r\n')
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                timeout=int(settings.get('decode_timeout_seconds', 15)),
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+        if result.returncode != 0:
+            return None
+        return result.stdout[:576] if len(result.stdout) >= 576 else None
+
+    first_at = int(settings.get('static_frame_first_second', 3))
+    second_at = first_at + int(settings.get('static_frame_interval_seconds', 7))
+    first = frame(first_at)
+    second = frame(second_at)
+    if first is None or second is None:
+        return True  # проверить не удалось — не наказываем поток
+    difference = sum(abs(a - b) for a, b in zip(first, second)) / len(first)
+    return difference >= float(settings.get('static_diff_threshold', 2.0))
+
+
 def hls_freshness_ok(channel: Channel, settings: dict) -> bool:
     """Отсекает VOD/заглушки и сильно просроченные HLS-плейлисты."""
     url = channel.url
@@ -789,6 +831,17 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
                     futures[future].score = -1
         alive = [channel for channel in channels if channel.score >= 0]
         log(f'Живых потоков после проверки на чёрный экран: {len(alive)}')
+
+    if alive and settings.get('static_check', True):
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(static_frame_ok, channel, settings): channel for channel in alive
+            }
+            for future in as_completed(futures):
+                if not future.result():
+                    futures[future].score = -1
+        alive = [channel for channel in channels if channel.score >= 0]
+        log(f'Живых потоков после проверки на статику: {len(alive)}')
 
     if alive and settings.get('hls_check', True):
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -918,8 +971,8 @@ def main() -> int:
         by_id, raw_by_id, xml_by_id, tv_attrs = load_epg_channels(epg_path)
         name_to_ids, _name_keys = build_name_index(by_id)
         token_index = build_token_index(name_to_ids)
-        priority_names = {normalize(name) for name in settings.get('priority_channels', [])}
-        excluded_names = {normalize(name) for name in settings.get('exclude_channels', [])}
+        priority_names = {canonical_key(name) for name in settings.get('priority_channels', [])}
+        excluded_names = {canonical_key(name) for name in settings.get('exclude_channels', [])}
         canonical_names = load_canonical_names(settings)
         database_names, database_categories = load_database_names(settings)
         settings['_database_categories'] = database_categories
@@ -963,7 +1016,7 @@ def main() -> int:
         for channel in channels:
             if is_blocked(channel, settings):
                 continue
-            if channel.norm_name in excluded_names or normalize(channel.name) in excluded_names:
+            if canonical_key(channel.tvg_name or channel.name) in excluded_names:
                 continue
             url_key = channel.url.strip()
             if not url_key or url_key in seen_urls:
@@ -996,7 +1049,7 @@ def main() -> int:
 
         groups: dict[str, list[Channel]] = {}
         for channel in kept:
-            group_key = channel.norm_name
+            group_key = canonical_key(channel.tvg_name or channel.name)
             if channel.tvg_shift:
                 group_key = f'{group_key}|{channel.tvg_shift:+d}'
             groups.setdefault(group_key, []).append(channel)
@@ -1045,7 +1098,7 @@ def main() -> int:
             best = working[0]
             base_id = best.tvg_id.split('@')[0].lower()
             official = (
-                name_overrides.get(norm_name)
+                name_overrides.get(canonical_key(best.tvg_name or best.name))
                 or canonical_names.get(best.epg_id)
                 or database_names.get(base_id)
                 or (
@@ -1068,21 +1121,21 @@ def main() -> int:
             prepared.append({'name': official, 'category': category, 'streams': working})
 
         epg_by_name = {
-            normalize(item['name']): item['streams'][0].epg_id
+            canonical_key(item['name']): item['streams'][0].epg_id
             for item in prepared
             if item['streams'][0].epg_id
         }
         for item in prepared:
             if item['streams'][0].epg_id:
                 continue
-            inherited = epg_by_name.get(normalize(item['name']))
+            inherited = epg_by_name.get(canonical_key(item['name']))
             if inherited:
                 for stream in item['streams']:
                     stream.epg_id = inherited
 
         merged: dict[str, dict] = {}
         for item in prepared:
-            key = normalize(item['name'])
+            key = canonical_key(item['name'])
             if key not in merged:
                 merged[key] = item
                 continue
@@ -1093,7 +1146,7 @@ def main() -> int:
                     merged[key]['streams'].append(stream)
         prepared = list(merged.values())
         for item in prepared:
-            name = name_overrides.get(normalize(item['name']), item['name'])
+            name = name_overrides.get(canonical_key(item['name']), item['name'])
             item['name'] = name
             for stream in item['streams']:
                 stream.official_name = name

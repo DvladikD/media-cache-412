@@ -35,6 +35,10 @@
   "decode_timeout_seconds": 15,
   "black_check": true,
   "black_check_seconds": 8,
+  "static_check": true,
+  "static_frame_first_second": 3,
+  "static_frame_interval_seconds": 7,
+  "static_diff_threshold": 2.0,
   "hls_check": true,
   "max_segment_age_minutes": 120,
   "min_channels": 20,
@@ -47,18 +51,18 @@
   "canonical_names_url": "https://raw.githubusercontent.com/iptv-org/epg/master/sites/epg.iptvx.one/epg.iptvx.one.channels.xml",
   "channels_csv_url": "https://raw.githubusercontent.com/iptv-org/database/master/data/channels.csv",
   "tvg_id_category_suffixes": {
-    ".ru@": "Россия",
+    ".ru@": "Общие",
     ".by@": "СНГ", ".ua@": "СНГ", ".md@": "СНГ", ".am@": "СНГ",
     ".az@": "СНГ", ".ge@": "СНГ", ".kz@": "СНГ", ".kg@": "СНГ",
     ".tj@": "СНГ", ".tm@": "СНГ", ".uz@": "СНГ", ".mn@": "СНГ"
   },
   "country_categories": {
-    "RU": "Россия",
+    "RU": "Общие",
     "BY": "СНГ", "UA": "СНГ", "MD": "СНГ", "AM": "СНГ", "AZ": "СНГ",
     "GE": "СНГ", "KZ": "СНГ", "KG": "СНГ", "TJ": "СНГ", "TM": "СНГ", "UZ": "СНГ", "MN": "СНГ"
   },
   "category_map": {
-    "general": "Общие", "общие": "Общие", "russia": "Россия", "россия": "Россия",
+    "general": "Общие", "общие": "Общие", "russia": "Общие", "россия": "Общие",
     "belarus": "СНГ", "беларусь": "СНГ", "ukraine": "СНГ", "украина": "СНГ",
     "молдова": "СНГ", "moldova": "СНГ",
     "днр": "ДНР", "донецк": "ДНР", "донец": "ДНР", "донбасс": "ДНР", "новороссия": "ДНР",
@@ -78,13 +82,13 @@
     "lifestyle": "Досуг", "религия": "Религия", "religion": "Религия"
   },
   "category_order": [
-    "Общие", "Россия", "ДНР", "СНГ",
+    "Общие", "ДНР", "СНГ",
     "Новости", "Спорт", "Кино", "Развлечения", "Детям",
     "Познавательное", "Музыка", "Досуг", "Религия", "Прочее"
   ],
   "default_category": "Общие",
   "cng_category": "СНГ",
-  "russian_category": "Россия",
+  "russian_category": "Общие",
   "topic_categories": ["Новости", "Спорт", "Кино", "Детям", "Музыка", "Развлечения", "Познавательное", "Досуг", "Религия"],
   "database_category_map": {
     "news": "Новости", "business": "Новости", "weather": "Новости",
@@ -152,6 +156,7 @@
     "звезда": "Звезда",
     "первый республиканский": "Первый Республиканский (ДНР)",
     "русский детектив": "Русский детектив",
+    "тв3": "ТВ-3",
     "россия 24": "Россия 24",
     "россия-24": "Россия 24",
     "семейный теле сигнал": "СТС"
