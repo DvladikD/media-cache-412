@@ -55,6 +55,7 @@ https://DvladikD.github.io/media-cache-412/playlist.m3u
 
 - Плейлист: `https://DvladikD.github.io/media-cache-412/playlist.m3u`
 - Статус: `https://DvladikD.github.io/media-cache-412/status.txt`
+- Отсеянные потоки с причиной: `https://DvladikD.github.io/media-cache-412/rejected.m3u`
 - Отчёт: `https://DvladikD.github.io/media-cache-412/report.json`
 - Запуски: `https://github.com/DvladikD/media-cache-412/actions`
 - История: [CHANGELOG.md](CHANGELOG.md)

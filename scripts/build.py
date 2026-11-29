@@ -296,6 +296,7 @@ class Channel:
     ch_number: int = 0
     tvg_shift: int = 0
     forced: bool = False
+    reject_reason: str = ''
     attrs: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -324,6 +325,7 @@ def channel_to_state(channel: Channel) -> dict:
         'epg_score': channel.epg_score,
         'score': channel.score,
         'alive': channel.score >= 0,
+        'reject_reason': channel.reject_reason,
         'last_seen': datetime.now(timezone.utc).isoformat(),
     }
 
@@ -361,6 +363,7 @@ def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
                 epg_id=item.get('epg_id', ''),
                 epg_score=float(item.get('epg_score', 0) or 0),
                 score=int(item.get('score', -1)),
+                reject_reason=item.get('reject_reason', ''),
             )
         )
     log(f'Из состояния восстановлено потоков: {len(restored)}')
@@ -807,6 +810,8 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
         futures = {pool.submit(probe_with_retry, channel, settings): channel for channel in to_check}
         for future in as_completed(futures):
             futures[future].score = future.result()
+            if futures[future].score < 0:
+                futures[future].reject_reason = 'probe'
     alive = [channel for channel in channels if channel.score >= 0]
     log(f'Живых потоков после ffprobe: {len(alive)} из {len(channels)}')
 
@@ -818,6 +823,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             for future in as_completed(futures):
                 if not future.result():
                     futures[future].score = -1
+                    futures[future].reject_reason = 'decode'
         alive = [channel for channel in channels if channel.score >= 0]
         log(f'Живых потоков после декодирования кадра: {len(alive)}')
 
@@ -829,6 +835,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             for future in as_completed(futures):
                 if not future.result():
                     futures[future].score = -1
+                    futures[future].reject_reason = 'black'
         alive = [channel for channel in channels if channel.score >= 0]
         log(f'Живых потоков после проверки на чёрный экран: {len(alive)}')
 
@@ -841,6 +848,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             for future in as_completed(futures):
                 if not future.result():
                     futures[future].score = -1
+                    futures[future].reject_reason = 'static'
                     static_rejected += 1
         settings['_static_rejected'] = static_rejected
         alive = [channel for channel in channels if channel.score >= 0]
@@ -855,6 +863,7 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             for future in as_completed(futures):
                 if not future.result():
                     futures[future].score = -1
+                    futures[future].reject_reason = 'hls'
         log(f'Живых потоков после проверки HLS: '
             f'{sum(1 for channel in channels if channel.score >= 0)}')
 
@@ -926,6 +935,34 @@ def write_status(prepared: list[dict], output_dir: Path, report: dict) -> None:
         lines.append('Все каналы имеют хотя бы один рабочий поток.')
     (output_dir / 'status.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     log(f'Статус записан: {len(dead)} каналов без рабочего потока')
+
+
+def write_rejected(channels: list[Channel], output_dir: Path) -> None:
+    """Публикует список отсеянных потоков с причиной — для ручной проверки."""
+    def safe(value: str) -> str:
+        return value.replace('"', "'")
+
+    lines = [
+        '#EXTM3U',
+        '# Причины: probe, decode, black, static, hls',
+    ]
+    rejected = [channel for channel in channels if channel.score < 0]
+    rejected.sort(
+        key=lambda channel: (
+            channel.reject_reason,
+            channel.official_name or clean_official(channel.name),
+        )
+    )
+    for channel in rejected:
+        name = channel.official_name or clean_official(channel.name)
+        reason = channel.reject_reason or 'dead'
+        lines.append(
+            f'#EXTINF:-1 group-title="{safe(reason)}" '
+            f'tvg-name="{safe(name)}",{safe(name)}'
+        )
+        lines.append(channel.url)
+    (output_dir / 'rejected.m3u').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    log(f'Список отсеянных потоков: {len(rejected)}')
 
 
 def write_epg(
@@ -1209,6 +1246,7 @@ def main() -> int:
             json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
         )
         write_status(prepared, args.output_dir, report)
+        write_rejected(kept, args.output_dir)
         log(f'Готово: {report["channels"]} каналов, {report["streams"]} потоков, '
             f'{report["with_epg"]} с EPG')
     return 0
