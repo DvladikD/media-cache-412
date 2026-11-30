@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 from dataclasses import dataclass, field
@@ -1587,7 +1588,18 @@ class _download_epg:
         self.path = directory / 'epg.xml.gz'
         epg_url = os.environ.get('EPG_URL') or self.settings['epg_url']
         log(f'Скачиваю EPG: {epg_url}')
-        fetch_binary(epg_url, self.path)
+        last_error: Exception | None = None
+        for attempt in range(3):
+            try:
+                fetch_binary(epg_url, self.path)
+                break
+            except Exception as error:
+                last_error = error
+                if attempt < 2:
+                    log(f'EPG недоступен (попытка {attempt + 1}/3): {error}; повторяю')
+                    time.sleep(5 * (attempt + 1))
+        else:
+            raise last_error or RuntimeError('Не удалось скачать EPG')
         log(f'EPG скачан: {self.path.stat().st_size // (1024 * 1024)} МБ')
         return self.path
 
