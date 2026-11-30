@@ -1,1 +1,2 @@
-# Источники, отключённые авто-смотрителем из-за низкой выживаемости потоков
+https://raw.githubusercontent.com/Zaman-Topu/Ip-tv-Collection/main/FINAL_IPTV_ACTIVE.m3u
+https://raw.githubusercontent.com/maklarenm-ux/iptv-russia/main/playlist.m3u
