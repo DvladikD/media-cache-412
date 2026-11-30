@@ -330,6 +330,7 @@ class Channel:
     trust_source: str = ''
     monitor_score: float = 0
     alive_days: int = 0
+    backup: bool = False
     last_seen: str = ''
     attrs: dict[str, str] = field(default_factory=dict)
 
@@ -1093,6 +1094,7 @@ def write_status(
         f"Проверено облаком: {report['live_streams'] - report['monitor_trusted'] - report['trusted_sources'] - report['whitelisted']}",
         f"Из них сейчас нерабочих: {report['tracked_dead']}",
         f"Каналов без рабочего потока: {len(dead)}",
+        f"Каналов, где все потоки отсеяны проверкой: {report.get('all_rejected_channels', 0)}",
         '',
     ]
     watchdog_path = ROOT / 'state' / 'watchdog.json'
@@ -1229,6 +1231,20 @@ def main() -> int:
         exclude_contains = [
             str(token).lower() for token in settings.get('exclude_name_contains', [])
         ]
+        excluded_norms = [
+            normalize(name) for name in settings.get('exclude_channels', [])
+        ]
+        excluded_norms = [item for item in excluded_norms if item]
+
+        def name_excluded(value: str) -> bool:
+            """Исключение по точному ключу и по словам названия («БСТ 24» → «БСТ»)."""
+            norm = f' {normalize(value)} '
+            return (
+                canonical_key(value) in excluded_names
+                or any(f' {item} ' in norm for item in excluded_norms)
+                or any(token in (value or '').lower() for token in exclude_contains)
+            )
+
         settings['_priority_names'] = priority_names
         settings['_priority_epg_ids'] = {
             canonical_key(name): str(epg_id)
@@ -1289,7 +1305,9 @@ def main() -> int:
         kept: list[Channel] = []
         reserve: list[Channel] = []
         excluded_channels: list[Channel] = []
-        excluded_urls: set[str] = set()
+        excluded_urls: set[str] = {
+            str(url).strip() for url in settings.get('exclude_urls', [])
+        }
         build_warnings: list[str] = []
         shifted_skipped = 0
         seen_urls: set[str] = set()
@@ -1297,16 +1315,21 @@ def main() -> int:
             if is_blocked(channel, settings):
                 continue
             raw_name = (channel.name or '') + ' ' + (channel.tvg_name or '')
-            if (
-                canonical_key(channel.tvg_name or channel.name) in excluded_names
-                or any(token in raw_name.lower() for token in exclude_contains)
-            ):
+            if name_excluded(channel.tvg_name or channel.name) or name_excluded(channel.name):
                 excluded_channels.append(channel)
                 excluded_urls.add(channel.url.strip())
                 continue
             url_key = channel.url.strip()
-            if not url_key or url_key in seen_urls or url_key in excluded_urls:
+            if not url_key or url_key in seen_urls:
                 continue
+            if url_key in excluded_urls:
+                excluded_channels.append(channel)
+                continue
+            if not channel.tvg_shift and (
+                REQ_OFFSET_RE.search(url_key) or SHIFT_BARE_RE.search(raw_name)
+            ):
+                # Состояние хранит tvg_shift=0 — проверяем сдвиг заново по URL/имени.
+                channel.tvg_shift = 1
             if not settings.get('include_shifted_channels', False) and channel.tvg_shift:
                 shifted_skipped += 1
                 continue
@@ -1329,6 +1352,14 @@ def main() -> int:
                 if epg_id:
                     channel.epg_id, channel.epg_score = epg_id, epg_score
                     kept.append(channel)
+        if settings.get('publish_without_epg', False):
+            # Пользователь подключает EPG отдельно — совпадение с телегидой
+            # не требуется для публикации рабочего потока.
+            kept_urls = {channel.url for channel in kept}
+            for channel in reserve:
+                if channel.url not in kept_urls:
+                    kept.append(channel)
+                    kept_urls.add(channel.url)
 
         if shifted_skipped:
             build_warnings.append(
@@ -1354,6 +1385,7 @@ def main() -> int:
         max_streams = int(settings.get('max_streams_per_channel', 3))
         prepared: list[dict] = []
         publish_dead = bool(settings.get('keep_dead_streams', False))
+        all_rejected_groups = 0
         min_sources = int(settings.get('min_sources', 1))
         for norm_name, options in groups.items():
             independent_sources = {
@@ -1367,9 +1399,21 @@ def main() -> int:
             ):
                 continue
             candidates = [channel for channel in options if channel.score >= 0]
+            backup_mode = False
+            if not candidates and settings.get('publish_unverified_as_backup', False):
+                # ffprobe прошёл, но позже поток провалил проверку картинки/HLS —
+                # такой поток все равно рабочий, публикуем его в конце списка.
+                fallback = [
+                    channel for channel in options
+                    if channel.reject_reason in ('decode', 'black', 'static', 'hls')
+                ]
+                if fallback:
+                    candidates = fallback
+                    backup_mode = True
             if not candidates:
                 # Канал без живого потока в плейлист не попадает,
                 # но все его URL остаются в state и проверяются в следующих запусках.
+                all_rejected_groups += 1
                 if not publish_dead:
                     continue
                 candidates = list(options)
@@ -1419,11 +1463,17 @@ def main() -> int:
             official = clean_official(official)
             official = with_source_details(official, best.name, 0)
             category = assign_category(best, settings)
+            if backup_mode:
+                category = 'Прочее'
             for stream in working:
                 stream.official_name = official
                 stream.category = category
                 stream.tvg_shift = best.tvg_shift
-            prepared.append({'name': official, 'category': category, 'streams': working})
+                stream.backup = backup_mode
+            prepared.append({
+                'name': official, 'category': category,
+                'streams': working, 'backup': backup_mode,
+            })
 
         epg_by_name = {
             canonical_key(item['name']): item['streams'][0].epg_id
@@ -1449,6 +1499,7 @@ def main() -> int:
                 if stream.url not in known_urls:
                     known_urls.add(stream.url)
                     merged[key]['streams'].append(stream)
+            merged[key]['backup'] = bool(merged[key].get('backup')) and bool(item.get('backup'))
         prepared = list(merged.values())
         for item in prepared:
             name = (
@@ -1459,7 +1510,10 @@ def main() -> int:
             item['name'] = name
             for stream in item['streams']:
                 stream.official_name = name
-            category = assign_category(item['streams'][0], settings)
+            if item.get('backup'):
+                category = 'Прочее'
+            else:
+                category = assign_category(item['streams'][0], settings)
             item['category'] = category
             for stream in item['streams']:
                 stream.category = category
@@ -1478,6 +1532,7 @@ def main() -> int:
                 if stream.url not in known_urls:
                     known_urls.add(stream.url)
                     target['streams'].append(stream)
+            target['backup'] = bool(target.get('backup')) and bool(item.get('backup'))
         prepared = list(final_merged.values())
         unverified_limit = max(1, int(settings.get('max_unverified_streams', 2)))
         for item in prepared:
@@ -1502,11 +1557,7 @@ def main() -> int:
         # Исключение действует и на финальное имя после name_overrides/EPG.
         kept_prepared: list[dict] = []
         for item in prepared:
-            final_name = item['name'].lower()
-            if (
-                canonical_key(item['name']) in excluded_names
-                or any(token in final_name for token in exclude_contains)
-            ):
+            if name_excluded(item['name']):
                 for stream in item['streams']:
                     stream.reject_reason = 'excluded'
                     stream.score = -1
@@ -1517,13 +1568,13 @@ def main() -> int:
 
         category_order = settings.get('category_order', [])
 
-        def order_key(item: dict) -> tuple[int, str]:
+        def order_key(item: dict) -> tuple[int, int, str]:
             category = item['category']
             try:
                 position = category_order.index(category)
             except ValueError:
                 position = len(category_order)
-            return position, item['name'].lower()
+            return position, 1 if item.get('backup') else 0, item['name'].lower()
 
         prepared.sort(key=order_key)
         final_streams: list[Channel] = []
@@ -1563,6 +1614,7 @@ def main() -> int:
                             if line.strip() and not line.startswith('#')]),
             'base_url': base_url,
             'build_warnings': build_warnings,
+            'all_rejected_channels': all_rejected_groups,
         }
         (args.output_dir / 'report.json').write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'

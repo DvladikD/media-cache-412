@@ -23,6 +23,8 @@ GitHub Actions обновляет плейлист 5 раз в день — 07:1
 
 В шапке плейлиста — `url-tvg` (сначала `epg.it999.ru`, затем свой `epg.xml.gz`) и `refresh="3"`. Первым каналом идёт «Обновлено: ДД.ММ ВВ:ММ МСК» с чёрным экраном — время последней сборки прямо в списке каналов.
 
+Каналы без совпавшей EPG и резервные потоки публикуются в конце категории «Прочее» — плейлист поэтому может быть большим; основные каналы остаются первыми.
+
 ## Настройки плеера (один раз)
 
 - `Settings → Provider data → Channel processing → Duplicate channels → Fold duplicate channels to a single element` (**Premium**) — объединение дубликатов и авто-переключение при ошибке; режим «by name within one category».
@@ -46,7 +48,9 @@ GitHub Actions обновляет плейлист 5 раз в день — 07:1
 - `config/sources.txt` — добавлять/удалять источники.
 - `config/settings.json`:
   - `priority_channels` / `force_include_urls` — каналы и URL, которые нельзя терять;
-  - `exclude_channels` / `exclude_words` — ручное исключение;
+  - `exclude_channels` / `exclude_words` / `exclude_urls` — ручное исключение;
+  - `publish_without_epg` / `publish_unverified_as_backup` — каналы без телегиды и резервные потоки;
+  - `max_streams_per_channel` / `max_unverified_streams` — лимиты потоков на канал;
   - `dnr_keywords`, `cng_name_keywords`, `russian_name_keywords`, `database_category_map` — категории;
   - `min_sources` — минимум независимых источников (сейчас 1);
   - `parallel`, `probe_retries`, `decode_check`, `black_check`, `hls_check` — жёсткость и скорость проверки;
