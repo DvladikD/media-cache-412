@@ -4,7 +4,7 @@
   "github_user": "ЗАМЕНИТЕ_НА_СВОЙ_LOGIN",
   "github_repo": "iptv-auto",
   "base_url": "",
-  "refresh_hours": 6,
+  "refresh_hours": 3,
   "extra_epg_urls": ["http://epg.it999.ru/epg.xml.gz"],
   "use_epg_logo_for_matched": true,
   "countries": ["RU", "BY", "UA", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"],
@@ -16,7 +16,31 @@
     "ДНР", "Донецк", "Донбасс", "Новороссия"
   ],
   "exclude_words": ["xxx", "adult", "porn", "18+", "эротик", "секс", "камасутра"],
-  "exclude_channels": [],
+  "exclude_channels": [
+    "Xorazm MTRK", "Surxondayo MTRK", "Surxondaryo MTRK", "Ruxsor TV", "MiMi TV",
+
+    "8 канал Красноярск", "Енисей", "Афонтово", "ТВК (Russia)", "Абаза ТВ",
+    "12 канал", "8 канал Новосибирск", "НТК 21", "НТМ", "НТС",
+    "БСТ", "БСТ (Башкирское спутниковое телевидение)", "Курай-ТВ", "Салям",
+    "Матур ТВ", "Ирбис ТВ", "ТНВ-Татарстан", "ТНВ-Планета (Казань)",
+    "Самара-ГИС", "НВК Саха",
+    "Грозный", "Дагестан", "Ингушетия", "Архыз 24", "Россия 1 Вайнах",
+    "Астрахань 24", "Astrahan.Ru TV", "Астрахань спорт", "Белгород 24",
+    "Мир Белогорья", "Ветта 24", "Губерния", "Истоки",
+    "Новгородское областное телевидение", "Нижний Новгород 24", "Кубань 24",
+    "Сочи24", "Сургут 24", "Якутия 24", "Т24", "Миллет", "МТВ", "ОТВ-Прим",
+    "Санкт-Петербург", "Семёрка", "ТКР", "Тонус", "Точка ТВ", "Канал-16",
+    "Ника TV", "Сварожичи"
+  ],
+  "exclude_name_contains": ["BYСТВ BYСТВ", "+3 (Омск)Пятый канал"],
+  "update_schedule_msk": ["07:15", "11:15", "15:17", "20:17", "23:17"],
+  "priority_epg_ids": {
+    "Первый канал": "pervy",
+    "НТВ": "ntv",
+    "Россия 1": "rossia1",
+    "Россия 24": "rossia24",
+    "Русский детектив": "russky-detektiv"
+  },
   "force_include_urls": [
     "http://31.148.48.15/Russkiy_Detektiv/index.m3u8",
     "http://stream.mcquack.net/204/index.m3u8",
@@ -64,7 +88,6 @@
   "max_unverified_streams": 2,
   "include_shifted_channels": false,
   "min_sources": 1,
-  "include_shifted_channels": false,
   "keep_dead_streams": false,
   "state_file": "state/known_streams.json",
   "state_max_age_days": 14,

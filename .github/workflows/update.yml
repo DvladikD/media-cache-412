@@ -2,7 +2,9 @@ name: Обновление IPTV-плейлиста
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    # 07:15, 11:15, 15:17, 20:17, 23:17 МСК (UTC+3)
+    - cron: '15 4,8 * * *'
+    - cron: '17 12,17,20 * * *'
   workflow_dispatch:
   push:
 
