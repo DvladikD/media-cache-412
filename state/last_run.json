@@ -1,36 +1,38 @@
 {
-  "generated_at": "2026-12-01T14:37:54.535600+00:00",
-  "channels": 16636,
-  "streams": 21219,
-  "live_streams": 14567,
-  "backup_streams": 6652,
-  "tracked_streams": 25616,
-  "static_rejected": 195,
+  "generated_at": "2026-12-01T21:10:06.409326+00:00",
+  "channels": 11317,
+  "streams": 14937,
+  "live_streams": 14795,
+  "backup_streams": 142,
+  "tracked_streams": 26091,
+  "static_rejected": 206,
   "monitor_trusted": 126,
   "trusted_sources": 289,
   "whitelisted": 6,
-  "tracked_dead": 10620,
-  "with_epg": 308,
+  "tracked_dead": 10771,
+  "with_epg": 174,
   "categories": [
     "ДНР",
     "Детям",
+    "Дополнение",
     "Досуг",
-    "Кино",
+    "Кино и сериалы",
     "Музыка",
     "Новости",
-    "Общие",
     "Познавательное",
-    "Прочее",
     "Развлечения",
+    "Регионы",
+    "Резерв",
     "Религия",
     "СНГ",
-    "Спорт"
+    "Спорт",
+    "Стабильные потоки"
   ],
   "sources": 39,
   "base_url": "https://DvladikD.github.io/media-cache-412/",
   "build_warnings": [
-    "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 683",
-    "Исключено вручную потоков: 531"
+    "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 622",
+    "Исключено вручную потоков: 520"
   ],
-  "all_rejected_channels": 0
+  "all_rejected_channels": 6046
 }
