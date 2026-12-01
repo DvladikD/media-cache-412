@@ -48,7 +48,13 @@ jobs:
           git add state/
           if ! git diff --cached --quiet; then
             git commit -m "chore: scheduled refresh [skip ci]"
-            git pull --rebase origin main
+            if ! git pull --rebase origin main; then
+              for file in $(git diff --name-only --diff-filter=U); do
+                git checkout --theirs "$file"
+                git add "$file"
+              done
+              GIT_EDITOR=true git rebase --continue
+            fi
             git push
           fi
 

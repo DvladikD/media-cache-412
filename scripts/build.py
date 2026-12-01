@@ -1405,7 +1405,7 @@ def main() -> int:
                 # такой поток все равно рабочий, публикуем его в конце списка.
                 fallback = [
                     channel for channel in options
-                    if channel.reject_reason in ('decode', 'black', 'static', 'hls')
+                    if channel.reject_reason in ('probe', 'decode', 'black', 'static', 'hls')
                 ]
                 if fallback:
                     candidates = fallback

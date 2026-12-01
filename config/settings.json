@@ -58,8 +58,8 @@
     "Русский детектив", "Сити Эдем КиноДетектив", "Чип и Дейл"
   ],
   "parallel": 64,
-  "probe_timeout_seconds": 10,
-  "probe_retries": 2,
+  "probe_timeout_seconds": 6,
+  "probe_retries": 1,
   "decode_check": true,
   "decode_timeout_seconds": 15,
   "black_check": true,
