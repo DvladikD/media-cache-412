@@ -1,2 +1,4 @@
 https://raw.githubusercontent.com/Zaman-Topu/Ip-tv-Collection/main/FINAL_IPTV_ACTIVE.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_smotrim.m3u
 https://raw.githubusercontent.com/maklarenm-ux/iptv-russia/main/playlist.m3u
