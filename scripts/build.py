@@ -331,6 +331,7 @@ class Channel:
     monitor_score: float = 0
     alive_days: int = 0
     backup: bool = False
+    light_check: bool = False
     last_seen: str = ''
     attrs: dict[str, str] = field(default_factory=dict)
 
@@ -865,6 +866,20 @@ def decode_frame_ok(channel: Channel, settings: dict) -> bool:
     return result.returncode == 0
 
 
+def quick_alive(channel: Channel, settings: dict) -> bool:
+    """Лёгкая проверка для каналов без EPG: ответ сервера, без ffprobe/декодирования."""
+    headers = {'User-Agent': channel.user_agent or settings.get('user_agent', DEFAULT_UA)}
+    if channel.referrer:
+        headers['Referer'] = channel.referrer
+    try:
+        with urlopen(
+            Request(channel.url, headers=headers), timeout=int(settings.get('quick_timeout_seconds', 5))
+        ) as response:
+            return response.status in (200, 206) and bool(response.read(64))
+    except Exception:
+        return False
+
+
 def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> None:
     monitor = settings.get('_ru_monitor', {})
     prefixes = tuple(settings.get('trusted_source_prefixes', []))
@@ -898,12 +913,28 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
     if no_probe:
         return
 
-    checkable = [channel for channel in channels if not channel.trust_source]
-    trusted_count = len(channels) - len(checkable)
+    untrusted = [channel for channel in channels if not channel.trust_source]
+    checkable = [channel for channel in untrusted if not channel.light_check]
+    light = [channel for channel in untrusted if channel.light_check]
+    trusted_count = len(channels) - len(untrusted)
     if trusted_count:
         log(f'Доверенных потоков без облачной проверки: {trusted_count}')
 
     workers = int(settings.get('parallel', 16))
+    if light:
+        log(f'Быстрая проверка {len(light)} потоков без EPG…')
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(quick_alive, channel, settings): channel for channel in light}
+            for future in as_completed(futures):
+                channel = futures[future]
+                if future.result():
+                    channel.score = 1
+                else:
+                    channel.score = -1
+                    channel.reject_reason = 'probe'
+        log(f'Живых после быстрой проверки: '
+            f'{sum(1 for channel in light if channel.score >= 0)} из {len(light)}')
+
     log(f'Проверяю {len(checkable)} потоков ({workers} параллельно) через ffprobe…')
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(probe_with_retry, channel, settings): channel for channel in checkable}
@@ -1342,6 +1373,7 @@ def main() -> int:
                     channel.epg_id = id_overrides[channel.epg_id]
                 kept.append(channel)
             else:
+                channel.light_check = True
                 reserve.append(channel)
 
         minimum = int(settings.get('min_channels', 20))

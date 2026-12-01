@@ -60,6 +60,7 @@
   "parallel": 64,
   "probe_timeout_seconds": 6,
   "probe_retries": 1,
+  "quick_timeout_seconds": 5,
   "decode_check": true,
   "decode_timeout_seconds": 15,
   "black_check": true,
