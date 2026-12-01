@@ -250,8 +250,15 @@ def assign_category(channel: Channel, settings: dict) -> str:
     name = normalize(f'{channel.name} {channel.official_name}')
     if any(keyword in name for keyword in settings.get('dnr_keywords', [])):
         return settings.get('dnr_category', 'ДНР')
+    if any(normalize(keyword) in name for keyword in settings.get('region_keywords', [])):
+        return settings.get('region_category', 'Регионы')
 
     cng_category = settings.get('cng_category', 'СНГ')
+
+    def unverified_fallback() -> str:
+        if channel.trust_source in ('monitor', 'trusted', 'whitelist'):
+            return settings.get('stable_category', 'Стабильные потоки')
+        return settings.get('fallback_category', 'Дополнение')
     country = channel.country.strip().upper()
     tvg_id = (channel.tvg_id or '').lower()
     epg_id = (channel.epg_id or '').lower()
@@ -297,12 +304,12 @@ def assign_category(channel: Channel, settings: dict) -> str:
         for topic, keywords in settings.get('topic_name_keywords', {}).items():
             if any(keyword in name for keyword in keywords):
                 return topic
-        return settings.get('russian_category', 'Россия')
+        return unverified_fallback()
     if mapped:
         return mapped
     if '.ru@' in tvg_id or '.ru@' in epg_id:
-        return settings.get('russian_category', 'Россия')
-    return settings.get('default_category', 'Прочее')
+        return unverified_fallback()
+    return settings.get('default_category', 'Дополнение')
 
 
 @dataclass
@@ -1437,7 +1444,7 @@ def main() -> int:
                 # такой поток все равно рабочий, публикуем его в конце списка.
                 fallback = [
                     channel for channel in options
-                    if channel.reject_reason in ('probe', 'decode', 'black', 'static', 'hls')
+                    if channel.reject_reason in ('decode', 'black', 'static', 'hls')
                 ]
                 if fallback:
                     candidates = fallback
@@ -1496,7 +1503,7 @@ def main() -> int:
             official = with_source_details(official, best.name, 0)
             category = assign_category(best, settings)
             if backup_mode:
-                category = 'Прочее'
+                category = settings.get('backup_category', 'Резерв')
             for stream in working:
                 stream.official_name = official
                 stream.category = category
@@ -1543,7 +1550,7 @@ def main() -> int:
             for stream in item['streams']:
                 stream.official_name = name
             if item.get('backup'):
-                category = 'Прочее'
+                category = settings.get('backup_category', 'Резерв')
             else:
                 category = assign_category(item['streams'][0], settings)
             item['category'] = category
