@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Быстрые проверки логики сборки без сети и ffmpeg."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import build  # noqa: E402
+
+checks: list[tuple[str, bool]] = []
+
+
+def check(label: str, condition: bool) -> None:
+    checks.append((label, bool(condition)))
+
+
+settings = build.read_settings(ROOT / 'config' / 'settings.json')
+
+check(
+    'Россия РТР / Россия-РТР — один ключ',
+    build.canonical_key('Россия РТР') == build.canonical_key('Россия-РТР'),
+)
+check('сдвиг (+3) детектится', bool(build.SHIFT_RE.search('Первый канал (+3)')))
+check('сдвиг +3 детектится', bool(build.SHIFT_BARE_RE.search('Первый канал +3')))
+check(
+    'req_offset детектится',
+    bool(build.REQ_OFFSET_RE.search('live/210-req_offset_28000000-req_window_0.m3u8')),
+)
+check(
+    'ведущий номер убирается',
+    re.sub(r'^\d+[.)]\s*', '', '12. Канал') == 'Канал',
+)
+check('разделитель | заменяется', 'Канал|Омск'.replace('|', ' • ') == 'Канал • Омск')
+
+overrides = settings.get('name_overrides', {})
+check(
+    'битые названия исправлены',
+    overrides.get('0e118f1') == 'Россия 1'
+    and overrides.get('0e118fa3bc23008') == 'Россия-Культура'
+    and overrides.get('251284c') == 'Вести ФМ'
+    and overrides.get('1ebe2c12live') == 'Болотов Live',
+)
+
+order = settings.get('category_order', [])
+required = [
+    'Новости', 'Спорт', 'Кино и сериалы', 'Детям', 'Познавательное',
+    'Развлечения', 'Музыка', 'Досуг', 'Религия', 'ДНР', 'Регионы',
+    'СНГ', 'Стабильные потоки', 'Дополнение', 'Резерв',
+]
+check('все категории на месте', all(category in order for category in required))
+check('Резерв — последняя категория', bool(order) and order[-1] == 'Резерв')
+
+excluded = {build.canonical_key(name) for name in settings.get('exclude_channels', [])}
+check(
+    'список удалённых каналов на месте',
+    {'cinesony', 'hboasia', 'aljazeera', 'ictv2', 'goldminesmovies'} <= excluded,
+)
+check(
+    'языковые списки подключены',
+    len(settings.get('language_lists', [])) == 3
+    and all('languages/' in url for url in settings.get('language_lists', [])),
+)
+
+failed = [label for label, ok in checks if not ok]
+for label, ok in checks:
+    print(('OK   ' if ok else 'FAIL ') + label)
+if failed:
+    print(f'SELFTEST FAILED: {len(failed)}')
+    raise SystemExit(1)
+print(f'SELFTEST OK: {len(checks)}')

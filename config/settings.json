@@ -5,7 +5,6 @@
   "github_repo": "iptv-auto",
   "base_url": "",
   "refresh_hours": 3,
-  "extra_epg_urls": ["http://epg.it999.ru/epg.xml.gz"],
   "use_epg_logo_for_matched": true,
   "countries": ["RU", "BY", "UA", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"],
   "tvg_id_suffixes": [".ru@", ".by@", ".ua@", ".kz@", ".am@", ".az@", ".ge@", ".kg@", ".md@", ".tj@", ".tm@", ".uz@"],
@@ -155,12 +154,6 @@
   "state_max_age_days": 14,
   "canonical_names_url": "https://raw.githubusercontent.com/iptv-org/epg/master/sites/epg.iptvx.one/epg.iptvx.one.channels.xml",
   "channels_csv_url": "https://raw.githubusercontent.com/iptv-org/database/master/data/channels.csv",
-  "tvg_id_category_suffixes": {
-    ".ru@": "Дополнение",
-    ".by@": "СНГ", ".ua@": "СНГ", ".md@": "СНГ", ".am@": "СНГ",
-    ".az@": "СНГ", ".ge@": "СНГ", ".kz@": "СНГ", ".kg@": "СНГ",
-    ".tj@": "СНГ", ".tm@": "СНГ", ".uz@": "СНГ", ".mn@": "СНГ"
-  },
   "country_categories": {
     "RU": "Дополнение",
     "BY": "СНГ", "UA": "СНГ", "MD": "СНГ", "AM": "СНГ", "AZ": "СНГ",
@@ -194,7 +187,6 @@
   ],
   "default_category": "Дополнение",
   "cng_category": "СНГ",
-  "russian_category": "Стабильные потоки",
   "region_category": "Регионы",
   "stable_category": "Стабильные потоки",
   "fallback_category": "Дополнение",
