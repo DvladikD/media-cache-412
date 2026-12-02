@@ -66,7 +66,7 @@ REASON_LABELS = {
     'hls': 'Просроченный или архив',
     'language': 'Не русский язык',
     'region': 'Региональный канал',
-    'geoblock': 'Геоблок Wink',
+    'geoblock': 'Заглушка провайдера',
     'excluded': 'Исключено вручную',
     '': 'Недоступен',
 }
@@ -1151,7 +1151,7 @@ def write_status(
         f"Каналов, где все потоки отсеяны проверкой: {report.get('all_rejected_channels', 0)}",
         f"Отсеяно по языку эфира: {report.get('language_rejected', 0)}",
         f"Отсеяно региональных каналов: {report.get('region_rejected', 0)}",
-        f"Отсеяно потоков с геоблокировкой Wink: {report.get('geoblock_rejected', 0)}",
+        f"Отсеяно потоков с заглушкой провайдера: {report.get('geoblock_rejected', 0)}",
         '',
     ]
     watchdog_path = ROOT / 'state' / 'watchdog.json'
@@ -1527,7 +1527,7 @@ def main() -> int:
         if region_skipped:
             build_warnings.append(f'Отсеяно региональных каналов: {region_skipped}')
         if geoblock_skipped:
-            build_warnings.append(f'Отсеяно потоков с геоблокировкой Wink: {geoblock_skipped}')
+            build_warnings.append(f'Отсеяно потоков с заглушкой провайдера: {geoblock_skipped}')
         log(f'После фильтрации: {len(kept)} потоков')
         check_streams(kept, settings, args.no_probe)
         for channel in kept:

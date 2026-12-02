@@ -49,7 +49,7 @@ GitHub Actions обновляет плейлист 5 раз в день — 07:1
 - `config/sources.txt` — добавлять/удалять источники.
 - `config/settings.json`:
   - `priority_channels` / `force_include_urls` — каналы и URL, которые нельзя терять;
-  - `exclude_channels` / `exclude_words` / `exclude_urls` / `url_block_patterns` — ручное исключение (по точному названию и URL, включая геоблок Wink);
+  - `exclude_channels` / `exclude_words` / `exclude_urls` / `url_block_patterns` — ручное исключение (по точному названию и URL, включая заглушки Wink, OTTClub и Cinerama);
   - `language_lists` / `language_filter_enabled` — белый список языков эфира (русский, украинский, белорусский);
   - `publish_without_epg` / `publish_unverified_as_backup` — каналы без телегиды и резервные потоки;
   - `category_order` — порядок категорий в плеере; резервные потоки попадают в последнюю категорию «Резерв»;

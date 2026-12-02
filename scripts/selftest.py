@@ -65,9 +65,13 @@ check(
     len(settings.get('language_lists', [])) == 3
     and all('languages/' in url for url in settings.get('language_lists', [])),
 )
+blocked_patterns = [str(pattern).lower() for pattern in settings.get('url_block_patterns', [])]
 check(
-    'Wink/ngenix заблокирован',
-    any('ngenix' in pattern for pattern in settings.get('url_block_patterns', [])),
+    'заглушки провайдеров заблокированы',
+    all(
+        any(marker in pattern for pattern in blocked_patterns)
+        for marker in ('ngenix', 'wink.ru', 'ott.watch', 'cinerama.uz', 'cinerama_edge')
+    ),
 )
 check(
     'новые каналы в списке удаления',
