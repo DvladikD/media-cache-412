@@ -48,7 +48,8 @@ GitHub Actions обновляет плейлист 5 раз в день — 07:1
 - `config/sources.txt` — добавлять/удалять источники.
 - `config/settings.json`:
   - `priority_channels` / `force_include_urls` — каналы и URL, которые нельзя терять;
-  - `exclude_channels` / `exclude_words` / `exclude_urls` — ручное исключение;
+  - `exclude_channels` / `exclude_words` / `exclude_urls` — ручное исключение (по точному названию);
+  - `language_lists` / `language_filter_enabled` — белый список языков эфира (русский, украинский, белорусский);
   - `publish_without_epg` / `publish_unverified_as_backup` — каналы без телегиды и резервные потоки;
   - `category_order` — порядок категорий в плеере; резервные потоки попадают в последнюю категорию «Резерв»;
   - `max_streams_per_channel` / `max_unverified_streams` — лимиты потоков на канал;

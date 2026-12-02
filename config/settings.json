@@ -30,10 +30,54 @@
     "Новгородское областное телевидение", "Нижний Новгород 24", "Кубань 24",
     "Сочи24", "Сургут 24", "Якутия 24", "Миллет", "МТВ", "ОТВ-Прим",
     "Санкт-Петербург", "Семёрка", "ТКР", "Тонус", "Точка ТВ", "Канал-16",
-    "Ника TV", "Сварожичи"
+    "Ника TV", "Сварожичи",
+
+    "Cine Sci-Fi by Pluto TV", "Cine Sony", "Cine Terror",
+    "Cine Thrillers by Pluto TV", "Cine Western (France)", "Cine Western (Spain)",
+    "Cine Western by Pluto TV", "cine.box", "Cine Catastrophe by Pluto TV",
+    "Cine d'Asie by Pluto TV", "Cine Friki", "Cine Horreur by Pluto TV",
+    "Cine Nanar", "Cine Premiere", "Cine Retro by Pluto TV",
+    "Cine Romance by Pluto TV", "Cine Romantico", "Cine 666 by Pluto TV",
+    "Cine Action by Pluto TV", "Cine Adrenalina", "Cine Amor", "Cine by Pluto TV",
+
+    "Film Cafe", "Film Now", "Film+ (Czech Republic)", "Film+ (Hungary)", "Film4",
+    "FILMBOX+ Action", "FILMBOX+ Comedy", "FILMBOX+ Emotion",
+    "FILMBOX+ Festival Cyrano De Bergerac", "FILMBOX+ Hits",
+    "FILMBOX+ Love & Crime", "FILMBOX+ One",
+    "Goldmines", "Goldmines Action", "Goldmines Bollywood", "Goldmines Movies",
+    "HBO (Czech Republic)", "HBO 2 (Czech Republic)", "HBO 2 (Poland)",
+    "HBO 2 Latin America", "HBO 3 (Czech Republic)", "HBO Asia",
+    "HBO Xtreme Latin America",
+    "iFilm 2", "iFilm Arabic", "iFilm English", "iFilm Persian",
+    "Maxcine", "Maxcine 2", "Maxcine Comedy", "Maxcine Family", "Maxcine Kids",
+
+    "100% NEWS", "Altyn Asyr", "APA Tv", "Asgabat", "Badakhshon",
+    "Qazaqstan | Казахстан", "Радио Moldova", "Radio Moldova Muzical",
+    "Radio Moldova Tineret", "ICTV Serially", "ICTV2", "Буковина", "Дніпро",
+    "Житомир", "Одеса", "Поділля", "Суми", "Тернопіль", "Чернівці",
+    "Общественное Независимое Телевидение",
+    "Alalam News Channel Syria", "Alarabiya", "Aleph News", "Alert TV",
+    "Alghadeer TV", "Alhaqeqa Aldawlia", "Alikhbaria Syria", "Almahrah TV",
+    "Altaghier TV", "ALWifak News TV", "Al Jazeera", "Al Jazeera 2",
+    "Al Jazeera Mubasher", "Al Jazeera Mubasher 24",
+    "Al Jazeera Mubasher Broadcast 2", "Al Jazeera العربية",
+    "Россия 1 Омск", "Седьмой канал Харьков", "AT5", "ATL 26",
+    "Atlanta Channel", "Atlantis Radio TV", "ATN Bangla", "ATN Bangla UK",
+    "Camu TV", "Can Tho TV", "Can Tho TV 2", "Can Tho TV 3", "Canada One",
+    "Canaf54 TV", "CAN TV19", "CAN TV21", "CAN TV27", "CAN TV36",
+    "Canal 11 (Costa Rica)", "Canal 11 (Honduras)"
   ],
   "exclude_name_contains": ["BYСТВ BYСТВ", "+3 (Омск)Пятый канал"],
   "exclude_urls": ["http://188.113.190.13/1/video.m3u8"],
+  "language_filter_enabled": true,
+  "language_lists": [
+    "https://iptv-org.github.io/iptv/languages/rus.m3u",
+    "https://iptv-org.github.io/iptv/languages/ukr.m3u",
+    "https://iptv-org.github.io/iptv/languages/bel.m3u"
+  ],
+  "language_block_cdns": [
+    "streamready.in", "jiotvimages", "dtil.tmsimg", "/streams/in/", "yupptv"
+  ],
   "update_schedule_msk": ["07:15", "11:15", "15:17", "20:17", "23:17"],
   "priority_epg_ids": {
     "Первый канал": "pervy",

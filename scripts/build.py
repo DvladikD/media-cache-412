@@ -64,6 +64,7 @@ REASON_LABELS = {
     'black': 'Черный экран',
     'static': 'Застывший кадр',
     'hls': 'Просроченный или архив',
+    'language': 'Не русский язык',
     'excluded': 'Исключено вручную',
     '': 'Недоступен',
 }
@@ -1133,6 +1134,7 @@ def write_status(
         f"Из них сейчас нерабочих: {report['tracked_dead']}",
         f"Каналов без рабочего потока: {len(dead)}",
         f"Каналов, где все потоки отсеяны проверкой: {report.get('all_rejected_channels', 0)}",
+        f"Отсеяно по языку эфира: {report.get('language_rejected', 0)}",
         '',
     ]
     watchdog_path = ROOT / 'state' / 'watchdog.json'
@@ -1163,7 +1165,10 @@ def write_status(
 
 
 def write_rejected(
-    channels: list[Channel], output_dir: Path, excluded: list[Channel] | None = None
+    channels: list[Channel],
+    output_dir: Path,
+    excluded: list[Channel] | None = None,
+    language_rejected: list[Channel] | None = None,
 ) -> None:
     """Публикует список отсеянных потоков с причиной — для ручной проверки."""
     def safe(value: str) -> str:
@@ -1172,6 +1177,9 @@ def write_rejected(
     rejected = [channel for channel in channels if channel.score < 0]
     for channel in excluded or []:
         channel.reject_reason = 'excluded'
+        channel.score = -1
+        rejected.append(channel)
+    for channel in language_rejected or []:
         channel.score = -1
         rejected.append(channel)
 
@@ -1269,17 +1277,54 @@ def main() -> int:
         exclude_contains = [
             str(token).lower() for token in settings.get('exclude_name_contains', [])
         ]
-        excluded_norms = [
-            normalize(name) for name in settings.get('exclude_channels', [])
-        ]
-        excluded_norms = [item for item in excluded_norms if item]
+
+        language_ids: set[str] = set()
+        language_names: set[str] = set()
+        if settings.get('language_filter_enabled', True):
+            for url in settings.get('language_lists', []):
+                try:
+                    text = fetch_text(url, timeout=60)
+                except Exception as error:
+                    log(f'Языковой список недоступен {url}: {error}')
+                    continue
+                for entry in parse_m3u(text, url):
+                    if entry.tvg_id:
+                        language_ids.add(entry.tvg_id.split('@')[0].lower())
+                    language_names.add(
+                        canonical_key(clean_official(entry.tvg_name or entry.name))
+                    )
+            log(f'Языковой фильтр: {len(language_ids)} id, {len(language_names)} названий')
+        settings['_language_ids'] = language_ids
+        settings['_language_names'] = language_names
+
+        def language_allowed(channel: Channel) -> bool:
+            """Оставляем каналы с русским/украинским/белорусским языком эфира."""
+            if not settings.get('language_filter_enabled', True):
+                return True
+            if channel.forced or is_priority(channel, priority_names):
+                return True
+            name = normalize(f'{channel.name} {channel.tvg_name}')
+            if any(normalize(word) in name for word in settings.get('dnr_keywords', [])):
+                return True
+            if any('\u0400' <= char <= '\u04ff' for char in (channel.name or '') + (channel.tvg_name or '')):
+                # Кириллическое название — канал из русскоязычного пространства.
+                return True
+            tvg_id = (channel.tvg_id or '').strip().lower()
+            if tvg_id:
+                if tvg_id.split('@')[0] in language_ids:
+                    return True
+                return canonical_key(clean_official(channel.tvg_name or channel.name)) in language_names
+            if any(
+                pattern in channel.url.lower()
+                for pattern in settings.get('language_block_cdns', [])
+            ):
+                return False
+            return canonical_key(clean_official(channel.tvg_name or channel.name)) in language_names
 
         def name_excluded(value: str) -> bool:
-            """Исключение по точному ключу и по словам названия («БСТ 24» → «БСТ»)."""
-            norm = f' {normalize(value)} '
+            """Только точное название (плюс явно указанные мусорные подстроки)."""
             return (
                 canonical_key(value) in excluded_names
-                or any(f' {item} ' in norm for item in excluded_norms)
                 or any(token in (value or '').lower() for token in exclude_contains)
             )
 
@@ -1347,6 +1392,8 @@ def main() -> int:
             str(url).strip() for url in settings.get('exclude_urls', [])
         }
         build_warnings: list[str] = []
+        language_rejected: list[Channel] = []
+        language_skipped = 0
         shifted_skipped = 0
         seen_urls: set[str] = set()
         for channel in channels:
@@ -1370,6 +1417,11 @@ def main() -> int:
                 channel.tvg_shift = 1
             if not settings.get('include_shifted_channels', False) and channel.tvg_shift:
                 shifted_skipped += 1
+                continue
+            if not language_allowed(channel):
+                channel.reject_reason = 'language'
+                language_rejected.append(channel)
+                language_skipped += 1
                 continue
             seen_urls.add(url_key)
             if in_focus(channel, settings) or is_priority(channel, priority_names):
@@ -1406,6 +1458,8 @@ def main() -> int:
             )
         if excluded_channels:
             build_warnings.append(f'Исключено вручную потоков: {len(excluded_channels)}')
+        if language_skipped:
+            build_warnings.append(f'Отсеяно по языку эфира: {language_skipped}')
         log(f'После фильтрации: {len(kept)} потоков')
         check_streams(kept, settings, args.no_probe)
         for channel in kept:
@@ -1654,12 +1708,13 @@ def main() -> int:
             'base_url': base_url,
             'build_warnings': build_warnings,
             'all_rejected_channels': all_rejected_groups,
+            'language_rejected': language_skipped,
         }
         (args.output_dir / 'report.json').write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
         )
         write_status(prepared, args.output_dir, report, settings)
-        write_rejected(kept, args.output_dir, excluded_channels)
+        write_rejected(kept, args.output_dir, excluded_channels, language_rejected)
         log(f'Готово: {report["channels"]} каналов, {report["streams"]} потоков, '
             f'{report["with_epg"]} с EPG')
     return 0
