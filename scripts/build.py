@@ -65,6 +65,7 @@ REASON_LABELS = {
     'static': 'Застывший кадр',
     'hls': 'Просроченный или архив',
     'language': 'Не русский язык',
+    'region': 'Региональный канал',
     'excluded': 'Исключено вручную',
     '': 'Недоступен',
 }
@@ -1061,15 +1062,28 @@ def write_info_channel(output_dir: Path, base_url: str, settings: dict) -> str:
     return f'{base_url.rstrip("/")}/info.m3u8'
 
 
+def validate_playlist(streams: list[Channel], settings: dict) -> None:
+    """Перед публикацией проверяем структуру плейлиста."""
+    by_number: dict[int, str] = {}
+    for channel in streams:
+        if channel.ch_number <= 0:
+            continue
+        name = channel.official_name or channel.name
+        if channel.ch_number in by_number and by_number[channel.ch_number] != name:
+            raise ValueError('дубли ch-number у разных каналов')
+        by_number[channel.ch_number] = name
+    if any(channel.tvg_shift for channel in streams):
+        raise ValueError('в плейлисте найден tvg-shift')
+    if len(by_number) < int(settings.get('min_channels', 20)):
+        raise ValueError(f'слишком мало каналов: {len(by_number)}')
+
+
 def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, base_url: str) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    epg_sources = list(settings.get('extra_epg_urls', []))
-    epg_sources.append(f'{base_url.rstrip("/")}/epg.xml.gz')
-    epg_attr = ','.join(epg_sources)
     refresh = int(settings.get('refresh_hours', 6))
-    unique_channels = len({stream.ch_number for stream in streams})
+    unique_channels = len({stream.ch_number for stream in streams if stream.ch_number > 0})
     lines = [
-        f'#EXTM3U url-tvg="{epg_attr}" refresh="{refresh}"',
+        f'#EXTM3U refresh="{refresh}"',
         f'# Generated {datetime.now(timezone.utc).isoformat()} — '
         f'{unique_channels} channels / {len(streams)} streams',
         f'# Live streams: {sum(1 for c in streams if c.score >= 0)}, '
@@ -1135,6 +1149,7 @@ def write_status(
         f"Каналов без рабочего потока: {len(dead)}",
         f"Каналов, где все потоки отсеяны проверкой: {report.get('all_rejected_channels', 0)}",
         f"Отсеяно по языку эфира: {report.get('language_rejected', 0)}",
+        f"Отсеяно региональных каналов: {report.get('region_rejected', 0)}",
         '',
     ]
     watchdog_path = ROOT / 'state' / 'watchdog.json'
@@ -1154,6 +1169,33 @@ def write_status(
     schedule = settings.get('update_schedule_msk', [])
     if schedule:
         lines.append(f"Обновления (МСК): {', '.join(str(item) for item in schedule)}")
+        try:
+            msk_now = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=3)
+            moments = sorted(
+                datetime.strptime(str(item), '%H:%M').time() for item in schedule
+            )
+            upcoming = next((m for m in moments if m > msk_now.time()), None)
+            if upcoming is None:
+                upcoming = moments[0]
+                msk_now += timedelta(days=1)
+            next_update = msk_now.replace(
+                hour=upcoming.hour, minute=upcoming.minute, second=0, microsecond=0
+            )
+            lines.append(f"Ближайшее обновление: {next_update:%d.%m %H:%M} МСК")
+        except (TypeError, ValueError):
+            pass
+        lines.append('')
+    category_counts: dict[str, int] = {}
+    for item in prepared:
+        category_counts[item['category']] = category_counts.get(item['category'], 0) + 1
+    if category_counts:
+        lines.append('Каналы по категориям:')
+        for category in settings.get('category_order', []):
+            if category in category_counts:
+                lines.append(f'- {category}: {category_counts[category]}')
+        for category, count in sorted(category_counts.items()):
+            if category not in settings.get('category_order', []):
+                lines.append(f'- {category}: {count}')
         lines.append('')
     if dead:
         lines.append('Каналы только с резервными (сейчас не отвечают):')
@@ -1169,6 +1211,7 @@ def write_rejected(
     output_dir: Path,
     excluded: list[Channel] | None = None,
     language_rejected: list[Channel] | None = None,
+    region_rejected: list[Channel] | None = None,
 ) -> None:
     """Публикует список отсеянных потоков с причиной — для ручной проверки."""
     def safe(value: str) -> str:
@@ -1180,6 +1223,9 @@ def write_rejected(
         channel.score = -1
         rejected.append(channel)
     for channel in language_rejected or []:
+        channel.score = -1
+        rejected.append(channel)
+    for channel in region_rejected or []:
         channel.score = -1
         rejected.append(channel)
 
@@ -1394,6 +1440,8 @@ def main() -> int:
         build_warnings: list[str] = []
         language_rejected: list[Channel] = []
         language_skipped = 0
+        region_rejected: list[Channel] = []
+        region_skipped = 0
         shifted_skipped = 0
         seen_urls: set[str] = set()
         for channel in channels:
@@ -1460,6 +1508,8 @@ def main() -> int:
             build_warnings.append(f'Исключено вручную потоков: {len(excluded_channels)}')
         if language_skipped:
             build_warnings.append(f'Отсеяно по языку эфира: {language_skipped}')
+        if region_skipped:
+            build_warnings.append(f'Отсеяно региональных каналов: {region_skipped}')
         log(f'После фильтрации: {len(kept)} потоков')
         check_streams(kept, settings, args.no_probe)
         for channel in kept:
@@ -1656,6 +1706,33 @@ def main() -> int:
                     stream.score = -1
                     excluded_channels.append(stream)
                 continue
+            if (
+                settings.get('region_filter_enabled', True)
+                and item['category'] not in {
+                    settings.get('dnr_category', 'ДНР'),
+                    settings.get('region_category', 'Регионы'),
+                    settings.get('cng_category', 'СНГ'),
+                    'Инфо',
+                }
+                and any(
+                    str(word).lower().replace('ё', 'е')
+                    in (item['name'] or '').lower().replace('ё', 'е')
+                    for word in settings.get('region_block_keywords', [])
+                )
+            ):
+                for stream in item['streams']:
+                    stream.reject_reason = 'region'
+                    stream.score = -1
+                    region_rejected.append(stream)
+                region_skipped += 1
+                continue
+            # Чистка имени — после исключений и EPG, чтобы не ломать точные названия.
+            cleaned = re.sub(r'^\d+[.)]\s*', '', item['name'])
+            cleaned = cleaned.replace('|', ' • ')
+            if cleaned != item['name']:
+                item['name'] = cleaned
+                for stream in item['streams']:
+                    stream.official_name = cleaned
             kept_prepared.append(item)
         prepared = kept_prepared
 
@@ -1680,6 +1757,11 @@ def main() -> int:
             log(f'ОШИБКА: живых каналов {len(prepared)} < минимума {minimum}; публикация отменена')
             return 2
 
+        try:
+            validate_playlist(final_streams, settings)
+        except ValueError as error:
+            log(f'ОШИБКА валидации плейлиста: {error}; публикация отменена')
+            return 2
         write_playlist(final_streams, args.output_dir, settings, base_url)
         write_epg(
             epg_path,
@@ -1709,12 +1791,15 @@ def main() -> int:
             'build_warnings': build_warnings,
             'all_rejected_channels': all_rejected_groups,
             'language_rejected': language_skipped,
+            'region_rejected': region_skipped,
         }
         (args.output_dir / 'report.json').write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
         )
         write_status(prepared, args.output_dir, report, settings)
-        write_rejected(kept, args.output_dir, excluded_channels, language_rejected)
+        write_rejected(
+            kept, args.output_dir, excluded_channels, language_rejected, region_rejected
+        )
         log(f'Готово: {report["channels"]} каналов, {report["streams"]} потоков, '
             f'{report["with_epg"]} с EPG')
     return 0
