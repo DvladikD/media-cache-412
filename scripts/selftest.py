@@ -65,6 +65,15 @@ check(
     len(settings.get('language_lists', [])) == 3
     and all('languages/' in url for url in settings.get('language_lists', [])),
 )
+check(
+    'Wink/ngenix заблокирован',
+    any('ngenix' in pattern for pattern in settings.get('url_block_patterns', [])),
+)
+check(
+    'новые каналы в списке удаления',
+    {'9каналisrael', 'babyfirst', 'дождь'}
+    <= {build.canonical_key(name) for name in settings.get('exclude_channels', [])},
+)
 
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:

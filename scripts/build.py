@@ -66,6 +66,7 @@ REASON_LABELS = {
     'hls': 'Просроченный или архив',
     'language': 'Не русский язык',
     'region': 'Региональный канал',
+    'geoblock': 'Геоблок Wink',
     'excluded': 'Исключено вручную',
     '': 'Недоступен',
 }
@@ -1150,6 +1151,7 @@ def write_status(
         f"Каналов, где все потоки отсеяны проверкой: {report.get('all_rejected_channels', 0)}",
         f"Отсеяно по языку эфира: {report.get('language_rejected', 0)}",
         f"Отсеяно региональных каналов: {report.get('region_rejected', 0)}",
+        f"Отсеяно потоков с геоблокировкой Wink: {report.get('geoblock_rejected', 0)}",
         '',
     ]
     watchdog_path = ROOT / 'state' / 'watchdog.json'
@@ -1212,6 +1214,7 @@ def write_rejected(
     excluded: list[Channel] | None = None,
     language_rejected: list[Channel] | None = None,
     region_rejected: list[Channel] | None = None,
+    geoblock_rejected: list[Channel] | None = None,
 ) -> None:
     """Публикует список отсеянных потоков с причиной — для ручной проверки."""
     def safe(value: str) -> str:
@@ -1226,6 +1229,9 @@ def write_rejected(
         channel.score = -1
         rejected.append(channel)
     for channel in region_rejected or []:
+        channel.score = -1
+        rejected.append(channel)
+    for channel in geoblock_rejected or []:
         channel.score = -1
         rejected.append(channel)
 
@@ -1442,6 +1448,8 @@ def main() -> int:
         language_skipped = 0
         region_rejected: list[Channel] = []
         region_skipped = 0
+        geoblock_rejected: list[Channel] = []
+        geoblock_skipped = 0
         shifted_skipped = 0
         seen_urls: set[str] = set()
         for channel in channels:
@@ -1457,6 +1465,14 @@ def main() -> int:
                 continue
             if url_key in excluded_urls:
                 excluded_channels.append(channel)
+                continue
+            if any(
+                str(pattern).lower() in url_key.lower()
+                for pattern in settings.get('url_block_patterns', [])
+            ):
+                channel.reject_reason = 'geoblock'
+                geoblock_rejected.append(channel)
+                geoblock_skipped += 1
                 continue
             if not channel.tvg_shift and (
                 REQ_OFFSET_RE.search(url_key) or SHIFT_BARE_RE.search(raw_name)
@@ -1510,6 +1526,8 @@ def main() -> int:
             build_warnings.append(f'Отсеяно по языку эфира: {language_skipped}')
         if region_skipped:
             build_warnings.append(f'Отсеяно региональных каналов: {region_skipped}')
+        if geoblock_skipped:
+            build_warnings.append(f'Отсеяно потоков с геоблокировкой Wink: {geoblock_skipped}')
         log(f'После фильтрации: {len(kept)} потоков')
         check_streams(kept, settings, args.no_probe)
         for channel in kept:
@@ -1792,13 +1810,15 @@ def main() -> int:
             'all_rejected_channels': all_rejected_groups,
             'language_rejected': language_skipped,
             'region_rejected': region_skipped,
+            'geoblock_rejected': geoblock_skipped,
         }
         (args.output_dir / 'report.json').write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
         )
         write_status(prepared, args.output_dir, report, settings)
         write_rejected(
-            kept, args.output_dir, excluded_channels, language_rejected, region_rejected
+            kept, args.output_dir, excluded_channels,
+            language_rejected, region_rejected, geoblock_rejected,
         )
         log(f'Готово: {report["channels"]} каналов, {report["streams"]} потоков, '
             f'{report["with_epg"]} с EPG')

@@ -64,10 +64,24 @@
     "Atlanta Channel", "Atlantis Radio TV", "ATN Bangla", "ATN Bangla UK",
     "Camu TV", "Can Tho TV", "Can Tho TV 2", "Can Tho TV 3", "Canada One",
     "Canaf54 TV", "CAN TV19", "CAN TV21", "CAN TV27", "CAN TV36",
-    "Canal 11 (Costa Rica)", "Canal 11 (Honduras)"
+    "Canal 11 (Costa Rica)", "Canal 11 (Honduras)",
+
+    "9 канал (Israel)", "Euronews по-русски", "Восток 24",
+    "Ивановское общественное телевидение • Иваново", "Ивановское общественное телевидение",
+    "Арктика 24", "Архыз 24 • Карачаево-Черкесия", "Архыз 24 Light • Карачаево-Черкесия",
+    "Грозный • Чеченская республика",
+    "Данилов (въезд в город 2).", "Данилов (детский Центр 2)",
+    "Данилов (детский Центр 3)", "Данилов (детский Центр).",
+    "Данилов (телевизор на улице)", "Данилов (центральный парк 1)",
+    "Данилов (центральный парк).", "Данилов (центральный парк2)",
+    "Данилов (центральный парк3)",
+    "Дождь", "Камчатка 1", "Камчатка 1 • Камчатский край", "Дніпро TV",
+    "UA:Буковина", "UA:Дніпро", "UA:Житомир", "UA:Одеса", "UA:Поділля",
+    "UA:Суми", "UA:Тернопіль", "BabyFirst"
   ],
   "exclude_name_contains": ["BYСТВ BYСТВ", "+3 (Омск)Пятый канал"],
   "exclude_urls": ["http://188.113.190.13/1/video.m3u8"],
+  "url_block_patterns": ["cdn.ngenix.net", "zabava-htlive", "wink.ru"],
   "region_filter_enabled": true,
   "region_block_keywords": [
     "Башкортостан", "Свердловская область", "Омск", "Санкт-Петербург", "Красноярск",
@@ -102,9 +116,7 @@
   "force_include_urls": [
     "http://31.148.48.15/Russkiy_Detektiv/index.m3u8",
     "http://stream.mcquack.net/204/index.m3u8",
-    "https://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIA1/variant.m3u8",
     "https://streaming.televizor-24-tochka.ru/live/5.m3u8",
-    "https://zabava-htlive.cdn.ngenix.net/hls/CH_RUSSIA24/variant.m3u8",
     "https://streaming.televizor-24-tochka.ru/live/10.m3u8"
   ],
   "priority_channels": [
@@ -126,8 +138,6 @@
   "ru_monitor_enabled": true,
   "ru_monitor_min_score": 50,
   "trusted_source_prefixes": [
-    "https://zabava-htlive.cdn.ngenix.net/",
-    "http://zabava-htlive.cdn.ngenix.net/",
     "https://streaming.televizor-24-tochka.ru/",
     "http://streaming.televizor-24-tochka.ru/",
     "https://flussonic.mkpnet.ru/",
