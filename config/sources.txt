@@ -1,41 +1,23 @@
-# Публичные плейлисты-источники (одна ссылка на строку).
-# Сборщик сам скачивает их, дедуплицирует и проверяет потоки через ffprobe.
-# Чтобы добавить источник — просто допишите строку и закоммитьте.
-
 https://iptv-org.github.io/iptv/index.m3u
 https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8
 https://romaxa55.github.io/world_ip_tv/output/index.m3u
 https://shovo127.github.io/IPTV-By-Shovo/index.m3u
 https://raw.githubusercontent.com/Zaman-Topu/Ip-tv-Collection/main/FINAL_IPTV_ACTIVE.m3u
-
-# trigger Pages deploy
-
-# loganettv (RU/СНГ, 500+ каналов)
 https://loganettv.github.io/playlists/all.m3u
-
-# Дополнительные RU/CIS-источники
 https://ngrch.github.io/iptv/ru.m3u
 https://raw.githubusercontent.com/Dimonovich/TV/Dimonovich%2FFREE/.m3u
 https://DuckKota.github.io/iptv/playlists/country/ru.m3u
-
-# ДНР / Донбасс — локальный список проверенных потоков
 config/dnr.m3u
-
-# Ещё RU/CIS-источники
 https://raw.githubusercontent.com/iptv-com/iptv/main/lists/world.m3u
 https://tv-rus.github.io/ru.m3u
 https://raw.githubusercontent.com/maklarenm-ux/iptv-russia/main/playlist.m3u
 https://raw.githubusercontent.com/vasil133767-afk/my-iptv/main/playlist.m3u
-
-# Ещё источники и локальный список любимых каналов
 https://ngrch.github.io/iptv/cartoons.m3u
 https://ngrch.github.io/iptv/music.m3u
 https://DuckKota.github.io/iptv/playlists/language/rus.m3u
 https://raw.githubusercontent.com/dmandache/my-iptv-playlist/master/tv.m3u
 https://raw.githubusercontent.com/Dimonovich/TV/refs/heads/Dimonovich/FREE/TV
 https://raw.githubusercontent.com/loganettv/playlists/refs/heads/main/all.m3u
-
-# Новые источники (поиск 27.11.2026)
 https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/Denis_iptv_2026.m3u
 https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/chistka.m3u
 https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/Raznie.m3u
@@ -45,8 +27,6 @@ https://raw.githubusercontent.com/timinside/IPTVru/master/IPTVmir.m3u8
 https://raw.githubusercontent.com/artem-art998/IPTVru/main/iptv126.m3u
 https://raw.githubusercontent.com/kaban936-tech/IPTVmir.m3u8/main/IPTVmir.m3u8
 https://raw.githubusercontent.com/empty180/IPTVrus/main/ekb.m3u
-
-# Новые источники (поиск 28.11.2026)
 https://raw.githubusercontent.com/axiblade777/vulkaniptv/main/playlist.m3u8
 https://raw.githubusercontent.com/okemake116/iptv-playlist/main/free-channels.m3u
 https://raw.githubusercontent.com/slawa99-prog/sv-iptv/main/expanded-preview.m3u
@@ -57,3 +37,4 @@ https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_smotrim.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_tvteleport.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_televizor24.m3u
 config/favorites.m3u
+https://raw.githubusercontent.com/IgorPolyakov/iptv-curated/main/curated.m3u
