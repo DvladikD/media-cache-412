@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-02T16:18:11.076831+00:00",
-  "channels": 1347,
-  "streams": 2372,
-  "live_streams": 2327,
-  "backup_streams": 45,
-  "tracked_streams": 6134,
-  "static_rejected": 62,
+  "generated_at": "2026-12-03T03:51:37.990595+00:00",
+  "channels": 1453,
+  "streams": 2495,
+  "live_streams": 2452,
+  "backup_streams": 43,
+  "tracked_streams": 6924,
+  "static_rejected": 73,
   "monitor_trusted": 99,
-  "trusted_sources": 253,
+  "trusted_sources": 262,
   "whitelisted": 4,
-  "tracked_dead": 3605,
-  "with_epg": 144,
+  "tracked_dead": 4282,
+  "with_epg": 134,
   "categories": [
     "ДНР",
     "Детям",
@@ -28,17 +28,17 @@
     "Спорт",
     "Стабильные потоки"
   ],
-  "sources": 39,
+  "sources": 40,
   "base_url": "https://DvladikD.github.io/media-cache-412/",
   "build_warnings": [
-    "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 235",
-    "Исключено вручную потоков: 398",
-    "Отсеяно по языку эфира: 43152",
-    "Отсеяно потоков с заглушкой провайдера: 2895",
-    "n-tv: разные EPG-id у потоков (2)"
+    "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 247",
+    "Исключено вручную потоков: 451",
+    "Отсеяно по языку эфира: 43880",
+    "Отсеяно потоков с заглушкой провайдера: 3159",
+    "NTV+: разные EPG-id у потоков (2)"
   ],
-  "all_rejected_channels": 1055,
-  "language_rejected": 43152,
-  "region_rejected": 121,
-  "geoblock_rejected": 2895
+  "all_rejected_channels": 1393,
+  "language_rejected": 43880,
+  "region_rejected": 160,
+  "geoblock_rejected": 3159
 }
