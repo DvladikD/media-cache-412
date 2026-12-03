@@ -340,7 +340,6 @@ class Channel:
     trust_source: str = ''
     monitor_score: float = 0
     alive_days: int = 0
-    backup: bool = False
     light_check: bool = False
     last_seen: str = ''
     attrs: dict[str, str] = field(default_factory=dict)
@@ -1560,17 +1559,6 @@ def main() -> int:
             ):
                 continue
             candidates = [channel for channel in options if channel.score >= 0]
-            backup_mode = False
-            if not candidates and settings.get('publish_unverified_as_backup', False):
-                # ffprobe прошёл, но позже поток провалил проверку картинки/HLS —
-                # такой поток все равно рабочий, публикуем его в конце списка.
-                fallback = [
-                    channel for channel in options
-                    if channel.reject_reason in ('decode', 'black', 'static', 'hls')
-                ]
-                if fallback:
-                    candidates = fallback
-                    backup_mode = True
             if not candidates:
                 # Канал без живого потока в плейлист не попадает,
                 # но все его URL остаются в state и проверяются в следующих запусках.
@@ -1624,16 +1612,12 @@ def main() -> int:
             official = clean_official(official)
             official = with_source_details(official, best.name, 0)
             category = assign_category(best, settings)
-            if backup_mode:
-                category = settings.get('backup_category', 'Резерв')
             for stream in working:
                 stream.official_name = official
                 stream.category = category
                 stream.tvg_shift = best.tvg_shift
-                stream.backup = backup_mode
             prepared.append({
-                'name': official, 'category': category,
-                'streams': working, 'backup': backup_mode,
+                'name': official, 'category': category, 'streams': working,
             })
 
         epg_by_name = {
@@ -1660,7 +1644,6 @@ def main() -> int:
                 if stream.url not in known_urls:
                     known_urls.add(stream.url)
                     merged[key]['streams'].append(stream)
-            merged[key]['backup'] = bool(merged[key].get('backup')) and bool(item.get('backup'))
         prepared = list(merged.values())
         for item in prepared:
             name = (
@@ -1671,10 +1654,7 @@ def main() -> int:
             item['name'] = name
             for stream in item['streams']:
                 stream.official_name = name
-            if item.get('backup'):
-                category = settings.get('backup_category', 'Резерв')
-            else:
-                category = assign_category(item['streams'][0], settings)
+            category = assign_category(item['streams'][0], settings)
             item['category'] = category
             for stream in item['streams']:
                 stream.category = category
@@ -1693,7 +1673,6 @@ def main() -> int:
                 if stream.url not in known_urls:
                     known_urls.add(stream.url)
                     target['streams'].append(stream)
-            target['backup'] = bool(target.get('backup')) and bool(item.get('backup'))
         prepared = list(final_merged.values())
         unverified_limit = max(1, int(settings.get('max_unverified_streams', 2)))
         for item in prepared:
@@ -1756,13 +1735,13 @@ def main() -> int:
 
         category_order = settings.get('category_order', [])
 
-        def order_key(item: dict) -> tuple[int, int, str]:
+        def order_key(item: dict) -> tuple[int, str]:
             category = item['category']
             try:
                 position = category_order.index(category)
             except ValueError:
                 position = len(category_order)
-            return position, 1 if item.get('backup') else 0, item['name'].lower()
+            return position, item['name'].lower()
 
         prepared.sort(key=order_key)
         final_streams: list[Channel] = []

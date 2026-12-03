@@ -159,7 +159,6 @@
   "max_streams_per_channel": 6,
   "max_unverified_streams": 3,
   "publish_without_epg": true,
-  "publish_unverified_as_backup": true,
   "include_shifted_channels": false,
   "min_sources": 1,
   "keep_dead_streams": false,
@@ -196,14 +195,13 @@
   "category_order": [
     "Новости", "Спорт", "Кино и сериалы", "Детям", "Познавательное",
     "Развлечения", "Музыка", "Досуг", "Религия", "ДНР", "Регионы",
-    "СНГ", "Стабильные потоки", "Дополнение", "Резерв"
+    "СНГ", "Стабильные потоки", "Дополнение"
   ],
   "default_category": "Дополнение",
   "cng_category": "СНГ",
   "region_category": "Регионы",
   "stable_category": "Стабильные потоки",
   "fallback_category": "Дополнение",
-  "backup_category": "Резерв",
   "region_keywords": [
     "лнр", "луганск", "крым", "крымский", "таврия", "севастополь",
     "крик-тв", "херсон", "запорожье", "москва", "щёлков"
