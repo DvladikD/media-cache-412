@@ -38,3 +38,4 @@ https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_tvteleport.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_televizor24.m3u
 config/favorites.m3u
 https://raw.githubusercontent.com/IgorPolyakov/iptv-curated/main/curated.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_zabava.m3u
