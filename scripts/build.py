@@ -1016,7 +1016,9 @@ def stability_key(channel: Channel, settings: dict) -> tuple:
         'trusted': 3,
     }.get(channel.trust_source, 2 if channel.score >= 0 else 0)
     priority_names = settings.get('_priority_names', set())
+    preferred_rank = settings.get('_preferred_stream_rank', {}).get(channel.url, 999)
     return (
+        preferred_rank,
         trust_rank,
         min(int(channel.alive_days), 30),
         round(float(channel.monitor_score), 2),
@@ -1380,6 +1382,10 @@ def main() -> int:
             )
 
         settings['_priority_names'] = priority_names
+        settings['_preferred_stream_rank'] = {
+            str(url).strip(): 1000 - index
+            for index, url in enumerate(settings.get('preferred_stream_urls', []))
+        }
         settings['_priority_epg_ids'] = {
             canonical_key(name): str(epg_id)
             for name, epg_id in settings.get('priority_epg_ids', {}).items()
