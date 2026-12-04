@@ -50,10 +50,11 @@ order = settings.get('category_order', [])
 required = [
     'Новости', 'Спорт', 'Кино и сериалы', 'Детям', 'Познавательное',
     'Развлечения', 'Музыка', 'Досуг', 'Религия', 'ДНР', 'Регионы',
-    'СНГ', 'Стабильные потоки', 'Дополнение', 'Резерв',
+    'СНГ', 'Стабильные потоки', 'Дополнение',
 ]
 check('все категории на месте', all(category in order for category in required))
-check('Резерв — последняя категория', bool(order) and order[-1] == 'Резерв')
+check('Дополнение — последняя категория', bool(order) and order[-1] == 'Дополнение')
+check('резервная публикация выключена', not settings.get('publish_unverified_as_backup', False))
 
 excluded = {build.canonical_key(name) for name in settings.get('exclude_channels', [])}
 check(
