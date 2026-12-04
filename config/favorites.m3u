@@ -14,6 +14,8 @@ http://ott.watch/stream/6HAPZWKKG3/204.m3u8
 #EXTINF:-1 group-title="Детям" tvg-id="kernel-chipndale" tvg-name="Чип и Дейл",Чип и Дейл
 http://194.26.229.213/chip-n-dale-rescue-rangers/index.m3u8
 #EXTINF:-1 group-title="Досуг" tvg-id="rtg-tv" tvg-name="RTG TV",RTG TV
+http://176.113.48.221:8986/104
+#EXTINF:-1 group-title="Досуг" tvg-id="rtg-tv" tvg-name="RTG TV",RTG TV
 http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=
 #EXTINF:-1 group-title="Кино" tvg-id="CityEdenKinoDetektiv.ru@HD" tvg-name="Сити Эдем КиноДетектив" tvg-logo="https://i.imgur.com/9rKHwBV.png",Сити Эдем КиноДетектив
 https://cityeden.catcast.tv/content/41327/index.m3u8
