@@ -120,7 +120,9 @@
     "http://31.148.48.15/Russkiy_Detektiv/index.m3u8",
     "http://stream.mcquack.net/204/index.m3u8",
     "https://streaming.televizor-24-tochka.ru/live/5.m3u8",
-    "https://streaming.televizor-24-tochka.ru/live/10.m3u8"
+    "https://streaming.televizor-24-tochka.ru/live/10.m3u8",
+    "http://178.134.1.158:8081/t24/index.m3u8",
+    "http://194.26.229.213/chip-n-dale-rescue-rangers/index.m3u8"
   ],
   "priority_channels": [
     "Первый канал", "НТВ", "Россия 1", "Россия 24", "Матч ТВ", "СТС",
