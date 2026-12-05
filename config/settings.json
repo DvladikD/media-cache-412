@@ -77,9 +77,17 @@
     "Данилов (центральный парк3)",
     "Дождь", "Камчатка 1", "Камчатка 1 • Камчатский край", "Дніпро TV",
     "UA:Буковина", "UA:Дніпро", "UA:Житомир", "UA:Одеса", "UA:Поділля",
-    "UA:Суми", "UA:Тернопіль", "BabyFirst"
+    "UA:Суми", "UA:Тернопіль", "BabyFirst",
+
+    "Усинск 3", "Хузур ТВ", "LUX TV", "Хабар 24 KZ", "Ташкент", "Aqlvoy",
+    "Taraqqiyot TV", "Хащі", "Наталі", "Тюменское Время", "Lale",
+    "Чехия - Аэропорт", "Чехия Ческе-Будеёвице", "Измаiл"
   ],
-  "exclude_name_contains": ["BYСТВ BYСТВ", "+3 (Омск)Пятый канал"],
+  "exclude_name_contains": [
+    "BYСТВ BYСТВ", "+3 (Омск)Пятый канал",
+    "Шахтинск", "Котельники", "Киржач", "Врангель", "Бузулук", "Белград",
+    "Греция", "Хорватия", "Озерск", "Великие Луки -", "Мордовия 24"
+  ],
   "exclude_urls": ["http://188.113.190.13/1/video.m3u8"],
   "url_block_patterns": [
     "cdn.ngenix.net", "zabava-htlive", "wink.ru",
@@ -124,11 +132,32 @@
     "http://178.134.1.158:8081/t24/index.m3u8",
     "http://194.26.229.213/chip-n-dale-rescue-rangers/index.m3u8",
     "http://176.113.48.221:8986/104",
-    "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc="
+    "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
+    "http://arbiter.bolshoe.tv/?path=streaming/fenixkino/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvNS8yMDI2IDk6MTc6MTMgUE0maGFzaF92YWx1ZT1MOWZYMS9hcURrd0RIZTlkdFdHSGRnPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
+    "https://streaming.thestream.cyou/live/43-req_offset_28000000-req_window_0-1k_v5.m3u8"
   ],
   "preferred_stream_urls": [
     "http://176.113.48.221:8986/104",
-    "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc="
+    "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
+    "http://arbiter.bolshoe.tv/?path=streaming/fenixkino/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvNS8yMDI2IDk6MTc6MTMgUE0maGFzaF92YWx1ZT1MOWZYMS9hcURrd0RIZTlkdFdHSGRnPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
+    "https://streaming.thestream.cyou/live/43-req_offset_28000000-req_window_0-1k_v5.m3u8",
+    "https://streaming.televizor-24-tochka.ru/live/4.m3u8",
+    "https://streaming.televizor-24-tochka.ru/live/296.m3u8",
+    "https://fs.uplink.kz/kvn_tv/mono.m3u8?token=onlinetv",
+    "http://185.121.1.163:8083/Mosfilm/index.m3u8",
+    "https://flussonic.mkpnet.ru/tv-2997fed720614567/video.m3u8",
+    "http://45.11.139.43:8555/vremya/index.m3u8",
+    "http://vod.tuva.ru/nst/index.m3u8",
+    "https://stream.smotrim.ru/hls2/russia_24/playlist_3.m3u8",
+    "http://176.113.48.221:8986/133",
+    "http://hls.peers.tv/streaming/dialogi_o_rybalke/16/vh1w/playlist.m3u8?token=d680c0c502834299a358e0c1783e9f94&client=97",
+    "http://178.134.1.158:8081/doktor/index.m3u8",
+    "http://hls-tvsoyuz.cdnvideo.ru/tvsoyuz/soyuz/playlist.m3u8",
+    "http://online.video.rbc.ru/online/rbctvhd_1080p/index.m3u8",
+    "https://flussonic.mkpnet.ru/tv-cf5a26a180f402ef/video.m3u8",
+    "https://flussonic.mkpnet.ru/tv-64b2c4ff13365817/video.m3u8",
+    "https://flussonic.mkpnet.ru/tv-9dda1dd9d740a9a4/video.m3u8",
+    "https://flussonic.mkpnet.ru/tv-1bfac9df3d938c1f/video.m3u8"
   ],
   "priority_channels": [
     "Первый канал", "НТВ", "Россия 1", "Россия 24", "Матч ТВ", "СТС",
@@ -289,7 +318,23 @@
     "0e118fa3bc23008": "Россия-Культура",
     "251284c": "Вести ФМ",
     "1ebe2c12live": "Болотов Live",
-    "семейный теле сигнал": "СТС"
+    "семейный теле сигнал": "СТС",
+    "известиятв": "Известия",
+    "твоётвᴴᴰ": "Твоё ТВ",
+    "твоётвᴴᴰ2": "Твоё ТВ",
+    "твоётвv1": "Твоё ТВ",
+    "твоётвv3": "Твоё ТВ",
+    "твоётвv4": "Твоё ТВ",
+    "твоётвv5": "Твоё ТВ",
+    "твоётвv7": "Твоё ТВ",
+    "твоётвюморᴴᴰ2": "Твоё ТВ Юмор",
+    "твоётвюморᴴᴰ4": "Твоё ТВ Юмор",
+    "твоётвюморᴴᴰ6": "Твоё ТВ Юмор",
+    "твоётвюморᴴᴰ8": "Твоё ТВ Юмор",
+    "нанотв": "Нано",
+    "24канал": "24",
+    "фениксплюскино": "Феникс+кино",
+    "oplot2": "Оплот 2"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"

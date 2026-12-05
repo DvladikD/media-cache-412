@@ -1382,8 +1382,9 @@ def main() -> int:
             )
 
         settings['_priority_names'] = priority_names
+        # Ранг всегда выше обычных потоков (у них 999), даже если список длинный.
         settings['_preferred_stream_rank'] = {
-            str(url).strip(): 1000 - index
+            str(url).strip(): 10000 - index
             for index, url in enumerate(settings.get('preferred_stream_urls', []))
         }
         settings['_priority_epg_ids'] = {
@@ -1484,7 +1485,11 @@ def main() -> int:
             ):
                 # Состояние хранит tvg_shift=0 — проверяем сдвиг заново по URL/имени.
                 channel.tvg_shift = 1
-            if not settings.get('include_shifted_channels', False) and channel.tvg_shift:
+            if (
+                not channel.forced
+                and not settings.get('include_shifted_channels', False)
+                and channel.tvg_shift
+            ):
                 shifted_skipped += 1
                 continue
             if not language_allowed(channel):
