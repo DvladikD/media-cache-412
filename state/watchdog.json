@@ -25,7 +25,7 @@
       "relevant": 1,
       "alive": 0,
       "tested": 1,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/by.m3u": {
       "first_seen": "2026-11-29T17:44:01.909980+00:00",
@@ -34,7 +34,7 @@
       "relevant": 4,
       "alive": 3,
       "tested": 4,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/kz.m3u": {
       "first_seen": "2026-11-29T17:44:01.909980+00:00",
@@ -43,16 +43,16 @@
       "relevant": 29,
       "alive": 0,
       "tested": 8,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ua.m3u": {
       "first_seen": "2026-11-29T17:44:01.909980+00:00",
       "status": "trial",
-      "new_streams": 14,
-      "relevant": 14,
+      "new_streams": 10,
+      "relevant": 10,
       "alive": 4,
       "tested": 8,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_15plusmg.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -61,7 +61,7 @@
       "relevant": 0,
       "alive": 0,
       "tested": 0,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_bonustv.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -70,7 +70,7 @@
       "relevant": 2,
       "alive": 1,
       "tested": 3,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_catcast.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -79,7 +79,7 @@
       "relevant": 0,
       "alive": 0,
       "tested": 0,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_mylifeisgood.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -88,7 +88,7 @@
       "relevant": 0,
       "alive": 0,
       "tested": 0,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_ntv.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -97,7 +97,7 @@
       "relevant": 4,
       "alive": 4,
       "tested": 4,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_rt.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -106,7 +106,7 @@
       "relevant": 9,
       "alive": 6,
       "tested": 8,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_tvbricks.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -115,7 +115,7 @@
       "relevant": 0,
       "alive": 4,
       "tested": 4,
-      "last_checked": "2026-12-04T04:30:50.971249+00:00"
+      "last_checked": "2026-12-05T12:13:13.797208+00:00"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_zabava.m3u": {
       "first_seen": "2026-11-30T13:57:56.852345+00:00",
@@ -129,18 +129,18 @@
   },
   "reputation": {
     "https://iptv-org.github.io/iptv/index.m3u": {
-      "days": 6,
-      "alive_ratio": 0.443,
+      "days": 7,
+      "alive_ratio": 0.431,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8": {
-      "days": 6,
-      "alive_ratio": 0.317,
+      "days": 7,
+      "alive_ratio": 0.308,
       "status": "ok"
     },
     "https://shovo127.github.io/IPTV-By-Shovo/index.m3u": {
-      "days": 6,
-      "alive_ratio": 0.367,
+      "days": 7,
+      "alive_ratio": 0.363,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Zaman-Topu/Ip-tv-Collection/main/FINAL_IPTV_ACTIVE.m3u": {
@@ -149,28 +149,28 @@
       "status": "disabled"
     },
     "https://loganettv.github.io/playlists/all.m3u": {
-      "days": 6,
-      "alive_ratio": 0.646,
+      "days": 7,
+      "alive_ratio": 0.616,
       "status": "ok"
     },
     "https://ngrch.github.io/iptv/ru.m3u": {
-      "days": 6,
-      "alive_ratio": 0.794,
+      "days": 7,
+      "alive_ratio": 0.847,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Dimonovich/TV/Dimonovich%2FFREE/.m3u": {
-      "days": 6,
-      "alive_ratio": 0.933,
+      "days": 7,
+      "alive_ratio": 0.927,
       "status": "ok"
     },
     "https://DuckKota.github.io/iptv/playlists/country/ru.m3u": {
-      "days": 6,
-      "alive_ratio": 0.237,
+      "days": 7,
+      "alive_ratio": 0.286,
       "status": "ok"
     },
     "https://tv-rus.github.io/ru.m3u": {
-      "days": 6,
-      "alive_ratio": 0.235,
+      "days": 7,
+      "alive_ratio": 0.216,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/maklarenm-ux/iptv-russia/main/playlist.m3u": {
@@ -184,33 +184,33 @@
       "status": "ok"
     },
     "https://ngrch.github.io/iptv/music.m3u": {
-      "days": 6,
-      "alive_ratio": 0.953,
+      "days": 7,
+      "alive_ratio": 0.93,
       "status": "ok"
     },
     "https://DuckKota.github.io/iptv/playlists/language/rus.m3u": {
-      "days": 6,
+      "days": 7,
       "alive_ratio": 0.5,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Dimonovich/TV/refs/heads/Dimonovich/FREE/TV": {
-      "days": 6,
-      "alive_ratio": 0.491,
+      "days": 7,
+      "alive_ratio": 0.624,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/Denis_iptv_2026.m3u": {
-      "days": 6,
-      "alive_ratio": 0.657,
+      "days": 7,
+      "alive_ratio": 0.626,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/chistka.m3u": {
-      "days": 6,
-      "alive_ratio": 0.353,
+      "days": 7,
+      "alive_ratio": 0.373,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Vitaliy-MAR/IPTVmir/main/IPTVmir.m3u8": {
-      "days": 6,
-      "alive_ratio": 0.378,
+      "days": 7,
+      "alive_ratio": 0.419,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/timinside/IPTVru/master/IPTVmir.m3u8": {
@@ -219,38 +219,38 @@
       "status": "ok"
     },
     "https://raw.githubusercontent.com/artem-art998/IPTVru/main/iptv126.m3u": {
-      "days": 6,
-      "alive_ratio": 0.808,
+      "days": 7,
+      "alive_ratio": 0.898,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/kaban936-tech/IPTVmir.m3u8/main/IPTVmir.m3u8": {
-      "days": 6,
+      "days": 7,
       "alive_ratio": 0.241,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/empty180/IPTVrus/main/ekb.m3u": {
-      "days": 6,
-      "alive_ratio": 0.257,
+      "days": 7,
+      "alive_ratio": 0.286,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/axiblade777/vulkaniptv/main/playlist.m3u8": {
-      "days": 6,
-      "alive_ratio": 0.313,
+      "days": 7,
+      "alive_ratio": 0.277,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/slawa99-prog/sv-iptv/main/expanded-preview.m3u": {
-      "days": 6,
-      "alive_ratio": 0.6,
+      "days": 7,
+      "alive_ratio": 0.617,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/slawa99-prog/sv-iptv/main/cis-3of3.m3u": {
-      "days": 6,
-      "alive_ratio": 0.412,
+      "days": 7,
+      "alive_ratio": 0.278,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/troypaha-netizen/my-iptv-playlist/main/my-iptv.m3u": {
-      "days": 6,
-      "alive_ratio": 0.224,
+      "days": 7,
+      "alive_ratio": 0.185,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru.m3u": {
@@ -264,17 +264,17 @@
       "status": "disabled"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_tvteleport.m3u": {
-      "days": 6,
+      "days": 7,
       "alive_ratio": 1.0,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_televizor24.m3u": {
-      "days": 6,
+      "days": 7,
       "alive_ratio": 1.0,
       "status": "ok"
     },
     "https://romaxa55.github.io/world_ip_tv/output/index.m3u": {
-      "days": 3,
+      "days": 4,
       "alive_ratio": 0.5,
       "status": "ok"
     },
@@ -289,8 +289,8 @@
       "status": "disabled"
     },
     "https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/Raznie.m3u": {
-      "days": 3,
-      "alive_ratio": 0.579,
+      "days": 4,
+      "alive_ratio": 0.6,
       "status": "ok"
     },
     "https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/merged_epg_playlist.m3u": {
@@ -299,21 +299,16 @@
       "status": "disabled"
     },
     "https://raw.githubusercontent.com/IgorPolyakov/iptv-curated/main/curated.m3u": {
-      "days": 1,
-      "alive_ratio": 0.435,
+      "days": 2,
+      "alive_ratio": 0.432,
       "status": "ok"
     }
   },
   "warnings": [],
-  "generated_at": "2026-12-04T04:30:49.952101+00:00",
-  "last_channels": 1464,
-  "added": [
-    "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_zabava.m3u"
-  ],
-  "disabled": [
-    "https://ngrch.github.io/iptv/cartoons.m3u",
-    "https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/merged_epg_playlist.m3u"
-  ],
+  "generated_at": "2026-12-05T12:13:12.172452+00:00",
+  "last_channels": 1444,
+  "added": [],
+  "disabled": [],
   "reenabled": [],
   "trusted_added": [],
   "discovered": [],
