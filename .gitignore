@@ -3,3 +3,4 @@ __pycache__/
 output/
 .epg-cache/
 state/backups/
+state/panel-log.txt
