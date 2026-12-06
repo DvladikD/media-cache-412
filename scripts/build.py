@@ -265,6 +265,8 @@ def assign_category(channel: Channel, settings: dict) -> str:
         return settings.get('dnr_category', 'ДНР')
     if any(normalize(keyword) in name for keyword in settings.get('region_keywords', [])):
         return settings.get('region_category', 'Регионы')
+    if any(normalize(keyword) in name for keyword in settings.get('relax_name_keywords', [])):
+        return settings.get('relax_category', 'Релакс')
 
     cng_category = settings.get('cng_category', 'СНГ')
 
