@@ -497,6 +497,23 @@ function bind() {
         });
     });
     bindParked();
+    const quickNames = () => $('quick-exclude').value
+        .split(/[,;\n]+/)
+        .map((item) => item.trim())
+        .filter((item, index, list) => item && list.indexOf(item) === index);
+    const quickExclude = () => {
+        const names = quickNames();
+        if (!names.length) return toast('Вставьте название канала', 'error');
+        act('exclude', { names });
+        $('quick-exclude').value = '';
+    };
+    $('quick-exclude-btn').addEventListener('click', quickExclude);
+    $('quick-exclude').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            quickExclude();
+        }
+    });
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
     $('load-more').addEventListener('click', () => { state.limit += 300; loadChannels(false); });
