@@ -17,7 +17,9 @@ http://194.26.229.213/chip-n-dale-rescue-rangers/index.m3u8
 http://176.113.48.221:8986/104
 #EXTINF:-1 group-title="Досуг" tvg-id="rtg-tv" tvg-name="RTG TV",RTG TV
 http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=
-#EXTINF:-1 group-title="Кино" tvg-name="Феникс+кино",Феникс+кино
+#EXTINF:-1 group-title="Досуг" tvg-name="Диалоги о рыбалке",Диалоги о рыбалке
+http://flussonic.mkpnet.ru/tv-695a246cce5fb820/video.m3u8
+#EXTINF:-1 group-title="Кино" tvg-name="Феникс плюс кино",Феникс плюс кино
 http://arbiter.bolshoe.tv/?path=streaming/fenixkino/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvNS8yMDI2IDk6MTc6MTMgUE0maGFzaF92YWx1ZT1MOWZYMS9hcURrd0RIZTlkdFdHSGRnPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=
 #EXTINF:-1 group-title="Кино" tvg-id="Pobeda.ru@SD" tvg-name="Победа",Победа
 #EXTVLCOPT:http-referrer=https://televizor24tochka.ru/

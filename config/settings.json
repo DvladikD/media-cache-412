@@ -81,14 +81,18 @@
 
     "Усинск 3", "Хузур ТВ", "LUX TV", "Хабар 24 KZ", "Ташкент", "Aqlvoy",
     "Taraqqiyot TV", "Хащі", "Наталі", "Тюменское Время", "Lale",
-    "Чехия - Аэропорт", "Чехия Ческе-Будеёвице", "Измаiл"
+    "Чехия - Аэропорт", "Чехия Ческе-Будеёвице", "Измаiл",
+    "Греция 1", "Греция 2", "Греция 3"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ", "+3 (Омск)Пятый канал",
     "Шахтинск", "Котельники", "Киржач", "Врангель", "Бузулук", "Белград",
-    "Греция", "Хорватия", "Озерск", "Великие Луки -", "Мордовия 24"
+    "Хорватия", "Озерск", "Великие Луки -", "Мордовия 24"
   ],
-  "exclude_urls": ["http://188.113.190.13/1/video.m3u8"],
+  "exclude_urls": [
+    "http://188.113.190.13/1/video.m3u8",
+    "http://mhd116.iptv2022.com/x/iPcitggILCcB59Kf_jswPQ,1788763889/streaming/nano/324/1/index.m3u8"
+  ],
   "url_block_patterns": [
     "cdn.ngenix.net", "zabava-htlive", "wink.ru",
     "ott.watch", "cinerama.uz", "cinerama_edge"
@@ -150,6 +154,7 @@
     "http://vod.tuva.ru/nst/index.m3u8",
     "https://stream.smotrim.ru/hls2/russia_24/playlist_3.m3u8",
     "http://176.113.48.221:8986/133",
+    "http://flussonic.mkpnet.ru/tv-695a246cce5fb820/video.m3u8",
     "http://hls.peers.tv/streaming/dialogi_o_rybalke/16/vh1w/playlist.m3u8?token=d680c0c502834299a358e0c1783e9f94&client=97",
     "http://178.134.1.158:8081/doktor/index.m3u8",
     "http://hls-tvsoyuz.cdnvideo.ru/tvsoyuz/soyuz/playlist.m3u8",
@@ -157,7 +162,8 @@
     "https://flussonic.mkpnet.ru/tv-cf5a26a180f402ef/video.m3u8",
     "https://flussonic.mkpnet.ru/tv-64b2c4ff13365817/video.m3u8",
     "https://flussonic.mkpnet.ru/tv-9dda1dd9d740a9a4/video.m3u8",
-    "https://flussonic.mkpnet.ru/tv-1bfac9df3d938c1f/video.m3u8"
+    "https://flussonic.mkpnet.ru/tv-1bfac9df3d938c1f/video.m3u8",
+    "http://s1.tv-nano.com/Nano_rec/index.m3u8"
   ],
   "priority_channels": [
     "Первый канал", "НТВ", "Россия 1", "Россия 24", "Матч ТВ", "СТС",
@@ -204,12 +210,12 @@
   "canonical_names_url": "https://raw.githubusercontent.com/iptv-org/epg/master/sites/epg.iptvx.one/epg.iptvx.one.channels.xml",
   "channels_csv_url": "https://raw.githubusercontent.com/iptv-org/database/master/data/channels.csv",
   "country_categories": {
-    "RU": "Дополнение",
+    "RU": "Разное",
     "BY": "СНГ", "UA": "СНГ", "MD": "СНГ", "AM": "СНГ", "AZ": "СНГ",
     "GE": "СНГ", "KZ": "СНГ", "KG": "СНГ", "TJ": "СНГ", "TM": "СНГ", "UZ": "СНГ", "MN": "СНГ"
   },
   "category_map": {
-    "general": "Дополнение", "общие": "Дополнение", "russia": "Дополнение", "россия": "Дополнение",
+    "general": "Разное", "общие": "Разное", "russia": "Разное", "россия": "Разное",
     "belarus": "СНГ", "беларусь": "СНГ", "ukraine": "СНГ", "украина": "СНГ",
     "молдова": "СНГ", "moldova": "СНГ",
     "днр": "ДНР", "донецк": "ДНР", "донец": "ДНР", "донбасс": "ДНР", "новороссия": "ДНР",
@@ -232,13 +238,13 @@
   "category_order": [
     "Новости", "Спорт", "Кино и сериалы", "Детям", "Познавательное",
     "Развлечения", "Музыка", "Досуг", "Религия", "ДНР", "Регионы",
-    "СНГ", "Стабильные потоки", "Дополнение"
+    "СНГ", "Разное"
   ],
-  "default_category": "Дополнение",
+  "default_category": "Разное",
   "cng_category": "СНГ",
   "region_category": "Регионы",
-  "stable_category": "Стабильные потоки",
-  "fallback_category": "Дополнение",
+  "stable_category": "Разное",
+  "fallback_category": "Разное",
   "region_keywords": [
     "лнр", "луганск", "крым", "крымский", "таврия", "севастополь",
     "крик-тв", "херсон", "запорожье", "москва", "щёлков"
@@ -331,9 +337,10 @@
     "твоётвюморᴴᴰ4": "Твоё ТВ Юмор",
     "твоётвюморᴴᴰ6": "Твоё ТВ Юмор",
     "твоётвюморᴴᴰ8": "Твоё ТВ Юмор",
-    "нанотв": "Нано",
     "24канал": "24",
-    "фениксплюскино": "Феникс+кино",
+    "фениксплюскино": "Феникс плюс кино",
+    "феникскино": "Феникс плюс кино",
+    "рбкfd": "РБК",
     "oplot2": "Оплот 2"
   },
   "epg_id_overrides": {

@@ -111,9 +111,19 @@ def kept_parentheses(value: str) -> list[str]:
     return result
 
 
+HOMOGLYPH_TABLE = str.maketrans('abcehkmoptxy', 'авсенкмортху')
+
+
 def canonical_key(value: str) -> str:
-    """Ключ для слияния имён: «ТВ3», «ТВ-3» и «ТВ 3» дают один ключ."""
-    return ''.join(char for char in (value or '').lower() if char.isalnum())
+    """Ключ для слияния имён: «ТВ3», «ТВ-3» и «ТВ 3» дают один ключ.
+
+    В названиях часто смешаны латинские и кириллические двойники
+    («РБK» с латинской K) — в кириллическом имени латиницу приводим к кириллице.
+    """
+    text = ''.join(char for char in (value or '').lower() if char.isalnum())
+    if any('\u0400' <= char <= '\u04ff' for char in text):
+        text = text.translate(HOMOGLYPH_TABLE)
+    return text
 
 
 def strip_ekanon_prefix(text: str) -> str:
@@ -1017,8 +1027,14 @@ def stability_key(channel: Channel, settings: dict) -> tuple:
     }.get(channel.trust_source, 2 if channel.score >= 0 else 0)
     priority_names = settings.get('_priority_names', set())
     preferred_rank = settings.get('_preferred_stream_rank', {}).get(channel.url, 999)
+    group_key = canonical_key(clean_official(channel.tvg_name or channel.name))
+    primary_url = settings.get('_primary_urls', {}).get(group_key, '')
+    # Ранее выбранный основной поток держим первым, пока он жив:
+    # от его URL зависит, узнает ли плеер канал после обновления плейлиста.
+    is_primary = bool(primary_url) and channel.url == primary_url
     return (
         preferred_rank,
+        1 if is_primary else 0,
         trust_rank,
         min(int(channel.alive_days), 30),
         round(float(channel.monitor_score), 2),
@@ -1312,6 +1328,11 @@ def main() -> int:
 
     settings = read_settings(args.config)
     settings['_ru_monitor'] = load_ru_monitor(settings)
+    primary_path = ROOT / 'state' / 'channel_primary_urls.json'
+    try:
+        settings['_primary_urls'] = json.loads(primary_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        settings['_primary_urls'] = {}
     source_file = ROOT / settings.get('sources_file', 'config/sources.txt')
     base_url = os.environ.get('BASE_URL') or settings.get('base_url') or (
         f'https://{settings.get("github_user", "USER")}.github.io/'
@@ -1662,6 +1683,8 @@ def main() -> int:
                 or name_overrides.get(normalize(item['name']))
                 or item['name']
             )
+            # Чистка до финального слияния: «71. РБК» и «РБК» должны стать одним каналом.
+            name = re.sub(r'^\d+[.)]\s*', '', name).replace('|', ' • ')
             item['name'] = name
             for stream in item['streams']:
                 stream.official_name = name
@@ -1734,13 +1757,6 @@ def main() -> int:
                     region_rejected.append(stream)
                 region_skipped += 1
                 continue
-            # Чистка имени — после исключений и EPG, чтобы не ломать точные названия.
-            cleaned = re.sub(r'^\d+[.)]\s*', '', item['name'])
-            cleaned = cleaned.replace('|', ' • ')
-            if cleaned != item['name']:
-                item['name'] = cleaned
-                for stream in item['streams']:
-                    stream.official_name = cleaned
             kept_prepared.append(item)
         prepared = kept_prepared
 
@@ -1809,6 +1825,15 @@ def main() -> int:
         write_rejected(
             kept, args.output_dir, excluded_channels,
             language_rejected, region_rejected, geoblock_rejected,
+        )
+        primary_urls = settings.get('_primary_urls', {})
+        for item in prepared:
+            if item['streams']:
+                primary_urls[canonical_key(item['name'])] = item['streams'][0].url
+        primary_path.parent.mkdir(parents=True, exist_ok=True)
+        primary_path.write_text(
+            json.dumps(primary_urls, ensure_ascii=False, indent=2, sort_keys=True) + '\n',
+            encoding='utf-8',
         )
         log(f'Готово: {report["channels"]} каналов, {report["streams"]} потоков, '
             f'{report["with_epg"]} с EPG')

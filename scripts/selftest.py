@@ -50,10 +50,20 @@ order = settings.get('category_order', [])
 required = [
     'Новости', 'Спорт', 'Кино и сериалы', 'Детям', 'Познавательное',
     'Развлечения', 'Музыка', 'Досуг', 'Религия', 'ДНР', 'Регионы',
-    'СНГ', 'Стабильные потоки', 'Дополнение',
+    'СНГ', 'Разное',
 ]
 check('все категории на месте', all(category in order for category in required))
-check('Дополнение — последняя категория', bool(order) and order[-1] == 'Дополнение')
+check('Разное — последняя категория', bool(order) and order[-1] == 'Разное')
+check(
+    'нет свалочных категорий',
+    'Стабильные потоки' not in order and 'Дополнение' not in order,
+)
+check(
+    'Греция остаётся, номера удалены',
+    'Греция' not in settings.get('exclude_name_contains', [])
+    and {'греция1', 'греция2', 'греция3'}
+    <= {build.canonical_key(name) for name in settings.get('exclude_channels', [])},
+)
 check('резервная публикация выключена', not settings.get('publish_unverified_as_backup', False))
 
 excluded = {build.canonical_key(name) for name in settings.get('exclude_channels', [])}
@@ -76,7 +86,7 @@ check(
 )
 check(
     'новые каналы в списке удаления',
-    {'9каналisrael', 'babyfirst', 'дождь'}
+    {build.canonical_key(name) for name in ('9 канал (Israel)', 'BabyFirst', 'Дождь')}
     <= {build.canonical_key(name) for name in settings.get('exclude_channels', [])},
 )
 
