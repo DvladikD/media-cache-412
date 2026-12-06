@@ -4,3 +4,4 @@ output/
 .epg-cache/
 state/backups/
 state/panel-log.txt
+state/panel_journal.jsonl
