@@ -121,6 +121,7 @@ def canonical_key(value: str) -> str:
     («РБK» с латинской K) — в кириллическом имени латиницу приводим к кириллице.
     """
     text = ''.join(char for char in (value or '').lower() if char.isalnum())
+    text = text.replace('ё', 'е')
     if any('\u0400' <= char <= '\u04ff' for char in text):
         text = text.translate(HOMOGLYPH_TABLE)
     return text
@@ -267,6 +268,14 @@ def assign_category(channel: Channel, settings: dict) -> str:
         return settings.get('region_category', 'Регионы')
     if any(normalize(keyword) in name for keyword in settings.get('relax_name_keywords', [])):
         return settings.get('relax_category', 'Релакс')
+    exact_keys = {
+        canonical_key(value)
+        for value in (channel.official_name, channel.tvg_name, channel.name)
+        if value
+    }
+    for exact_name, exact_value in settings.get('category_exact_names', {}).items():
+        if canonical_key(exact_name) in exact_keys:
+            return exact_value
 
     cng_category = settings.get('cng_category', 'СНГ')
 
@@ -1397,11 +1406,21 @@ def main() -> int:
                 return False
             return canonical_key(clean_official(channel.tvg_name or channel.name)) in language_names
 
+        excluded_raw = [
+            str(name).strip().lower()
+            for name in settings.get('exclude_channels', [])
+            if str(name).strip()
+        ]
+
         def name_excluded(value: str) -> bool:
-            """Только точное название (плюс явно указанные мусорные подстроки)."""
+            """Точное название, его вариант «• Город/Область» или мусорная подстрока."""
+            low = (value or '').lower()
             return (
                 canonical_key(value) in excluded_names
-                or any(token in (value or '').lower() for token in exclude_contains)
+                or any(
+                    re.match(re.escape(name) + r'\s*•', low) for name in excluded_raw
+                )
+                or any(token in low for token in exclude_contains)
             )
 
         settings['_priority_names'] = priority_names
@@ -1428,6 +1447,9 @@ def main() -> int:
         database_names, database_categories = load_database_names(settings)
         settings['_database_categories'] = database_categories
         name_overrides = settings.get('name_overrides', {})
+        # Ключи могут быть записаны с «ё»/пунктуацией, а ищем по каноническому ключу.
+        for _key, _value in list(name_overrides.items()):
+            name_overrides.setdefault(canonical_key(_key), _value)
 
         channels: list[Channel] = []
         disabled_file = ROOT / 'config' / 'disabled_sources.txt'
