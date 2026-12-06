@@ -29,7 +29,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from build import canonical_key, normalize  # noqa: E402
+from build import REASON_LABELS, canonical_key, normalize  # noqa: E402
 
 SETTINGS_PATH = ROOT / 'config' / 'settings.json'
 FAVORITES_PATH = ROOT / 'config' / 'favorites.m3u'
@@ -45,6 +45,16 @@ PLAYLIST_CACHE_SECONDS = 300
 
 _playlist_cache: dict = {'at': 0.0, 'channels': [], 'header': ''}
 _playlist_lock = threading.Lock()
+_parked_cache: dict = {'at': 0.0, 'items': [], 'origin': ''}
+_parked_lock = threading.Lock()
+
+PARKED_LABELS = {
+    'alive': 'Живой, не выбран',
+    'language': 'Не русский язык',
+    'region': 'Региональный канал',
+    'geoblock': 'Заглушка провайдера',
+    'excluded': 'Исключено вручную',
+}
 
 
 def log(message: str) -> None:
@@ -95,6 +105,66 @@ def fetch_playlist(force: bool = False) -> dict:
                 current = None
         _playlist_cache.update({'at': time.time(), 'channels': channels, 'header': header})
         return _playlist_cache
+
+
+def state_url(settings: dict) -> str:
+    return (
+        f"https://raw.githubusercontent.com/{settings.get('github_user', 'USER')}/"
+        f"{settings.get('github_repo', 'REPO')}/main/state/known_streams.json"
+    )
+
+
+def fetch_parked(force: bool = False) -> dict:
+    """Все известные потоки, которых нет в опубликованном плейлисте."""
+    with _parked_lock:
+        if (
+            _parked_cache['items']
+            and time.time() - _parked_cache['at'] < PLAYLIST_CACHE_SECONDS
+            and not force
+        ):
+            return _parked_cache
+        settings = load_settings()
+        raw: list = []
+        origin = 'local'
+        try:
+            request = Request(state_url(settings), headers={'User-Agent': 'Mozilla/5.0'})
+            raw = json.loads(urlopen(request, timeout=60).read().decode('utf-8'))
+            origin = 'github'
+        except Exception:  # noqa: BLE001
+            try:
+                raw = json.loads((STATE_DIR / 'known_streams.json').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                raw = []
+        published = {
+            url for channel in fetch_playlist()['channels'] for url in channel['streams']
+        }
+        by_url: dict[str, dict] = {}
+        for item in raw if isinstance(raw, list) else []:
+            url = str(item.get('url', '')).strip()
+            if not url or url in published:
+                continue
+            previous = by_url.get(url)
+            if previous is None or str(item.get('last_seen', '')) > str(previous.get('last_seen', '')):
+                by_url[url] = item
+        items = []
+        for url, item in by_url.items():
+            alive = bool(item.get('alive'))
+            code = 'alive' if alive else str(item.get('reject_reason') or '')
+            label = PARKED_LABELS.get(code) or REASON_LABELS.get(code) or code or 'Недоступен'
+            items.append({
+                'url': url,
+                'name': item.get('tvg_name') or item.get('name') or url,
+                'tvg_id': item.get('tvg_id', ''),
+                'source': item.get('source', ''),
+                'alive': alive,
+                'reason': code,
+                'reasonLabel': label,
+                'lastSeen': item.get('last_seen', ''),
+                'monitorScore': item.get('monitor_score', 0),
+            })
+        items.sort(key=lambda entry: (not entry['alive'], entry['name'].lower(), entry['url']))
+        _parked_cache.update({'at': time.time(), 'items': items, 'origin': origin})
+        return _parked_cache
 
 
 def backup_file(path: Path, reason: str) -> str:
@@ -245,12 +315,14 @@ def apply_action(body: dict) -> str:
     if action == 'prefer':
         name = str(body.get('name', '')).strip()
         index = int(body.get('index', 1))
-        cached = fetch_playlist()
-        candidates = [c for c in cached['channels'] if canonical_key(c['name']) == canonical_key(name)]
-        urls = [url for channel in candidates for url in channel['streams']]
-        if len(urls) < index:
-            raise ValueError(f'У канала {name} только {len(urls)} потоков')
-        chosen = urls[index - 1]
+        chosen = str(body.get('url', '')).strip()
+        if not chosen:
+            cached = fetch_playlist()
+            candidates = [c for c in cached['channels'] if canonical_key(c['name']) == canonical_key(name)]
+            urls = [url for channel in candidates for url in channel['streams']]
+            if len(urls) < index:
+                raise ValueError(f'У канала {name} только {len(urls)} потоков')
+            chosen = urls[index - 1]
         preferred = [item for item in settings.get('preferred_stream_urls', []) if item != chosen]
         preferred.insert(0, chosen)
         settings['preferred_stream_urls'] = preferred
@@ -322,6 +394,41 @@ def apply_action(body: dict) -> str:
             action, {'source': source, 'enabled': bool(body.get('enabled'))},
         )
         return f'Источник {"включён" if body.get("enabled") else "отключён"}'
+
+    if action == 'force-include':
+        url = str(body.get('url', '')).strip()
+        name = str(body.get('name', '')).strip()
+        if not url:
+            raise ValueError('Нужен URL потока')
+        unique_append(settings.setdefault('force_include_urls', []), url)
+        settings['exclude_urls'] = [
+            item for item in settings.get('exclude_urls', []) if item != url
+        ]
+        if name:
+            key = canonical_key(name)
+            settings['exclude_channels'] = [
+                item for item in settings.get('exclude_channels', [])
+                if canonical_key(item) != key
+            ]
+            settings['exclude_name_contains'] = [
+                item for item in settings.get('exclude_name_contains', [])
+                if canonical_key(item) != key
+            ]
+        save_settings(settings, action, {'url': url, 'name': name})
+        return f'Поток возвращён в плейлист: {name or url}'
+
+    if action == 'exclude-url':
+        urls = body.get('urls') or [body.get('url', '')]
+        urls = [str(item).strip() for item in urls if str(item).strip()]
+        if not urls:
+            raise ValueError('Нужен URL потока')
+        for url in urls:
+            unique_append(settings.setdefault('exclude_urls', []), url)
+            settings['force_include_urls'] = [
+                item for item in settings.get('force_include_urls', []) if item != url
+            ]
+        save_settings(settings, action, {'urls': urls})
+        return f'Исключено URL: {len(urls)}'
 
     if action == 'undo':
         return undo_last()
@@ -634,6 +741,28 @@ class PanelHandler(BaseHTTPRequestHandler):
                     if len(result) >= limit:
                         break
                 self._json(200, {'channels': result, 'total': len(cached['channels'])})
+                return
+            if parsed.path == '/api/parked':
+                cached = fetch_parked(force=query.get('force') == '1')
+                term = normalize(query.get('q', ''))
+                reason = query.get('reason', '')
+                alive = query.get('alive', '')
+                source = query.get('source', '').lower()
+                limit = min(int(query.get('limit', 300)), 2000)
+                offset = max(int(query.get('offset', 0)), 0)
+                items = [
+                    entry for entry in cached['items']
+                    if (not term or term in normalize(entry['name']) or term in normalize(entry['url']))
+                    and (not reason or entry['reason'] == reason)
+                    and (alive == '' or (entry['alive'] if alive == '1' else not entry['alive']))
+                    and (not source or source in entry['source'].lower())
+                ]
+                self._json(200, {
+                    'items': items[offset:offset + limit],
+                    'total': len(items),
+                    'origin': cached['origin'],
+                    'reasons': sorted({entry['reason'] for entry in cached['items']}),
+                })
                 return
             if parsed.path == '/api/export':
                 mode = query.get('mode', 'single')

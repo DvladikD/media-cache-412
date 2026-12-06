@@ -3,6 +3,9 @@ const state = {
     channels: [],
     selected: new Set(),
     limit: 300,
+    parked: [],
+    parkedSelected: new Set(),
+    parkedLabels: {},
 };
 
 const $ = (id) => document.getElementById(id);
@@ -238,6 +241,93 @@ function updateBulk() {
     $('selected-count').textContent = `${state.selected.size} выбрано`;
 }
 
+async function loadParked(force = false) {
+    const query = new URLSearchParams({
+        q: $('parked-search').value.trim(),
+        reason: $('parked-reason').value,
+        alive: $('parked-alive').value,
+        limit: '300',
+    });
+    if (force) query.set('force', '1');
+    try {
+        const result = await api(`/api/parked?${query.toString()}`);
+        state.parked = result.items;
+        const visible = new Set(result.items.map((item) => item.url));
+        [...state.parkedSelected].forEach((url) => {
+            if (!visible.has(url)) state.parkedSelected.delete(url);
+        });
+        result.items.forEach((item) => { state.parkedLabels[item.reason] = item.reasonLabel; });
+        const reasonSelect = $('parked-reason');
+        const current = reasonSelect.value;
+        reasonSelect.innerHTML = '<option value="">Все причины</option>' + result.reasons
+            .map((reason) => `<option value="${escapeHtml(reason)}">${escapeHtml(state.parkedLabels[reason] || reason)}</option>`)
+            .join('');
+        reasonSelect.value = current;
+        $('parked-count').textContent =
+            `${result.total} потоков · данные: ${result.origin === 'github' ? 'GitHub' : 'локальные'}`;
+        renderParked();
+    } catch (error) {
+        toast(`Не в плейлисте: ${error.message}`, 'error');
+    }
+}
+
+function renderParked() {
+    $('parked-list').innerHTML = state.parked.map((entry, index) => `
+        <article class="channel-card">
+            <input type="checkbox" class="parked-select" data-index="${index}"
+                ${state.parkedSelected.has(entry.url) ? 'checked' : ''}>
+            <div class="channel-main">
+                <div class="channel-title">
+                    <strong>${escapeHtml(entry.name)}</strong>
+                    <span class="pill">${escapeHtml(entry.reasonLabel)}</span>
+                    ${entry.tvg_id ? `<span class="pill muted-pill">${escapeHtml(entry.tvg_id)}</span>` : ''}
+                </div>
+                <div class="muted">${escapeHtml(hostOf(entry.url))} · ${escapeHtml((entry.lastSeen || '').replace('T', ' ').slice(0, 16))}${entry.monitorScore ? ` · монитор RU ${entry.monitorScore}` : ''}</div>
+                <code class="stream-url">${escapeHtml(entry.url)}</code>
+            </div>
+            <div class="channel-actions">
+                <button class="small primary" onclick="openVlc('${escapeAttr(entry.url)}')">▶ VLC</button>
+                <button class="small secondary" onclick="inlinePlay(this, '${escapeAttr(entry.url)}')">▶ Встроенный</button>
+                <button class="small secondary" onclick="probe('${escapeAttr(entry.url)}')">Проверить</button>
+                <button class="small secondary" onclick="parkedAction(${index}, 'force')">Вернуть</button>
+                <button class="small secondary" onclick="parkedAction(${index}, 'prefer')">Сделать первым</button>
+                <button class="small danger" onclick="parkedAction(${index}, 'exclude')">Исключить URL</button>
+                <button class="small secondary" onclick="parkedAction(${index}, 'block')">Блок источника</button>
+            </div>
+        </article>`).join('') || '<div class="muted">Ничего не найдено</div>';
+    $('parked-bulk').classList.toggle('hidden', state.parked.length === 0);
+    $('parked-selected-count').textContent = `${state.parkedSelected.size} выбрано`;
+}
+
+function hostOf(url) {
+    try { return new URL(url).hostname; } catch { return ''; }
+}
+
+async function parkedAct(type, payload) {
+    try {
+        const result = await api('/api/action', {
+            method: 'POST',
+            body: JSON.stringify({ type, ...payload }),
+        });
+        toast(result.message, 'ok');
+        await Promise.all([refresh(), loadParked()]);
+    } catch (error) {
+        toast(error.message, 'error');
+    }
+}
+
+function parkedAction(index, kind) {
+    const entry = state.parked[index];
+    if (!entry) return;
+    if (kind === 'force') parkedAct('force-include', { url: entry.url, name: entry.name });
+    if (kind === 'prefer') parkedAct('prefer', { url: entry.url, name: entry.name });
+    if (kind === 'exclude') parkedAct('exclude-url', { urls: [entry.url] });
+    if (kind === 'block') {
+        const host = hostOf(entry.url);
+        if (host) parkedAct('block-url', { pattern: host });
+    }
+}
+
 function includeChannel(name) {
     act('include', { name });
 }
@@ -350,6 +440,32 @@ async function copyUrl(url) {
     }
 }
 
+function bindParked() {
+    $('parked-search').addEventListener('input', debounce(() => loadParked(), 300));
+    $('parked-reason').addEventListener('change', () => loadParked());
+    $('parked-alive').addEventListener('change', () => loadParked());
+    $('parked-refresh').addEventListener('click', () => loadParked(true));
+    $('parked-select-all').addEventListener('change', (event) => {
+        state.parked.forEach((entry) => event.target.checked
+            ? state.parkedSelected.add(entry.url)
+            : state.parkedSelected.delete(entry.url));
+        renderParked();
+    });
+    $('parked-list').addEventListener('change', (event) => {
+        if (!event.target.classList.contains('parked-select')) return;
+        const entry = state.parked[Number(event.target.dataset.index)];
+        if (!entry) return;
+        event.target.checked ? state.parkedSelected.add(entry.url) : state.parkedSelected.delete(entry.url);
+        $('parked-selected-count').textContent = `${state.parkedSelected.size} выбрано`;
+    });
+    $('parked-bulk-exclude').addEventListener('click', () => {
+        if (!state.parkedSelected.size) return toast('Ничего не выбрано', 'error');
+        if (confirmAction(`Исключить ${state.parkedSelected.size} URL?`)) {
+            parkedAct('exclude-url', { urls: [...state.parkedSelected] });
+        }
+    });
+}
+
 function bindSettings() {
     $('add-time').addEventListener('click', () => {
         const value = $('new-time').value;
@@ -377,8 +493,10 @@ function bind() {
         button.addEventListener('click', () => {
             document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === button));
             document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.id === `tab-${button.dataset.tab}`));
+            if (button.dataset.tab === 'parked' && !state.parked.length) loadParked();
         });
     });
+    bindParked();
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
     $('load-more').addEventListener('click', () => { state.limit += 300; loadChannels(false); });

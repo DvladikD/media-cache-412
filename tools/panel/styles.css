@@ -148,6 +148,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .radio-row { display: flex; gap: 18px; flex-wrap: wrap; padding: 4px 0; }
 .radio-row label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 
+.stream-url { font-size: 12px; color: #9ec1ff; word-break: break-all; display: block; margin-top: 4px; }
+
 .inline-player { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .inline-player video { width: 100%; max-width: 640px; background: #000; border-radius: 8px; border: 1px solid var(--border); }
 

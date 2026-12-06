@@ -26,6 +26,7 @@
     <button data-tab="channels" class="active">Каналы</button>
     <button data-tab="categories">Категории</button>
     <button data-tab="sources">Источники</button>
+    <button data-tab="parked">Не в плейлисте</button>
     <button data-tab="settings">Настройки</button>
     <button data-tab="journal">Журнал и бэкапы</button>
 </nav>
@@ -79,6 +80,26 @@
                 <a id="export-link" class="button secondary" href="/api/export?mode=single">Скачать M3U</a>
             </div>
         </div>
+    </section>
+
+    <section id="tab-parked" class="tab">
+        <div class="toolbar">
+            <input id="parked-search" type="search" placeholder="Поиск по каналу или URL…">
+            <select id="parked-reason"><option value="">Все причины</option></select>
+            <select id="parked-alive">
+                <option value="">Все</option>
+                <option value="1">Живые</option>
+                <option value="0">Не рабочие</option>
+            </select>
+            <button id="parked-refresh" class="secondary">Обновить с GitHub</button>
+            <span id="parked-count" class="muted"></span>
+        </div>
+        <div id="parked-bulk" class="bulk-bar hidden">
+            <label><input type="checkbox" id="parked-select-all"> Выбрать все видимые</label>
+            <span id="parked-selected-count">0 выбрано</span>
+            <button id="parked-bulk-exclude" class="danger">Исключить выбранные</button>
+        </div>
+        <div id="parked-list" class="channel-list"></div>
     </section>
 
     <section id="tab-settings" class="tab">
