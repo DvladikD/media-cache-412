@@ -33,6 +33,9 @@ from build import canonical_key, normalize  # noqa: E402
 
 SETTINGS_PATH = ROOT / 'config' / 'settings.json'
 FAVORITES_PATH = ROOT / 'config' / 'favorites.m3u'
+UPDATE_WORKFLOW = ROOT / '.github' / 'workflows' / 'update.yml'
+SCHEDULE_START = '# PANEL-SCHEDULE-START'
+SCHEDULE_END = '# PANEL-SCHEDULE-END'
 STATE_DIR = ROOT / 'state'
 BACKUP_DIR = STATE_DIR / 'backups'
 JOURNAL_PATH = STATE_DIR / 'panel_journal.jsonl'
@@ -105,6 +108,16 @@ def backup_file(path: Path, reason: str) -> str:
     return target.name
 
 
+def backup_target(name: str) -> Path:
+    if 'settings' in name:
+        return SETTINGS_PATH
+    if 'favorites' in name:
+        return FAVORITES_PATH
+    if name.startswith('update'):
+        return UPDATE_WORKFLOW
+    return ROOT / 'config' / 'disabled_sources.txt'
+
+
 def append_journal(action: str, payload: dict, backup: str) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     entry = {
@@ -117,15 +130,40 @@ def append_journal(action: str, payload: dict, backup: str) -> None:
         handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
 
 
-def read_journal(limit: int = 50) -> list[dict]:
+def read_journal_entries() -> list[dict]:
     if not JOURNAL_PATH.exists():
         return []
-    entries = [
+    return [
         json.loads(line)
         for line in JOURNAL_PATH.read_text(encoding='utf-8').splitlines()
         if line.strip()
     ]
-    return entries[-limit:][::-1]
+
+
+def read_journal(limit: int = 50) -> list[dict]:
+    return read_journal_entries()[-limit:][::-1]
+
+
+def undo_last() -> str:
+    entries = read_journal_entries()
+    entry = next(
+        (item for item in reversed(entries) if item.get('backup') and not item.get('undone')),
+        None,
+    )
+    if entry is None:
+        raise ValueError('Нет правок для отмены')
+    backup = BACKUP_DIR / entry['backup']
+    if not backup.exists():
+        raise ValueError('Бэкап не найден')
+    target = backup_target(entry['backup'])
+    backup_file(target, 'undo')
+    shutil.copy2(backup, target)
+    entry['undone'] = True
+    JOURNAL_PATH.write_text(
+        '\n'.join(json.dumps(item, ensure_ascii=False) for item in entries) + '\n',
+        encoding='utf-8',
+    )
+    return f'Отменено: {entry["action"]}'
 
 
 def run_selftest() -> tuple[bool, str]:
@@ -285,6 +323,40 @@ def apply_action(body: dict) -> str:
         )
         return f'Источник {"включён" if body.get("enabled") else "отключён"}'
 
+    if action == 'undo':
+        return undo_last()
+
+    if action == 'settings-update':
+        workflow_text = UPDATE_WORKFLOW.read_text(encoding='utf-8')
+        if SCHEDULE_START not in workflow_text or SCHEDULE_END not in workflow_text:
+            raise ValueError('В update.yml нет маркеров расписания PANEL-SCHEDULE')
+        times = sorted({str(item).strip() for item in body.get('schedule', []) if str(item).strip()})
+        if not times:
+            raise ValueError('Нужно хотя бы одно время обновления')
+        cron_lines(times)  # проверка формата
+        refresh = int(body.get('refreshHours', settings.get('refresh_hours', 3)))
+        if not 1 <= refresh <= 24:
+            raise ValueError('refresh_hours должен быть от 1 до 24')
+        epg_url = str(body.get('epgUrl', '')).strip()
+        extras = [str(item).strip() for item in body.get('extraEpgUrls', []) if str(item).strip()]
+        for url in [epg_url, *extras]:
+            if not url.startswith(('http://', 'https://')):
+                raise ValueError(f'Неверный URL EPG: {url}')
+        logo = str(body.get('logoSource', 'auto')).lower()
+        if logo not in ('auto', 'epg', 'playlist'):
+            raise ValueError('logoSource: auto, epg или playlist')
+        settings['update_schedule_msk'] = times
+        settings['refresh_hours'] = refresh
+        settings['epg_url'] = epg_url
+        settings['extra_epg_urls'] = extras
+        settings['logo_source'] = logo
+        save_settings(settings, action, {
+            'schedule': times, 'refreshHours': refresh, 'epgUrl': epg_url,
+            'extraEpgUrls': extras, 'logoSource': logo,
+        })
+        write_schedule(times)
+        return 'Настройки сохранены'
+
     raise ValueError(f'Неизвестное действие: {action}')
 
 
@@ -343,6 +415,80 @@ def run_build(no_probe: bool = True) -> dict:
     }
 
 
+PLAYER_PATHS = {
+    'vlc': [
+        r'C:\Program Files\VideoLAN\VLC\vlc.exe',
+        r'C:\Program Files (x86)\VideoLAN\VLC\vlc.exe',
+    ],
+    'mpv': [
+        r'C:\Program Files\mpv\mpv.exe',
+        r'C:\Program Files\mpv.net\mpv.net.exe',
+        r'C:\Program Files (x86)\mpv\mpv.exe',
+    ],
+}
+
+
+def resolve_player(name: str) -> str:
+    """Ищет плеер в PATH и по стандартным путям Windows."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for candidate in PLAYER_PATHS.get(name, []):
+        if Path(candidate).exists():
+            return candidate
+    return ''
+
+
+def available_players() -> dict:
+    return {name: resolve_player(name) for name in ('vlc', 'mpv')}
+
+
+def cron_lines(times: list[str]) -> list[str]:
+    """Переводит времена МСК в UTC-строки cron (по одной на минуту)."""
+    by_minute: dict[int, set[int]] = {}
+    for item in times:
+        match = re.fullmatch(r'(\d{1,2}):(\d{2})', str(item).strip())
+        if not match:
+            raise ValueError(f'Неверное время: {item}')
+        hour, minute = int(match.group(1)), int(match.group(2))
+        if hour > 23 or minute > 59:
+            raise ValueError(f'Неверное время: {item}')
+        total = (hour * 60 + minute - 180) % (24 * 60)
+        by_minute.setdefault(total % 60, set()).add(total // 60)
+    return [
+        f"- cron: '{minute} {','.join(str(h) for h in sorted(hours))} * * *'"
+        for minute, hours in sorted(by_minute.items())
+    ]
+
+
+def write_schedule(times: list[str]) -> None:
+    text = UPDATE_WORKFLOW.read_text(encoding='utf-8')
+    if SCHEDULE_START not in text or SCHEDULE_END not in text:
+        raise ValueError('В update.yml нет маркеров расписания PANEL-SCHEDULE')
+    block = '\n'.join([
+        SCHEDULE_START,
+        f'    # {", ".join(times)} МСК (UTC+3)',
+        *[f'    {line}' for line in cron_lines(times)],
+        f'    {SCHEDULE_END}',
+    ])
+    pattern = re.compile(
+        re.escape(SCHEDULE_START) + r'.*?' + re.escape(SCHEDULE_END), re.S
+    )
+    backup = backup_file(UPDATE_WORKFLOW, 'schedule')
+    UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
+    append_journal('schedule', {'times': times}, backup)
+
+
+def settings_payload(settings: dict) -> dict:
+    return {
+        'schedule': settings.get('update_schedule_msk', []),
+        'refreshHours': settings.get('refresh_hours', 3),
+        'epgUrl': settings.get('epg_url', ''),
+        'extraEpgUrls': settings.get('extra_epg_urls', []),
+        'logoSource': settings.get('logo_source', 'auto'),
+    }
+
+
 def probe_url(url: str) -> dict:
     started = time.time()
     try:
@@ -366,9 +512,9 @@ def probe_url(url: str) -> dict:
 
 def preview_url(url: str, player: str) -> str:
     if player in ('vlc', 'mpv'):
-        executable = shutil.which(player)
+        executable = resolve_player(player)
         if not executable:
-            raise ValueError(f'{player} не найден в PATH')
+            raise ValueError(f'{player} не найден на этом компьютере')
         subprocess.Popen([executable, url])
         return f'Открыто в {player}'
     webbrowser.open(url)
@@ -425,6 +571,12 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path == '/api/ping':
                 self._json(200, {'ok': True})
                 return
+            if parsed.path == '/api/settings':
+                self._json(200, settings_payload(load_settings()))
+                return
+            if parsed.path == '/api/players':
+                self._json(200, available_players())
+                return
             if parsed.path in ('/api/overview', '/api/state'):
                 settings = load_settings()
                 cached = fetch_playlist()
@@ -446,6 +598,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                         if line.strip() and not line.startswith('#')
                     ],
                     'blockedPatterns': settings.get('url_block_patterns', []),
+                    'players': available_players(),
+                    'panelSettings': settings_payload(settings),
                     'disabledSources': [
                         line.strip()
                         for line in ((ROOT / 'config' / 'disabled_sources.txt').read_text(encoding='utf-8').splitlines()
@@ -519,29 +673,14 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._json(200, {'ok': True, 'message': publish(str(body.get('message', '')))})
                 return
             if parsed.path == '/api/undo':
-                entries = [item for item in read_journal(200) if item.get('backup')]
-                if not entries:
-                    raise ValueError('Нет правок для отмены')
-                entry = entries[0]
-                backup = BACKUP_DIR / entry['backup']
-                if not backup.exists():
-                    raise ValueError('Бэкап не найден')
-                target = SETTINGS_PATH if 'settings' in entry['backup'] else (
-                    FAVORITES_PATH if 'favorites' in entry['backup'] else ROOT / 'config' / 'disabled_sources.txt'
-                )
-                backup_file(target, 'undo')
-                shutil.copy2(backup, target)
-                append_journal('undo', {'undone': entry['action']}, '')
-                self._json(200, {'ok': True, 'message': f'Отменено: {entry["action"]}'})
+                self._json(200, {'ok': True, 'message': undo_last()})
                 return
             if parsed.path == '/api/restore':
                 name = str(body.get('name', ''))
                 backup = BACKUP_DIR / name
                 if not backup.exists():
                     raise ValueError('Бэкап не найден')
-                target = SETTINGS_PATH if 'settings' in name else (
-                    FAVORITES_PATH if 'favorites' in name else ROOT / 'config' / 'disabled_sources.txt'
-                )
+                target = backup_target(name)
                 backup_file(target, 'restore')
                 shutil.copy2(backup, target)
                 append_journal('restore', {'backup': name}, '')

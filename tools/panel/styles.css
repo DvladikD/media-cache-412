@@ -136,6 +136,21 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 }
 .row-actions { display: flex; gap: 6px; }
 
+.edit-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.edit-row {
+    display: flex; gap: 10px; align-items: center; justify-content: space-between;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px;
+}
+.edit-row .url { word-break: break-all; }
+.wide-input { flex: 1; min-width: 260px; }
+.inline-field { display: flex; align-items: center; gap: 6px; }
+.radio-row { display: flex; gap: 18px; flex-wrap: wrap; padding: 4px 0; }
+.radio-row label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+
+.inline-player { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.inline-player video { width: 100%; max-width: 640px; background: #000; border-radius: 8px; border: 1px solid var(--border); }
+
 .toast {
     position: fixed; right: 18px; bottom: 18px; z-index: 50;
     background: var(--panel-2); border: 1px solid var(--border);

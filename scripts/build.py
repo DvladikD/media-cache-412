@@ -1138,9 +1138,12 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
         if channel.epg_id:
             attrs.append(f'tvg-id="{safe(channel.epg_id)}"')
         attrs.append(f'tvg-name="{safe(name)}"')
-        if channel.logo and not (
-            channel.epg_id and settings.get('use_epg_logo_for_matched', False)
-        ):
+        logo_source = str(settings.get('logo_source', 'auto')).lower()
+        prefer_epg_logo = logo_source == 'epg' or (
+            logo_source == 'auto'
+            and settings.get('use_epg_logo_for_matched', False)
+        )
+        if channel.logo and not (channel.epg_id and prefer_epg_logo):
             attrs.append(f'tvg-logo="{safe(channel.logo)}"')
         attrs.append(f'group-title="{safe(channel.category or "Прочее")}"')
         lines.append(f'#EXTINF:-1 {" ".join(attrs)},{name}')
@@ -1876,20 +1879,29 @@ class _download_epg:
 
         directory = Path(tempfile.mkdtemp(prefix='iptv-epg-'))
         self.path = directory / 'epg.xml.gz'
-        epg_url = os.environ.get('EPG_URL') or self.settings['epg_url']
-        log(f'Скачиваю EPG: {epg_url}')
+        primary = os.environ.get('EPG_URL') or self.settings['epg_url']
+        sources = [primary] + [
+            url for url in self.settings.get('extra_epg_urls', [])
+            if url and url != primary
+        ]
         last_error: Exception | None = None
-        for attempt in range(3):
-            try:
-                fetch_binary(epg_url, self.path)
+        for epg_url in sources:
+            log(f'Скачиваю EPG: {epg_url}')
+            for attempt in range(3):
+                try:
+                    fetch_binary(epg_url, self.path)
+                    last_error = None
+                    break
+                except Exception as error:
+                    last_error = error
+                    if attempt < 2:
+                        log(f'EPG недоступен (попытка {attempt + 1}/3): {error}; повторяю')
+                        time.sleep(5 * (attempt + 1))
+            if last_error is None:
                 break
-            except Exception as error:
-                last_error = error
-                if attempt < 2:
-                    log(f'EPG недоступен (попытка {attempt + 1}/3): {error}; повторяю')
-                    time.sleep(5 * (attempt + 1))
-        else:
-            raise last_error or RuntimeError('Не удалось скачать EPG')
+            log(f'Источник EPG не подошёл: {epg_url}')
+        if last_error is not None:
+            raise last_error
         log(f'EPG скачан: {self.path.stat().st_size // (1024 * 1024)} МБ')
         return self.path
 

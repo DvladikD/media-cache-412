@@ -26,6 +26,7 @@
     <button data-tab="channels" class="active">Каналы</button>
     <button data-tab="categories">Категории</button>
     <button data-tab="sources">Источники</button>
+    <button data-tab="settings">Настройки</button>
     <button data-tab="journal">Журнал и бэкапы</button>
 </nav>
 
@@ -80,6 +81,43 @@
         </div>
     </section>
 
+    <section id="tab-settings" class="tab">
+        <div class="card">
+            <h2>Расписание обновлений</h2>
+            <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
+            <div id="schedule-list" class="edit-list"></div>
+            <div class="toolbar">
+                <input id="new-time" type="time">
+                <button id="add-time" class="secondary">Добавить время</button>
+                <label class="muted inline-field">refresh, ч:
+                    <input id="refresh-hours" type="number" min="1" max="24">
+                </label>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Источники EPG</h2>
+            <p class="muted">Основной источник скачивается первым, дополнительные — если он недоступен.</p>
+            <div class="toolbar">
+                <input id="epg-main" class="wide-input" placeholder="Основной URL EPG">
+            </div>
+            <div id="epg-extra-list" class="edit-list"></div>
+            <div class="toolbar">
+                <input id="new-epg-extra" class="wide-input" placeholder="Дополнительный URL">
+                <button id="add-epg-extra" class="secondary">Добавить</button>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Иконки каналов</h2>
+            <p class="muted">Какой логотип показывать, когда у канала есть EPG.</p>
+            <div class="radio-row">
+                <label><input type="radio" name="logo-source" value="auto"> Авто</label>
+                <label><input type="radio" name="logo-source" value="epg"> Из EPG</label>
+                <label><input type="radio" name="logo-source" value="playlist"> Из плейлиста</label>
+            </div>
+        </div>
+        <button id="save-settings" class="primary">Сохранить настройки</button>
+    </section>
+
     <section id="tab-journal" class="tab">
         <div class="card">
             <h2>Журнал правок</h2>
@@ -95,6 +133,7 @@
 <div id="toast" class="toast hidden"></div>
 <div id="output" class="output hidden"><div class="output-head"><strong>Сборка</strong><button id="close-output" class="secondary small">Закрыть</button></div><pre id="output-text"></pre></div>
 
+<script src="vendor/hls.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

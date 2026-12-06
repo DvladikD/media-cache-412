@@ -1,11 +1,13 @@
 {
   "sources_file": "config/sources.txt",
   "epg_url": "https://iptvx.one/epg/epg_lite.xml.gz",
+  "extra_epg_urls": [],
   "github_user": "DvladikD",
   "github_repo": "media-cache-412",
   "base_url": "https://DvladikD.github.io/media-cache-412/",
   "refresh_hours": 3,
   "use_epg_logo_for_matched": true,
+  "logo_source": "auto",
   "countries": ["RU", "BY", "UA", "KZ", "AM", "AZ", "GE", "KG", "MD", "TJ", "TM", "UZ"],
   "tvg_id_suffixes": [".ru@", ".by@", ".ua@", ".kz@", ".am@", ".az@", ".ge@", ".kg@", ".md@", ".tj@", ".tm@", ".uz@"],
   "country_words": [

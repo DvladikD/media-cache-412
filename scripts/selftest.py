@@ -54,6 +54,20 @@ required = [
 ]
 check('все категории на месте', all(category in order for category in required))
 check('Разное — последняя категория', bool(order) and order[-1] == 'Разное')
+schedule = settings.get('update_schedule_msk', [])
+check(
+    'расписание в формате ЧЧ:ММ',
+    bool(schedule) and all(re.fullmatch(r'\d{2}:\d{2}', str(item)) for item in schedule),
+)
+check(
+    'приоритет иконок корректен',
+    settings.get('logo_source', 'auto') in ('auto', 'epg', 'playlist'),
+)
+check(
+    'источники EPG — список URL',
+    isinstance(settings.get('extra_epg_urls', []), list)
+    and all(str(url).startswith(('http://', 'https://')) for url in settings.get('extra_epg_urls', [])),
+)
 check(
     'нет свалочных категорий',
     'Стабильные потоки' not in order and 'Дополнение' not in order,

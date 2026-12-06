@@ -111,6 +111,57 @@ function renderOverview() {
     const counts = o.counts;
     $('channel-count').textContent =
         `исключено ${counts.excluded} · слияний ${counts.merges} · потоков-первыми ${counts.preferred} · блокировок ${counts.blocked}`;
+    renderSettings(o);
+}
+
+function renderSettings(o) {
+    const panel = o.panelSettings || {};
+    state.draft = {
+        schedule: [...(panel.schedule || [])],
+        epgExtras: [...(panel.extraEpgUrls || [])],
+    };
+    $('refresh-hours').value = panel.refreshHours ?? 3;
+    $('epg-main').value = panel.epgUrl || '';
+    document.querySelectorAll('input[name="logo-source"]').forEach((radio) => {
+        radio.checked = radio.value === (panel.logoSource || 'auto');
+    });
+    paintSchedule();
+    paintEpgExtras();
+}
+
+function paintSchedule() {
+    $('schedule-list').innerHTML = state.draft.schedule.map((time) => `
+        <div class="edit-row"><span>${escapeHtml(time)} МСК</span>
+        <button class="small danger-ghost" onclick="removeSchedule('${escapeAttr(time)}')">Удалить</button></div>`).join('')
+        || '<div class="muted">Пока нет времён</div>';
+}
+
+function paintEpgExtras() {
+    $('epg-extra-list').innerHTML = state.draft.epgExtras.map((url) => `
+        <div class="edit-row"><span class="url">${escapeHtml(url)}</span>
+        <button class="small danger-ghost" onclick="removeEpgExtra('${escapeAttr(url)}')">Удалить</button></div>`).join('')
+        || '<div class="muted">Дополнительных источников нет</div>';
+}
+
+function removeSchedule(time) {
+    state.draft.schedule = state.draft.schedule.filter((item) => item !== time);
+    paintSchedule();
+}
+
+function removeEpgExtra(url) {
+    state.draft.epgExtras = state.draft.epgExtras.filter((item) => item !== url);
+    paintEpgExtras();
+}
+
+function saveSettings() {
+    const selected = document.querySelector('input[name="logo-source"]:checked');
+    act('settings-update', {
+        schedule: state.draft.schedule,
+        refreshHours: Number($('refresh-hours').value) || 3,
+        epgUrl: $('epg-main').value.trim(),
+        extraEpgUrls: state.draft.epgExtras,
+        logoSource: selected ? selected.value : 'auto',
+    });
 }
 
 function blockedPatterns() {
@@ -145,6 +196,7 @@ async function loadChannels(reset = true) {
 }
 
 function renderChannels(total) {
+    const vlcAvailable = Boolean(state.overview?.players?.vlc);
     $('channel-list').innerHTML = state.channels.map((channel, index) => `
         <article class="channel-card">
             <input type="checkbox" class="channel-select" data-index="${index}" ${state.selected.has(channel.name) ? 'checked' : ''}>
@@ -162,8 +214,9 @@ function renderChannels(total) {
                                 <code>${escapeHtml(url)}</code>
                                 <button class="small secondary" onclick="probe('${escapeAttr(url)}')">Проверить</button>
                                 <button class="small secondary" onclick="copyUrl('${escapeAttr(url)}')">Копировать</button>
-                                <button class="small secondary" onclick="preview('${escapeAttr(url)}')">Открыть</button>
-                                <button class="small primary" onclick="act('prefer', {name: '${escapeAttr(channel.name)}', index: ${streamIndex + 1}})">Сделать первым</button>
+                                <button class="small primary" ${vlcAvailable ? '' : 'disabled title="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                                <button class="small secondary" onclick="inlinePlay(this, '${escapeAttr(url)}')">▶ Встроенный</button>
+                                <button class="small secondary" onclick="act('prefer', {name: '${escapeAttr(channel.name)}', index: ${streamIndex + 1}})">Сделать первым</button>
                             </li>`).join('')}
                     </ol>
                 </details>
@@ -233,12 +286,59 @@ function probe(url) {
         .catch((error) => toast(error.message, 'error'));
 }
 
-function preview(url) {
-    const player = prompt('Плеер: browser, vlc или mpv', 'browser');
-    if (!player) return;
-    api('/api/preview', { method: 'POST', body: JSON.stringify({ url, player }) })
+function openVlc(url) {
+    api('/api/preview', { method: 'POST', body: JSON.stringify({ url, player: 'vlc' }) })
         .then((result) => toast(result.message, 'ok'))
         .catch((error) => toast(error.message, 'error'));
+}
+
+function inlinePlay(button, url) {
+    const card = button.closest('.channel-card');
+    let box = card.querySelector('.inline-player');
+    if (!box) {
+        box = document.createElement('div');
+        box.className = 'inline-player';
+        card.querySelector('.channel-main').appendChild(box);
+    }
+    if (box.hls) {
+        box.hls.destroy();
+        box.hls = null;
+    }
+    box.innerHTML = '';
+    const video = document.createElement('video');
+    video.controls = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    const note = document.createElement('div');
+    note.className = 'muted';
+    const close = document.createElement('button');
+    close.className = 'small secondary';
+    close.textContent = 'Закрыть';
+    close.onclick = () => {
+        if (box.hls) box.hls.destroy();
+        box.remove();
+    };
+    box.append(video, note, close);
+
+    const fail = (reason) => {
+        note.innerHTML = `${escapeHtml(reason)}. <button class="small primary">▶ VLC</button>`;
+        note.querySelector('button').onclick = () => openVlc(url);
+    };
+    if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({ enableWorker: false });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.ERROR, (_event, data) => {
+            if (data.fatal) fail(`Ошибка HLS (${data.type})`);
+        });
+        box.hls = hls;
+        note.textContent = 'Загрузка HLS…';
+    } else {
+        video.src = url;
+        note.textContent = 'Пробую открыть напрямую…';
+    }
+    video.addEventListener('playing', () => { note.textContent = 'Играет'; });
+    video.addEventListener('error', () => fail('Браузер не смог воспроизвести поток (формат или CORS)'));
 }
 
 async function copyUrl(url) {
@@ -250,7 +350,29 @@ async function copyUrl(url) {
     }
 }
 
+function bindSettings() {
+    $('add-time').addEventListener('click', () => {
+        const value = $('new-time').value;
+        if (!value) return toast('Выберите время', 'error');
+        if (state.draft.schedule.includes(value)) return toast('Такое время уже есть', 'error');
+        state.draft.schedule = [...state.draft.schedule, value].sort();
+        $('new-time').value = '';
+        paintSchedule();
+    });
+    $('add-epg-extra').addEventListener('click', () => {
+        const value = $('new-epg-extra').value.trim();
+        if (!value) return toast('Вставьте URL', 'error');
+        if (!/^https?:\/\//.test(value)) return toast('URL должен начинаться с http(s)://', 'error');
+        if (state.draft.epgExtras.includes(value)) return toast('Такой URL уже есть', 'error');
+        state.draft.epgExtras = [...state.draft.epgExtras, value];
+        $('new-epg-extra').value = '';
+        paintEpgExtras();
+    });
+    $('save-settings').addEventListener('click', saveSettings);
+}
+
 function bind() {
+    bindSettings();
     document.querySelectorAll('.tabs button').forEach((button) => {
         button.addEventListener('click', () => {
             document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === button));
