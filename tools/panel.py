@@ -1,0 +1,577 @@
+#!/usr/bin/env python3
+"""Локальная веб-панель управления плейлистом.
+
+Запуск: python tools/panel.py [--port 8760] [--no-browser]
+
+Панель доступна только с этого компьютера (127.0.0.1), правит
+config/settings.json и config/favorites.m3u с бэкапами и журналом,
+умеет собирать плейлист локально и публиковать изменения на GitHub.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from build import canonical_key, normalize  # noqa: E402
+
+SETTINGS_PATH = ROOT / 'config' / 'settings.json'
+FAVORITES_PATH = ROOT / 'config' / 'favorites.m3u'
+STATE_DIR = ROOT / 'state'
+BACKUP_DIR = STATE_DIR / 'backups'
+JOURNAL_PATH = STATE_DIR / 'panel_journal.jsonl'
+UI_DIR = Path(__file__).resolve().parent / 'panel'
+MAX_BACKUPS = 80
+PLAYLIST_CACHE_SECONDS = 300
+
+_playlist_cache: dict = {'at': 0.0, 'channels': [], 'header': ''}
+_playlist_lock = threading.Lock()
+
+
+def log(message: str) -> None:
+    print(f'[panel {datetime.now():%H:%M:%S}] {message}', flush=True)
+
+
+def load_settings() -> dict:
+    return json.loads(SETTINGS_PATH.read_text(encoding='utf-8'))
+
+
+def playlist_url(settings: dict) -> str:
+    base = (
+        os.environ.get('BASE_URL')
+        or settings.get('base_url')
+        or f"https://{settings.get('github_user', 'USER')}.github.io/"
+        f"{settings.get('github_repo', 'REPO')}/"
+    )
+    return base.rstrip('/') + '/playlist.m3u'
+
+
+def fetch_playlist(force: bool = False) -> dict:
+    with _playlist_lock:
+        fresh = time.time() - _playlist_cache['at'] < PLAYLIST_CACHE_SECONDS
+        if _playlist_cache['channels'] and fresh and not force:
+            return _playlist_cache
+        settings = load_settings()
+        url = playlist_url(settings)
+        request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urlopen(request, timeout=90) as response:
+            text = response.read().decode('utf-8', errors='replace')
+        channels: list[dict] = []
+        current: dict | None = None
+        header = text.splitlines()[1] if len(text.splitlines()) > 1 else ''
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith('#EXTINF'):
+                name_match = re.search(r'tvg-name="([^"]*)"', line)
+                group_match = re.search(r'group-title="([^"]*)"', line)
+                name = name_match.group(1) if name_match else line.rsplit(',', 1)[-1]
+                current = {
+                    'name': name,
+                    'group': group_match.group(1) if group_match else '',
+                    'streams': [],
+                }
+                channels.append(current)
+            elif line.startswith('http') and current is not None:
+                current['streams'].append(line)
+                current = None
+        _playlist_cache.update({'at': time.time(), 'channels': channels, 'header': header})
+        return _playlist_cache
+
+
+def backup_file(path: Path, reason: str) -> str:
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    target = BACKUP_DIR / f'{path.stem}-{stamp}{path.suffix}'
+    shutil.copy2(path, target)
+    backups = sorted(BACKUP_DIR.glob(f'{path.stem}-*'))
+    for old in backups[:-MAX_BACKUPS]:
+        old.unlink(missing_ok=True)
+    return target.name
+
+
+def append_journal(action: str, payload: dict, backup: str) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    entry = {
+        'time': datetime.now(timezone.utc).isoformat(),
+        'action': action,
+        'payload': payload,
+        'backup': backup,
+    }
+    with JOURNAL_PATH.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
+
+
+def read_journal(limit: int = 50) -> list[dict]:
+    if not JOURNAL_PATH.exists():
+        return []
+    entries = [
+        json.loads(line)
+        for line in JOURNAL_PATH.read_text(encoding='utf-8').splitlines()
+        if line.strip()
+    ]
+    return entries[-limit:][::-1]
+
+
+def run_selftest() -> tuple[bool, str]:
+    result = subprocess.run(
+        [sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'selftest.py')],
+        cwd=ROOT, capture_output=True, text=True, timeout=120,
+    )
+    output = (result.stdout + result.stderr).strip().splitlines()[-1:] or ['']
+    return result.returncode == 0, output[0]
+
+
+def save_settings(settings: dict, action: str, payload: dict) -> str:
+    backup = backup_file(SETTINGS_PATH, action)
+    text = json.dumps(settings, ensure_ascii=False, indent=2) + '\n'
+    SETTINGS_PATH.write_text(text, encoding='utf-8')
+    ok, summary = run_selftest()
+    if not ok:
+        shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+        raise ValueError(f'selftest не прошёл, изменения отменены: {summary}')
+    append_journal(action, payload, backup)
+    return backup
+
+
+def save_text(path: Path, text: str, action: str, payload: dict) -> str:
+    backup = backup_file(path, action)
+    path.write_text(text, encoding='utf-8')
+    append_journal(action, payload, backup)
+    return backup
+
+
+def unique_append(items: list, value: str) -> None:
+    if value not in items:
+        items.append(value)
+
+
+def apply_action(body: dict) -> str:
+    action = str(body.get('type', ''))
+    settings = load_settings()
+
+    if action == 'exclude':
+        names = body.get('names') or [body.get('name', '')]
+        for name in [str(item).strip() for item in names if str(item).strip()]:
+            unique_append(settings.setdefault('exclude_channels', []), name)
+        save_settings(settings, action, {'names': names})
+        return f'Исключено: {len(names)}'
+
+    if action == 'include':
+        name = str(body.get('name', '')).strip()
+        key = canonical_key(name)
+        settings['exclude_channels'] = [
+            item for item in settings.get('exclude_channels', [])
+            if canonical_key(item) != key
+        ]
+        settings['exclude_name_contains'] = [
+            item for item in settings.get('exclude_name_contains', [])
+            if canonical_key(item) != key
+        ]
+        save_settings(settings, action, {'name': name})
+        return f'Возвращено: {name}'
+
+    if action in ('merge', 'rename'):
+        source = str(body.get('from') or body.get('name') or '').strip()
+        target = str(body.get('into') or body.get('to') or '').strip()
+        if not source or not target:
+            raise ValueError('Нужны исходное и новое названия')
+        settings.setdefault('name_overrides', {})[canonical_key(source)] = target
+        save_settings(settings, action, {'from': source, 'to': target})
+        return f'{source} → {target}'
+
+    if action == 'category':
+        name = str(body.get('name', '')).strip()
+        group = str(body.get('group', '')).strip()
+        if not name or not group:
+            raise ValueError('Нужны канал и категория')
+        settings.setdefault('category_exact_names', {})[name] = group
+        save_settings(settings, action, {'name': name, 'group': group})
+        return f'{name} → {group}'
+
+    if action == 'prefer':
+        name = str(body.get('name', '')).strip()
+        index = int(body.get('index', 1))
+        cached = fetch_playlist()
+        candidates = [c for c in cached['channels'] if canonical_key(c['name']) == canonical_key(name)]
+        urls = [url for channel in candidates for url in channel['streams']]
+        if len(urls) < index:
+            raise ValueError(f'У канала {name} только {len(urls)} потоков')
+        chosen = urls[index - 1]
+        preferred = [item for item in settings.get('preferred_stream_urls', []) if item != chosen]
+        preferred.insert(0, chosen)
+        settings['preferred_stream_urls'] = preferred
+        save_settings(settings, action, {'name': name, 'index': index, 'url': chosen})
+        return f'Первым: {name} → поток {index}'
+
+    if action == 'block-url':
+        pattern = str(body.get('pattern', '')).strip()
+        if not pattern:
+            raise ValueError('Нужен домен или URL')
+        unique_append(settings.setdefault('url_block_patterns', []), pattern)
+        save_settings(settings, action, {'pattern': pattern})
+        return f'Заблокировано: {pattern}'
+
+    if action == 'category-create':
+        name = str(body.get('name', '')).strip()
+        if not name:
+            raise ValueError('Нужно имя категории')
+        unique_append(settings.setdefault('category_order', []), name)
+        save_settings(settings, action, {'name': name})
+        return f'Категория создана: {name}'
+
+    if action == 'category-rename':
+        old = str(body.get('from', '')).strip()
+        new = str(body.get('to', '')).strip()
+        if not old or not new:
+            raise ValueError('Нужны старое и новое имена')
+        settings['category_order'] = [
+            new if item == old else item for item in settings.get('category_order', [])
+        ]
+        for key, value in list(settings.items()):
+            if isinstance(value, str) and value == old:
+                settings[key] = new
+            elif isinstance(value, list) and value and all(isinstance(x, str) for x in value):
+                settings[key] = [new if x == old else x for x in value]
+            elif isinstance(value, dict):
+                renamed = {}
+                for k, v in value.items():
+                    if k == old:
+                        k = new
+                    if isinstance(v, str) and v == old:
+                        v = new
+                    renamed[k] = v
+                settings[key] = renamed
+        save_settings(settings, action, {'from': old, 'to': new})
+        return f'{old} → {new}'
+
+    if action == 'category-order':
+        order = [str(item) for item in body.get('order', []) if str(item).strip()]
+        if not order:
+            raise ValueError('Пустой порядок категорий')
+        settings['category_order'] = order
+        save_settings(settings, action, {'order': order})
+        return 'Порядок категорий сохранён'
+
+    if action == 'source-toggle':
+        source = str(body.get('source', '')).strip()
+        disabled_path = ROOT / 'config' / 'disabled_sources.txt'
+        lines = [
+            line for line in disabled_path.read_text(encoding='utf-8').splitlines()
+            if line.strip() and not line.startswith('#')
+        ] if disabled_path.exists() else []
+        if body.get('enabled'):
+            lines = [line for line in lines if line != source]
+        else:
+            unique_append(lines, source)
+        save_text(
+            disabled_path, '# Источники, отключённые вручную\n' + '\n'.join(lines) + '\n',
+            action, {'source': source, 'enabled': bool(body.get('enabled'))},
+        )
+        return f'Источник {"включён" if body.get("enabled") else "отключён"}'
+
+    raise ValueError(f'Неизвестное действие: {action}')
+
+
+def git(args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ['git', *args], cwd=ROOT, capture_output=True, text=True, timeout=120
+    )
+
+
+def git_summary() -> dict:
+    status = git(['status', '--short'])
+    diff = git(['diff', '--stat'])
+    return {
+        'dirty': bool(status.stdout.strip()),
+        'status': status.stdout.strip(),
+        'stat': diff.stdout.strip(),
+    }
+
+
+def publish(message: str) -> str:
+    if not message.strip():
+        message = 'chore: panel update'
+    git(['add', '-A'])
+    staged = git(['diff', '--cached', '--quiet'])
+    if staged.returncode == 0:
+        return 'Нет изменений для публикации'
+    commit = git(['commit', '-m', message])
+    if commit.returncode != 0:
+        raise ValueError(commit.stderr.strip() or 'commit не удался')
+    pull = git(['pull', '--rebase', 'origin', 'main'])
+    if pull.returncode != 0:
+        git(['rebase', '--abort'])
+        raise ValueError(pull.stderr.strip() or 'pull --rebase не удался')
+    push = subprocess.run(
+        ['git', '-c', 'credential.helper=!python E:/tmp/gitcred.py', 'push', 'origin', 'HEAD:main'],
+        cwd=ROOT, capture_output=True, text=True, timeout=180,
+    )
+    if push.returncode != 0:
+        raise ValueError(push.stderr.strip() or 'push не удался')
+    return 'Опубликовано'
+
+
+def run_build(no_probe: bool = True) -> dict:
+    command = [sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'build.py')]
+    if no_probe:
+        command.append('--no-probe')
+    started = time.time()
+    result = subprocess.run(
+        command, cwd=ROOT, capture_output=True, text=True, timeout=3600
+    )
+    output = (result.stdout + result.stderr).splitlines()
+    return {
+        'ok': result.returncode == 0,
+        'seconds': round(time.time() - started),
+        'tail': output[-25:],
+    }
+
+
+def probe_url(url: str) -> dict:
+    started = time.time()
+    try:
+        request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        with urlopen(request, timeout=15) as response:
+            chunk = response.read(256)
+        return {
+            'ok': bool(chunk),
+            'status': response.status,
+            'ms': round((time.time() - started) * 1000),
+            'contentType': response.headers.get('Content-Type', ''),
+        }
+    except Exception as error:  # noqa: BLE001
+        return {
+            'ok': False,
+            'status': type(error).__name__,
+            'ms': round((time.time() - started) * 1000),
+            'error': str(error)[:200],
+        }
+
+
+def preview_url(url: str, player: str) -> str:
+    if player in ('vlc', 'mpv'):
+        executable = shutil.which(player)
+        if not executable:
+            raise ValueError(f'{player} не найден в PATH')
+        subprocess.Popen([executable, url])
+        return f'Открыто в {player}'
+    webbrowser.open(url)
+    return 'Открыто в браузере'
+
+
+def export_playlist(mode: str, category: str = '') -> str:
+    cached = fetch_playlist()
+    channels = cached['channels']
+    if category:
+        channels = [c for c in channels if c['group'] == category]
+    lines = ['#EXTM3U']
+    seen: set[str] = set()
+    for channel in channels:
+        key = canonical_key(channel['name'])
+        if mode == 'single' and key in seen:
+            continue
+        seen.add(key)
+        for url in channel['streams']:
+            lines.append(f'#EXTINF:-1 tvg-name="{channel["name"]}" group-title="{channel["group"]}",{channel["name"]}')
+            lines.append(url)
+    return '\n'.join(lines) + '\n'
+
+
+class PanelHandler(BaseHTTPRequestHandler):
+    server_version = 'IPTVPanel/1.0'
+
+    def log_message(self, message: str, *args: object) -> None:
+        pass
+
+    def _send(self, status: int, body: bytes, content_type: str, extra: dict | None = None) -> None:
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status: int, payload: dict) -> None:
+        self._send(status, json.dumps(payload, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+
+    def _read_body(self) -> dict:
+        length = int(self.headers.get('Content-Length') or 0)
+        if not length:
+            return {}
+        return json.loads(self.rfile.read(length).decode('utf-8'))
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
+        try:
+            if parsed.path in ('/api/overview', '/api/state'):
+                settings = load_settings()
+                cached = fetch_playlist()
+                backups = sorted(BACKUP_DIR.glob('*'), reverse=True)[:30] if BACKUP_DIR.exists() else []
+                self._json(200, {
+                    'published': cached['header'],
+                    'channels': len(cached['channels']),
+                    'streams': sum(len(c['streams']) for c in cached['channels']),
+                    'categories': settings.get('category_order', []),
+                    'counts': {
+                        'excluded': len(settings.get('exclude_channels', [])),
+                        'merges': len(settings.get('name_overrides', {})),
+                        'preferred': len(settings.get('preferred_stream_urls', [])),
+                        'blocked': len(settings.get('url_block_patterns', [])),
+                    },
+                    'sources': [
+                        line.strip()
+                        for line in (ROOT / 'config' / 'sources.txt').read_text(encoding='utf-8').splitlines()
+                        if line.strip() and not line.startswith('#')
+                    ],
+                    'blockedPatterns': settings.get('url_block_patterns', []),
+                    'disabledSources': [
+                        line.strip()
+                        for line in ((ROOT / 'config' / 'disabled_sources.txt').read_text(encoding='utf-8').splitlines()
+                                     if (ROOT / 'config' / 'disabled_sources.txt').exists() else [])
+                        if line.strip() and not line.startswith('#')
+                    ],
+                    'git': git_summary(),
+                    'backups': [
+                        {'name': item.name, 'time': datetime.fromtimestamp(item.stat().st_mtime).isoformat(timespec='minutes')}
+                        for item in backups
+                    ],
+                    'journal': read_journal(20),
+                })
+                return
+            if parsed.path == '/api/channels':
+                cached = fetch_playlist()
+                limit = min(int(query.get('limit', 300)), 2000)
+                term = normalize(query.get('q', ''))
+                group = query.get('group', '')
+                result = []
+                for channel in cached['channels']:
+                    if group and channel['group'] != group:
+                        continue
+                    if term and term not in normalize(channel['name']):
+                        continue
+                    result.append({
+                        'name': channel['name'],
+                        'group': channel['group'],
+                        'streams': channel['streams'][:8],
+                        'count': len(channel['streams']),
+                    })
+                    if len(result) >= limit:
+                        break
+                self._json(200, {'channels': result, 'total': len(cached['channels'])})
+                return
+            if parsed.path == '/api/export':
+                mode = query.get('mode', 'single')
+                text = export_playlist(mode, query.get('category', ''))
+                self._send(
+                    200, text.encode('utf-8'), 'audio/x-mpegurl',
+                    {'Content-Disposition': 'attachment; filename="playlist-export.m3u"'},
+                )
+                return
+            static = UI_DIR / (parsed.path.lstrip('/') or 'index.html')
+            if static.is_file() and UI_DIR in static.parents:
+                types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8'}
+                self._send(200, static.read_bytes(), types.get(static.suffix, 'application/octet-stream'))
+                return
+            self._send(404, b'Not found', 'text/plain')
+        except Exception as error:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            self._json(500, {'error': str(error)})
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        try:
+            body = self._read_body()
+            if parsed.path == '/api/action':
+                message = apply_action(body)
+                self._json(200, {'ok': True, 'message': message})
+                return
+            if parsed.path == '/api/build':
+                self._json(200, run_build(bool(body.get('noProbe', True))))
+                return
+            if parsed.path == '/api/publish':
+                self._json(200, {'ok': True, 'message': publish(str(body.get('message', '')))})
+                return
+            if parsed.path == '/api/undo':
+                entries = [item for item in read_journal(200) if item.get('backup')]
+                if not entries:
+                    raise ValueError('Нет правок для отмены')
+                entry = entries[0]
+                backup = BACKUP_DIR / entry['backup']
+                if not backup.exists():
+                    raise ValueError('Бэкап не найден')
+                target = SETTINGS_PATH if 'settings' in entry['backup'] else (
+                    FAVORITES_PATH if 'favorites' in entry['backup'] else ROOT / 'config' / 'disabled_sources.txt'
+                )
+                backup_file(target, 'undo')
+                shutil.copy2(backup, target)
+                append_journal('undo', {'undone': entry['action']}, '')
+                self._json(200, {'ok': True, 'message': f'Отменено: {entry["action"]}'})
+                return
+            if parsed.path == '/api/restore':
+                name = str(body.get('name', ''))
+                backup = BACKUP_DIR / name
+                if not backup.exists():
+                    raise ValueError('Бэкап не найден')
+                target = SETTINGS_PATH if 'settings' in name else (
+                    FAVORITES_PATH if 'favorites' in name else ROOT / 'config' / 'disabled_sources.txt'
+                )
+                backup_file(target, 'restore')
+                shutil.copy2(backup, target)
+                append_journal('restore', {'backup': name}, '')
+                self._json(200, {'ok': True, 'message': f'Восстановлено: {name}'})
+                return
+            if parsed.path == '/api/probe':
+                self._json(200, probe_url(str(body.get('url', ''))))
+                return
+            if parsed.path == '/api/preview':
+                self._json(200, {'ok': True, 'message': preview_url(
+                    str(body.get('url', '')), str(body.get('player', 'browser'))
+                )})
+                return
+            self._json(404, {'error': 'Not found'})
+        except Exception as error:  # noqa: BLE001
+            self._json(400, {'error': str(error)})
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=8760)
+    parser.add_argument('--no-browser', action='store_true')
+    args = parser.parse_args()
+    address = ('127.0.0.1', args.port)
+    server = ThreadingHTTPServer(address, PanelHandler)
+    url = f'http://127.0.0.1:{args.port}/'
+    log(f'Панель: {url}')
+    if not args.no_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

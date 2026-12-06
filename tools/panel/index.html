@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>IPTV Панель</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <span class="dot"></span>
+        <h1>IPTV Панель</h1>
+        <span id="published" class="muted">загрузка…</span>
+    </div>
+    <div class="top-actions">
+        <span id="git-badge" class="badge">git</span>
+        <button id="btn-refresh" class="secondary">Обновить</button>
+        <button id="btn-build" class="secondary">Собрать</button>
+        <button id="btn-publish" class="primary">Опубликовать</button>
+        <button id="btn-undo" class="danger-ghost">Отменить</button>
+    </div>
+</header>
+
+<nav class="tabs">
+    <button data-tab="channels" class="active">Каналы</button>
+    <button data-tab="categories">Категории</button>
+    <button data-tab="sources">Источники</button>
+    <button data-tab="journal">Журнал и бэкапы</button>
+</nav>
+
+<main>
+    <section id="tab-channels" class="tab active">
+        <div class="toolbar">
+            <input id="search" type="search" placeholder="Поиск канала…">
+            <select id="group-filter"><option value="">Все категории</option></select>
+            <span id="channel-count" class="muted"></span>
+        </div>
+        <div id="bulk-bar" class="bulk-bar hidden">
+            <label><input type="checkbox" id="select-all"> Выбрать все видимые</label>
+            <span id="selected-count">0 выбрано</span>
+            <button id="bulk-exclude" class="danger">Исключить выбранные</button>
+        </div>
+        <div id="channel-list" class="channel-list"></div>
+        <button id="load-more" class="secondary wide hidden">Показать ещё</button>
+    </section>
+
+    <section id="tab-categories" class="tab">
+        <div class="toolbar">
+            <input id="new-category" placeholder="Новая категория…">
+            <button id="create-category" class="primary">Создать</button>
+        </div>
+        <ol id="category-list" class="category-list"></ol>
+    </section>
+
+    <section id="tab-sources" class="tab">
+        <div class="card">
+            <h2>Блокировки URL</h2>
+            <p class="muted">Заглушки провайдеров и мёртвые домены. Потоки с этими строками не публикуются.</p>
+            <div class="toolbar">
+                <input id="block-pattern" placeholder="например ott.watch">
+                <button id="block-url" class="danger">Заблокировать</button>
+            </div>
+            <ul id="blocked-list" class="plain-list"></ul>
+        </div>
+        <div class="card">
+            <h2>Источники плейлиста</h2>
+            <ul id="source-list" class="plain-list"></ul>
+        </div>
+        <div class="card">
+            <h2>Экспорт</h2>
+            <div class="toolbar">
+                <select id="export-mode">
+                    <option value="single">Один поток на канал</option>
+                    <option value="full">Все потоки</option>
+                </select>
+                <select id="export-category"><option value="">Все категории</option></select>
+                <a id="export-link" class="button secondary" href="/api/export?mode=single">Скачать M3U</a>
+            </div>
+        </div>
+    </section>
+
+    <section id="tab-journal" class="tab">
+        <div class="card">
+            <h2>Журнал правок</h2>
+            <ul id="journal-list" class="plain-list"></ul>
+        </div>
+        <div class="card">
+            <h2>Бэкапы</h2>
+            <ul id="backup-list" class="plain-list"></ul>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<div id="output" class="output hidden"><div class="output-head"><strong>Сборка</strong><button id="close-output" class="secondary small">Закрыть</button></div><pre id="output-text"></pre></div>
+
+<script src="app.js"></script>
+</body>
+</html>
