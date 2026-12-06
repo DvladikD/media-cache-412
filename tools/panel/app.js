@@ -552,13 +552,18 @@ function bind() {
         if (confirmAction('Собрать плейлист локально (без проверки потоков)?')) {
             const output = $('output');
             output.classList.remove('hidden');
-            $('output-text').textContent = 'Сборка…';
+            $('output-text').textContent = 'Сборка идёт… Окно обновится по завершении.';
+            $('btn-build').disabled = true;
             api('/api/build', { method: 'POST', body: JSON.stringify({ noProbe: true }) })
                 .then((result) => {
-                    $('output-text').textContent = `ok=${result.ok} за ${result.seconds} с\n\n` + result.tail.join('\n');
+                    const last = result.tail.filter((line) => line.trim()).slice(-1)[0] || '';
+                    $('output-text').textContent =
+                        `${result.ok ? 'Сборка завершена' : 'Сборка с ошибкой'} за ${result.seconds} с\n` +
+                        `Итог: ${last}\n\n` + result.tail.join('\n');
                     toast(result.ok ? 'Сборка завершена' : 'Сборка с ошибкой', result.ok ? 'ok' : 'error');
                 })
-                .catch((error) => { $('output-text').textContent = error.message; });
+                .catch((error) => { $('output-text').textContent = error.message; })
+                .finally(() => { $('btn-build').disabled = false; });
         }
     });
     $('btn-publish').addEventListener('click', () => {

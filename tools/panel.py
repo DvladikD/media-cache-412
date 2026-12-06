@@ -239,9 +239,10 @@ def undo_last() -> str:
 def run_selftest() -> tuple[bool, str]:
     result = subprocess.run(
         [sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'selftest.py')],
-        cwd=ROOT, capture_output=True, text=True, timeout=120,
+        cwd=ROOT, capture_output=True, text=True,
+        encoding='utf-8', errors='replace', timeout=120,
     )
-    output = (result.stdout + result.stderr).strip().splitlines()[-1:] or ['']
+    output = ((result.stdout or '') + (result.stderr or '')).strip().splitlines()[-1:] or ['']
     return result.returncode == 0, output[0]
 
 
@@ -469,7 +470,8 @@ def apply_action(body: dict) -> str:
 
 def git(args: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ['git', *args], cwd=ROOT, capture_output=True, text=True, timeout=120
+        ['git', *args], cwd=ROOT, capture_output=True, text=True,
+        encoding='utf-8', errors='replace', timeout=120,
     )
 
 
@@ -499,7 +501,8 @@ def publish(message: str) -> str:
         raise ValueError(pull.stderr.strip() or 'pull --rebase не удался')
     push = subprocess.run(
         ['git', '-c', 'credential.helper=!python E:/tmp/gitcred.py', 'push', 'origin', 'HEAD:main'],
-        cwd=ROOT, capture_output=True, text=True, timeout=180,
+        cwd=ROOT, capture_output=True, text=True,
+        encoding='utf-8', errors='replace', timeout=180,
     )
     if push.returncode != 0:
         raise ValueError(push.stderr.strip() or 'push не удался')
@@ -512,9 +515,10 @@ def run_build(no_probe: bool = True) -> dict:
         command.append('--no-probe')
     started = time.time()
     result = subprocess.run(
-        command, cwd=ROOT, capture_output=True, text=True, timeout=3600
+        command, cwd=ROOT, capture_output=True, text=True,
+        encoding='utf-8', errors='replace', timeout=3600,
     )
-    output = (result.stdout + result.stderr).splitlines()
+    output = ((result.stdout or '') + (result.stderr or '')).splitlines()
     return {
         'ok': result.returncode == 0,
         'seconds': round(time.time() - started),
