@@ -422,6 +422,9 @@ class PanelHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         query = {key: values[-1] for key, values in parse_qs(parsed.query).items()}
         try:
+            if parsed.path == '/api/ping':
+                self._json(200, {'ok': True})
+                return
             if parsed.path in ('/api/overview', '/api/state'):
                 settings = load_settings()
                 cached = fetch_playlist()
@@ -501,6 +504,10 @@ class PanelHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         try:
             body = self._read_body()
+            if parsed.path == '/api/quit':
+                self._json(200, {'ok': True})
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
             if parsed.path == '/api/action':
                 message = apply_action(body)
                 self._json(200, {'ok': True, 'message': message})
