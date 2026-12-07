@@ -348,8 +348,8 @@ function renderChannelGroup(channel, index) {
     const logo = state.overview?.panelSettings?.logoPreview !== false && channel.logo
         ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" onerror="this.remove()">`
         : '';
-    return `<details class="channel-row" data-group-id="${gid}">
-        <summary>${checkbox}${logo}
+    return `<details class="channel-row" data-group-id="${gid}" open>
+        <summary><span class="chevron">▸</span>${checkbox}${logo}
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
@@ -519,7 +519,7 @@ function renderStreamGroup(group, index) {
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
-        <summary>${head}${groupActions()}</summary>
+        <summary><span class="chevron">▸</span>${head}${groupActions()}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
     </details>`;

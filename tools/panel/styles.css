@@ -257,6 +257,11 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
 }
 .stream-group summary strong { font-size: 13.5px; }
 .group-name { font-weight: 600; font-size: 13.5px; }
+.chevron {
+    color: var(--muted); font-size: 10px; display: inline-block;
+    transition: transform 0.15s; transform-origin: 50% 50%;
+}
+details[open] > summary .chevron { transform: rotate(90deg); }
 
 .chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .chip {

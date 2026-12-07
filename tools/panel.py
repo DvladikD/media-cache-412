@@ -1057,7 +1057,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 ]
                 self._json(200, {
                     'channels': result,
-                    'total': len(grouped),
+                    'total': len(scored),
                     'facets': {
                         'group': dict(sorted(
                             ((g, sum(1 for c in grouped.values() if c['group'] == g))
