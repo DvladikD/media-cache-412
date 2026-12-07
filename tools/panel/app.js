@@ -207,6 +207,8 @@ const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="curr
 const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ICON_MENU = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>';
 const ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+const ICON_GRID = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+const ICON_LIST = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 
 function iconButton(tip, icon, onclick, extra = '') {
     return `<button class="icon-btn" data-tip="${escapeAttr(tip)}" ${extra} onclick="${onclick}">${icon}</button>`;
@@ -272,7 +274,7 @@ function channelMenu(channel) {
 function channelActions(channel, gid) {
     const multi = channel.streams.length > 1;
     return `<span class="row-actions">
-        ${multi ? iconButton('Открыть все потоки канала', ICON_PLAY, `compareAll(event, '${gid}')`) : ''}
+        ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(this, '${gid}')`) : ''}
         ${multi ? iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
         ${channelMenu(channel)}
     </span>`;
@@ -424,9 +426,29 @@ function groupMeta(group) {
 
 function groupActions() {
     return `<span class="summary-actions">
-        ${iconButton('Открыть все потоки канала', ICON_PLAY, 'compareAll(event, this)')}
+        ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(this)')}
         ${iconButton('Проверить все потоки', ICON_CHECK, 'probeGroup(event, this)')}
     </span>`;
+}
+
+function toggleGroupView(button, gid) {
+    const group = gid
+        ? document.querySelector(`[data-group-id="${gid}"]`)
+        : button.closest('[data-group-id]');
+    if (!group) return;
+    const slot = group.querySelector('.compare-slot');
+    const icon = button.querySelector('svg');
+    if (group.classList.contains('grid-mode')) {
+        closeCompare(slot);
+        group.classList.remove('grid-mode');
+        if (icon) icon.outerHTML = ICON_GRID;
+        button.dataset.tip = 'Показать сетку плееров';
+    } else {
+        group.classList.add('grid-mode');
+        compareAll(null, gid || group.dataset.groupId);
+        if (icon) icon.outerHTML = ICON_LIST;
+        button.dataset.tip = 'Показать списком';
+    }
 }
 
 function renderStreamGroup(group, index) {

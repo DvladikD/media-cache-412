@@ -340,6 +340,7 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
 
 /* ── Сетка сравнения плееров ───────────────────────────── */
 .compare-slot { margin-top: 8px; }
+.grid-mode .group-body { display: none; }
 .compare-slot[data-open="1"] {
     border: 1px solid #2c4374;
     border-radius: var(--radius);
