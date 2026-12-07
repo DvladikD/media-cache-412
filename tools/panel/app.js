@@ -287,6 +287,7 @@ function renderChannelGroup(channel, index) {
     const vlcAvailable = Boolean(state.overview?.players?.vlc);
     state.groupRegistry.set(gid, {
         urls: channel.streams,
+        meta: Object.fromEntries(channel.streams.map((url) => [url, { inPlaylist: true }])),
         render: () => channel.streams
             .map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex, vlcAvailable))
             .join(''),
@@ -445,6 +446,12 @@ function renderStreamGroup(group, index) {
     const gid = `s${index}`;
     state.groupRegistry.set(gid, {
         urls: group.streams.map((stream) => stream.url),
+        meta: Object.fromEntries(group.streams.map((stream) => [stream.url, {
+            inPlaylist: stream.inPlaylist,
+            status: stream.status,
+            statusLabel: stream.statusLabel,
+            reasonLabel: stream.reasonLabel,
+        }])),
         render: () => group.streams.map(renderStreamRow).join(''),
     });
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
@@ -620,11 +627,10 @@ function groupEntry(event, target) {
     return { entry: gid ? state.groupRegistry.get(gid) : null, container };
 }
 
-function compareAll(event, button) {
-    const { entry, container } = groupEntry(event, button);
-    const urls = entry?.urls || [];
+function compareAll(event, target) {
+    const { entry, container } = groupEntry(event, target);
     const slot = container?.querySelector('.compare-slot');
-    if (!slot || !urls.length) return;
+    if (!slot || !entry?.urls?.length) return;
     // Сетка живёт внутри группы: раскрываем её, иначе ничего не видно.
     const details = container.closest('details');
     if (details) details.open = true;
@@ -632,65 +638,150 @@ function compareAll(event, button) {
         closeCompare(slot);
         return;
     }
+    renderCompare(slot, entry.urls, entry.meta || {});
+}
+
+function renderCompare(slot, urls, meta) {
     slot.dataset.open = '1';
+    slot._rebuild = () => renderCompare(slot, urls, meta);
     slot.innerHTML = `
         <div class="compare-head">
             <strong>Все потоки: ${urls.length}</strong>
-            <label class="inline-field" data-tip="По умолчанию звук идёт только у первого плеера"><input type="checkbox" class="compare-audio"> звук у всех</label>
+            <span class="compare-stats"></span>
+            <label class="inline-field" data-tip="Включить звук у всех плееров"><input type="checkbox" class="compare-audio"> звук у всех</label>
+            <select class="compare-columns" data-tip="Сколько плееров в ряд">
+                <option value="2">2 колонки</option>
+                <option value="3" selected>3 колонки</option>
+                <option value="1">1 колонка</option>
+            </select>
+            <button class="small secondary" data-tip="Перезапустить все плееры" onclick="restartCompare(this.closest('.compare-slot'))">Обновить все</button>
             <button class="small danger" data-tip="Остановить все плееры" onclick="closeCompare(this.closest('.compare-slot'))">Закрыть все</button>
         </div>
-        <div class="compare-grid">
-            ${urls.map((url, index) => `
-                <div class="compare-cell">
+        <div class="compare-grid columns-3">
+            ${urls.map((url, index) => {
+                const info = meta[url] || {};
+                return `
+                <div class="compare-cell" data-url="${escapeAttr(url)}" data-state="loading">
                     <div class="compare-meta">
                         <span class="pill">#${index + 1}</span>
+                        ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
+                        ${info.status && !info.inPlaylist ? `<span class="status s-${escapeAttr(info.status)}">${escapeHtml(info.statusLabel || info.status)}</span>` : ''}
+                        ${!info.inPlaylist && info.reasonLabel ? `<span class="pill muted-pill">${escapeHtml(info.reasonLabel)}</span>` : ''}
                         <span class="compare-status">загрузка…</span>
                         <span class="compare-res"></span>
                     </div>
-                    <video controls playsinline ${index ? 'muted' : ''}></video>
-                    <code class="stream-url">${escapeHtml(url)}</code>
+                    <video controls playsinline muted autoplay></video>
+                    <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
                     <div class="stream-actions">
+                        <button class="small secondary sound-btn" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
+                        <button class="small secondary" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Повторить</button>
                         <button class="small secondary" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
-                        <button class="small secondary" data-tip="Проверить поток" onclick="probeOne('${escapeAttr(url)}')">Проверить</button>
                     </div>
-                </div>`).join('')}
+                </div>`;
+            }).join('')}
         </div>`;
-    const videos = [...slot.querySelectorAll('video')];
     slot._hls = [];
-    urls.forEach((url, index) => startComparePlayer(videos[index], url, slot));
+    [...slot.querySelectorAll('.compare-cell')].forEach((cell) => startComparePlayer(cell, slot));
     slot.querySelector('.compare-audio')?.addEventListener('change', (changeEvent) => {
-        videos.forEach((video) => { video.muted = !changeEvent.target.checked; });
-        if (!changeEvent.target.checked && videos[0]) videos[0].muted = false;
+        slot.querySelectorAll('video').forEach((video) => {
+            video.muted = !changeEvent.target.checked;
+            video.closest('.compare-cell').querySelector('.sound-btn').textContent =
+                video.muted ? '🔇 Звук' : '🔊 Звук';
+        });
     });
+    slot.querySelector('.compare-columns')?.addEventListener('change', (changeEvent) => {
+        slot.querySelector('.compare-grid').className = `compare-grid columns-${changeEvent.target.value}`;
+    });
+    updateCompareStats(slot);
 }
 
-function startComparePlayer(video, url, slot) {
-    const cell = video.closest('.compare-cell');
+function startComparePlayer(cell, slot) {
+    const url = cell.dataset.url || '';
+    const video = cell.querySelector('video');
     const status = cell.querySelector('.compare-status');
     const resolution = cell.querySelector('.compare-res');
     const started = performance.now();
+    cell.dataset.state = 'loading';
+    const timer = setTimeout(() => {
+        if (cell.dataset.state === 'loading') fail('нет ответа');
+    }, 12000);
     const fail = (reason) => {
+        clearTimeout(timer);
+        cell.dataset.state = 'error';
         status.textContent = reason;
         status.className = 'compare-status bad';
+        updateCompareStats(slot);
     };
     video.addEventListener('playing', () => {
+        clearTimeout(timer);
+        cell.dataset.state = 'playing';
         status.textContent = 'играет';
         status.className = 'compare-status ok';
         const size = video.videoWidth ? `${video.videoWidth}×${video.videoHeight} · ` : '';
         resolution.textContent = `${size}${Math.round(performance.now() - started)} мс`;
+        updateCompareStats(slot);
     });
-    video.addEventListener('error', () => fail('ошибка'));
+    video.addEventListener('error', () => fail('ошибка плеера'));
+    const attemptPlay = () => {
+        video.muted = true;
+        video.play()?.catch(() => {});
+    };
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
         const hls = new window.Hls({ enableWorker: false });
         hls.loadSource(url);
         hls.attachMedia(video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, attemptPlay);
         hls.on(window.Hls.Events.ERROR, (_event, data) => {
             if (data.fatal) fail(`HLS: ${data.type}`);
         });
+        cell._hls = hls;
         slot._hls.push(hls);
     } else {
+        video.addEventListener('loadedmetadata', attemptPlay, { once: true });
         video.src = url;
+        attemptPlay();
     }
+}
+
+function updateCompareStats(slot) {
+    const cells = [...slot.querySelectorAll('.compare-cell')];
+    const stats = slot.querySelector('.compare-stats');
+    if (!stats) return;
+    const playing = cells.filter((cell) => cell.dataset.state === 'playing').length;
+    const errors = cells.filter((cell) => cell.dataset.state === 'error').length;
+    stats.innerHTML = `<span class="ok">играет ${playing}</span> · <span class="bad">ошибок ${errors}</span> · всего ${cells.length}`;
+}
+
+function toggleCellSound(button) {
+    const video = button.closest('.compare-cell').querySelector('video');
+    video.muted = !video.muted;
+    button.textContent = video.muted ? '🔇 Звук' : '🔊 Звук';
+}
+
+function retryCell(button) {
+    const cell = button.closest('.compare-cell');
+    const slot = button.closest('.compare-slot');
+    if (cell._hls) {
+        cell._hls.destroy();
+        slot._hls = slot._hls.filter((item) => item !== cell._hls);
+        cell._hls = null;
+    }
+    const video = cell.querySelector('video');
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    cell.dataset.state = 'loading';
+    const status = cell.querySelector('.compare-status');
+    status.textContent = 'загрузка…';
+    status.className = 'compare-status';
+    cell.querySelector('.compare-res').textContent = '';
+    startComparePlayer(cell, slot);
+    updateCompareStats(slot);
+}
+
+function restartCompare(slot) {
+    closeCompare(slot);
+    slot._rebuild?.();
 }
 
 function bindStreams() {
