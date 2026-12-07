@@ -923,7 +923,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == '/api/channels':
                 cached = fetch_playlist()
-                limit = min(int(query.get('limit', 150)), 1000)
+                limit = min(int(query.get('limit', 150)), 5000)
                 query_text = query.get('q', '')
                 group = query.get('group', '')
                 grouped: dict[str, dict] = {}
@@ -1107,7 +1107,15 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             static = UI_DIR / (parsed.path.lstrip('/') or 'index.html')
             if static.is_file() and UI_DIR in static.parents:
-                types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8'}
+                types = {
+                    '.html': 'text/html; charset=utf-8',
+                    '.js': 'text/javascript; charset=utf-8',
+                    '.css': 'text/css; charset=utf-8',
+                    '.svg': 'image/svg+xml',
+                    '.json': 'application/json; charset=utf-8',
+                    '.ico': 'image/x-icon',
+                    '.png': 'image/png',
+                }
                 self._send(200, static.read_bytes(), types.get(static.suffix, 'application/octet-stream'))
                 return
             self._send(404, b'Not found', 'text/plain')

@@ -188,7 +188,7 @@ function escapeAttr(value) {
 async function loadChannels(reset = true) {
     if (reset) {
         state.channels = [];
-        state.limit = 150;
+        state.limit = 5000;
         state.selected.clear();
     }
     const term = $('search').value.trim();
@@ -293,19 +293,6 @@ function renderChannelGroup(channel, index) {
             .join(''),
     });
     const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
-    if (channel.streams.length === 1) {
-        const url = channel.streams[0];
-        return `<div class="channel-row" data-group-id="${gid}">
-            ${checkbox}
-            <span class="channel-name">${escapeHtml(channel.name)}</span>
-            ${channelMeta(channel)}
-            <code class="channel-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
-            <span class="row-actions">
-                <button class="small primary" data-tip="Открыть поток в VLC" ${vlcAvailable ? '' : 'disabled'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
-                ${channelMenu(channel)}
-            </span>
-        </div>`;
-    }
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${checkbox}
             <span class="channel-name">${escapeHtml(channel.name)}</span>
@@ -456,13 +443,6 @@ function renderStreamGroup(group, index) {
     });
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${groupMeta(group)}`;
-    if (group.streams.length === 1) {
-        return `<div class="stream-single" data-group-id="${gid}">
-            <div class="single-head">${head}${groupActions()}</div>
-            <div class="compare-slot"></div>
-            ${renderStreamRow(group.streams[0])}
-        </div>`;
-    }
     const open = state.streamsFilterActive ? ' open' : '';
     return `<details class="stream-group" data-group-id="${gid}"${open}>
         <summary>${head}${groupActions()}</summary>
@@ -610,6 +590,7 @@ async function probeGroup(event, button) {
 function closeCompare(slot) {
     (slot._hls || []).forEach((hls) => hls.destroy());
     slot._hls = [];
+    slot._audioOwner = null;
     slot.innerHTML = '';
     slot.dataset.open = '0';
 }
@@ -648,7 +629,7 @@ function renderCompare(slot, urls, meta) {
         <div class="compare-head">
             <strong>Все потоки: ${urls.length}</strong>
             <span class="compare-stats"></span>
-            <label class="inline-field" data-tip="Включить звук у всех плееров"><input type="checkbox" class="compare-audio"> звук у всех</label>
+            <button class="small secondary" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
             <select class="compare-columns" data-tip="Сколько плееров в ряд">
                 <option value="2">2 колонки</option>
                 <option value="3" selected>3 колонки</option>
@@ -682,13 +663,6 @@ function renderCompare(slot, urls, meta) {
         </div>`;
     slot._hls = [];
     [...slot.querySelectorAll('.compare-cell')].forEach((cell) => startComparePlayer(cell, slot));
-    slot.querySelector('.compare-audio')?.addEventListener('change', (changeEvent) => {
-        slot.querySelectorAll('video').forEach((video) => {
-            video.muted = !changeEvent.target.checked;
-            video.closest('.compare-cell').querySelector('.sound-btn').textContent =
-                video.muted ? '🔇 Звук' : '🔊 Звук';
-        });
-    });
     slot.querySelector('.compare-columns')?.addEventListener('change', (changeEvent) => {
         slot.querySelector('.compare-grid').className = `compare-grid columns-${changeEvent.target.value}`;
     });
@@ -720,6 +694,16 @@ function startComparePlayer(cell, slot) {
         const size = video.videoWidth ? `${video.videoWidth}×${video.videoHeight} · ` : '';
         resolution.textContent = `${size}${Math.round(performance.now() - started)} мс`;
         updateCompareStats(slot);
+        // Звук по умолчанию у первого заработавшего потока; остальные без звука.
+        if (!slot._audioOwner) {
+            video.muted = false;
+            video.play()?.then(() => {
+                slot._audioOwner = video;
+                syncSoundButtons(slot);
+            }).catch(() => {
+                video.muted = true;
+            });
+        }
     });
     video.addEventListener('error', () => fail('ошибка плеера'));
     const attemptPlay = () => {
@@ -752,10 +736,34 @@ function updateCompareStats(slot) {
     stats.innerHTML = `<span class="ok">играет ${playing}</span> · <span class="bad">ошибок ${errors}</span> · всего ${cells.length}`;
 }
 
+function syncSoundButtons(slot) {
+    slot.querySelectorAll('.compare-cell').forEach((cell) => {
+        const video = cell.querySelector('video');
+        const button = cell.querySelector('.sound-btn');
+        if (button) button.textContent = video.muted ? '🔇 Звук' : '🔊 Звук';
+    });
+}
+
 function toggleCellSound(button) {
+    const slot = button.closest('.compare-slot');
     const video = button.closest('.compare-cell').querySelector('video');
-    video.muted = !video.muted;
-    button.textContent = video.muted ? '🔇 Звук' : '🔊 Звук';
+    if (!video.muted) {
+        video.muted = true;
+        if (slot._audioOwner === video) slot._audioOwner = null;
+    } else {
+        // Звук всегда только у одного плеера — так легко проверить каждый поток.
+        slot.querySelectorAll('video').forEach((item) => { item.muted = true; });
+        video.muted = false;
+        video.play()?.catch(() => {});
+        slot._audioOwner = video;
+    }
+    syncSoundButtons(slot);
+}
+
+function muteAll(slot) {
+    slot.querySelectorAll('video').forEach((video) => { video.muted = true; });
+    slot._audioOwner = null;
+    syncSoundButtons(slot);
 }
 
 function retryCell(button) {
