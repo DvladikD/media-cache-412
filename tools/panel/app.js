@@ -595,33 +595,35 @@ function bindStreamDrag() {
     document.addEventListener('dragstart', (event) => {
         const handle = event.target.closest('.drag-handle');
         if (!handle) return;
-        const row = handle.closest('.stream-row');
-        if (!row || !row.closest('.stream-group, .channel-row')) {
+        const item = handle.closest('.stream-row, .compare-cell');
+        if (!item) return;
+        if (item.classList.contains('stream-row') && !item.closest('.stream-group, .channel-row')) {
             event.preventDefault();
             return;
         }
-        state.dragRow = row;
-        row.classList.add('dragging');
+        state.dragRow = item;
+        item.classList.add('dragging');
         event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', row.dataset.url || '');
+        event.dataTransfer.setData('text/plain', item.dataset.url || '');
     });
     document.addEventListener('dragover', (event) => {
         if (!state.dragRow) return;
-        const row = event.target.closest('.stream-row');
-        if (!row || row === state.dragRow || row.parentElement !== state.dragRow.parentElement) return;
+        const target = event.target.closest('.stream-row, .compare-cell');
+        if (!target || target === state.dragRow || target.parentElement !== state.dragRow.parentElement) return;
         event.preventDefault();
-        const rect = row.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
         const after = (event.clientY - rect.top) > rect.height / 2;
-        row.parentElement.insertBefore(state.dragRow, after ? row.nextSibling : row);
+        target.parentElement.insertBefore(state.dragRow, after ? target.nextSibling : target);
     });
     document.addEventListener('drop', (event) => event.preventDefault());
     document.addEventListener('dragend', () => {
-        const row = state.dragRow;
-        if (!row) return;
+        const item = state.dragRow;
+        if (!item) return;
         state.dragRow = null;
-        row.classList.remove('dragging');
-        const urls = [...row.parentElement.querySelectorAll('.stream-row[data-url]')]
-            .map((item) => item.dataset.url);
+        item.classList.remove('dragging');
+        const urls = [...item.parentElement.children]
+            .filter((child) => child.dataset && child.dataset.url)
+            .map((child) => child.dataset.url);
         if (urls.length > 1) streamAct('reorder-streams', { urls });
     });
 }
@@ -771,6 +773,7 @@ function renderCompare(slot, urls, meta) {
                 return `
                 <div class="compare-cell" data-url="${escapeAttr(url)}" data-state="loading">
                     <div class="compare-meta">
+                        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
                         <span class="pill">#${index + 1}</span>
                         ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
                         ${info.status && !info.inPlaylist ? `<span class="status s-${escapeAttr(info.status)}">${escapeHtml(info.statusLabel || info.status)}</span>` : ''}
