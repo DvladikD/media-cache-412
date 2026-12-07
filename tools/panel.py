@@ -840,24 +840,45 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == '/api/channels':
                 cached = fetch_playlist()
-                limit = min(int(query.get('limit', 300)), 2000)
+                limit = min(int(query.get('limit', 150)), 1000)
                 term = normalize(query.get('q', ''))
                 group = query.get('group', '')
-                result = []
+                grouped: dict[str, dict] = {}
                 for channel in cached['channels']:
-                    if group and channel['group'] != group:
+                    key = canonical_key(channel['name'])
+                    entry = grouped.setdefault(key, {
+                        'name': channel['name'], 'group': channel['group'], 'streams': [],
+                    })
+                    entry['streams'].extend(channel['streams'])
+                    if not entry['group'] and channel['group']:
+                        entry['group'] = channel['group']
+                result = []
+                for entry in grouped.values():
+                    if group and entry['group'] != group:
                         continue
-                    if term and term not in normalize(channel['name']):
+                    if term and term not in normalize(entry['name']) and not any(
+                        term in normalize(url) for url in entry['streams']
+                    ):
                         continue
                     result.append({
-                        'name': channel['name'],
-                        'group': channel['group'],
-                        'streams': channel['streams'][:8],
-                        'count': len(channel['streams']),
+                        'name': entry['name'],
+                        'group': entry['group'],
+                        'streams': entry['streams'][:8],
+                        'count': len(entry['streams']),
                     })
                     if len(result) >= limit:
                         break
-                self._json(200, {'channels': result, 'total': len(cached['channels'])})
+                self._json(200, {
+                    'channels': result,
+                    'total': len(grouped),
+                    'facets': {
+                        'group': dict(sorted(
+                            ((g, sum(1 for c in grouped.values() if c['group'] == g))
+                             for g in {c['group'] for c in grouped.values() if c['group']}),
+                            key=lambda pair: (-pair[1], pair[0]),
+                        )),
+                    },
+                })
                 return
             if parsed.path == '/api/streams':
                 cached = fetch_streams(force=query.get('force') == '1')

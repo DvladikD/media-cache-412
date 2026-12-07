@@ -186,7 +186,7 @@ function escapeAttr(value) {
 async function loadChannels(reset = true) {
     if (reset) {
         state.channels = [];
-        state.limit = 300;
+        state.limit = 150;
         state.selected.clear();
     }
     const term = $('search').value.trim();
@@ -194,46 +194,52 @@ async function loadChannels(reset = true) {
     try {
         const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${state.limit}`);
         state.channels = result.channels;
+        state.channelsTotal = result.total;
         renderChannels(result.total);
     } catch (error) {
         toast(`Каналы: ${error.message}`, 'error');
     }
 }
 
-function renderChannels(total) {
+function channelStreamRow(url, channelName, streamIndex) {
     const vlcAvailable = Boolean(state.overview?.players?.vlc);
-    $('channel-list').innerHTML = state.channels.map((channel, index) => `
-        <article class="channel-card">
-            <input type="checkbox" class="channel-select" data-index="${index}" ${state.selected.has(channel.name) ? 'checked' : ''}>
-            <div class="channel-main">
-                <div class="channel-title">
-                    <strong>${escapeHtml(channel.name)}</strong>
-                    <span class="pill">${escapeHtml(channel.group || 'без категории')}</span>
-                    <span class="pill muted-pill">${channel.count} поток(ов)</span>
+    return `
+        <div class="stream-row">
+            <div class="stream-body">
+                <code class="stream-url">${escapeHtml(url)}</code>
+                <div class="probe-line" data-url="${escapeAttr(url)}"></div>
+                <div class="stream-actions">
+                    <button class="small primary" data-tip="Открыть поток в VLC" ${vlcAvailable ? '' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                    <button class="small secondary" data-tip="Открыть во встроенном плеере" onclick="inlinePlay(this, '${escapeAttr(url)}')">▶ Встроенный</button>
+                    <button class="small secondary" data-tip="Проверить поток из вашей сети" onclick="probe('${escapeAttr(url)}')">Проверить</button>
+                    <button class="small secondary" data-tip="Скопировать адрес" onclick="copyUrl('${escapeAttr(url)}')">Копировать</button>
+                    <button class="small secondary" data-tip="Поставить этот поток первым у канала" onclick="act('prefer', {name: '${escapeAttr(channelName)}', index: ${streamIndex + 1}})">Сделать первым</button>
                 </div>
-                <details>
-                    <summary>Потоки</summary>
-                    <ol class="stream-list">
-                        ${channel.streams.map((url, streamIndex) => `
-                            <li>
-                                <code>${escapeHtml(url)}</code>
-                                <button class="small secondary" onclick="probe('${escapeAttr(url)}')">Проверить</button>
-                                <button class="small secondary" onclick="copyUrl('${escapeAttr(url)}')">Копировать</button>
-                                <button class="small primary" ${vlcAvailable ? '' : 'disabled title="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
-                                <button class="small secondary" onclick="inlinePlay(this, '${escapeAttr(url)}')">▶ Встроенный</button>
-                                <button class="small secondary" onclick="act('prefer', {name: '${escapeAttr(channel.name)}', index: ${streamIndex + 1}})">Сделать первым</button>
-                            </li>`).join('')}
-                    </ol>
-                </details>
             </div>
-            <div class="channel-actions">
-                <button class="small danger" onclick="act('exclude', {name: '${escapeAttr(channel.name)}'})">Исключить</button>
-                <button class="small secondary" onclick="includeChannel('${escapeAttr(channel.name)}')">Вернуть</button>
-                <button class="small secondary" onclick="mergeChannel('${escapeAttr(channel.name)}')">Слить</button>
-                <button class="small secondary" onclick="renameChannel('${escapeAttr(channel.name)}')">Переименовать</button>
-                <button class="small secondary" onclick="setCategory('${escapeAttr(channel.name)}')">Категория</button>
-            </div>
-        </article>`).join('');
+        </div>`;
+}
+
+function renderChannels(total) {
+    $('channel-list').innerHTML = state.channels.map((channel, index) => `
+        <details class="stream-group" data-urls="${escapeAttr(JSON.stringify(channel.streams))}" open>
+            <summary>
+                <input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>
+                <strong>${escapeHtml(channel.name)}</strong>
+                <span class="pill">${escapeHtml(channel.group || 'без категории')}</span>
+                <span class="pill muted-pill">${channel.count} поток(ов)</span>
+                <span class="summary-actions">
+                    <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
+                    <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
+                    <button class="small danger" data-tip="Исключить канал навсегда" onclick="event.stopPropagation(); act('exclude', {name: '${escapeAttr(channel.name)}'})">Исключить</button>
+                    <button class="small secondary" data-tip="Вернуть канал в плейлист" onclick="event.stopPropagation(); includeChannel('${escapeAttr(channel.name)}')">Вернуть</button>
+                    <button class="small secondary" data-tip="Слить с другим каналом" onclick="event.stopPropagation(); mergeChannel('${escapeAttr(channel.name)}')">Слить</button>
+                    <button class="small secondary" data-tip="Переименовать канал" onclick="event.stopPropagation(); renameChannel('${escapeAttr(channel.name)}')">Переименовать</button>
+                    <button class="small secondary" data-tip="Сменить категорию" onclick="event.stopPropagation(); setCategory('${escapeAttr(channel.name)}')">Категория</button>
+                </span>
+            </summary>
+            ${channel.streams.map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex)).join('')}
+            <div class="compare-slot"></div>
+        </details>`).join('');
     $('load-more').classList.toggle('hidden', state.channels.length >= total);
     updateBulk();
 }
@@ -305,10 +311,16 @@ function renderStreams() {
     const grouped = $('stream-grouped').checked;
     const rows = grouped
         ? state.streamGroups.map((group) => `
-            <details class="stream-group" open>
+            <details class="stream-group" data-urls="${escapeAttr(JSON.stringify(group.streams.map((stream) => stream.url)))}" open>
                 <summary><strong>${escapeHtml(group.name)}</strong>
-                    <span class="pill">${group.matched} из ${group.total} потоков</span></summary>
+                    <span class="pill">${group.matched} из ${group.total} потоков</span>
+                    <span class="summary-actions">
+                        <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
+                        <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
+                    </span>
+                </summary>
                 ${group.streams.map(renderStreamRow).join('')}
+                <div class="compare-slot"></div>
             </details>`).join('')
         : state.streamItems.map(renderStreamRow).join('');
     $('stream-list').innerHTML = rows || '<div class="muted">Ничего не найдено</div>';
@@ -371,6 +383,7 @@ async function probeOne(url) {
     try {
         const result = await api('/api/probe', { method: 'POST', body: JSON.stringify({ url }) });
         state.probeResults[url] = result;
+        updateProbeLine(url, result);
         renderStreams();
     } catch (error) {
         toast(error.message, 'error');
@@ -394,6 +407,111 @@ async function probeSelected() {
 
 function hostOf(url) {
     try { return new URL(url).hostname; } catch { return ''; }
+}
+
+function updateProbeLine(url, result) {
+    document.querySelectorAll('.probe-line').forEach((node) => {
+        if (node.dataset.url !== url) return;
+        node.className = `probe-line ${result.ok ? 'ok' : 'bad'}`;
+        node.textContent = `${result.ok ? 'Работает' : 'Не отвечает'} · ${result.status} · ${result.ms} мс`;
+    });
+}
+
+async function probeGroup(event, button) {
+    event?.stopPropagation();
+    const group = button.closest('.stream-group');
+    const urls = JSON.parse(group.dataset.urls || '[]').slice(0, 20);
+    if (!urls.length) return;
+    toast(`Проверяю ${urls.length}…`, 'info');
+    try {
+        const result = await api('/api/probe-batch', { method: 'POST', body: JSON.stringify({ urls }) });
+        result.results.forEach((item) => {
+            state.probeResults[item.url] = item;
+            updateProbeLine(item.url, item);
+        });
+        const alive = result.results.filter((item) => item.ok).length;
+        toast(`Отвечают ${alive} из ${result.results.length}`, alive ? 'ok' : 'error');
+    } catch (error) {
+        toast(error.message, 'error');
+    }
+}
+
+function closeCompare(slot) {
+    (slot._hls || []).forEach((hls) => hls.destroy());
+    slot._hls = [];
+    slot.innerHTML = '';
+    slot.dataset.open = '0';
+}
+
+function compareAll(event, button) {
+    event?.stopPropagation();
+    const group = button.closest('.stream-group');
+    const urls = JSON.parse(group.dataset.urls || '[]').slice(0, 6);
+    const slot = group.querySelector('.compare-slot');
+    if (!slot || !urls.length) return;
+    if (slot.dataset.open === '1') {
+        closeCompare(slot);
+        return;
+    }
+    slot.dataset.open = '1';
+    slot.innerHTML = `
+        <div class="compare-head">
+            <strong>Все потоки: ${urls.length}</strong>
+            <label class="inline-field" data-tip="По умолчанию звук идёт только у первого плеера"><input type="checkbox" class="compare-audio"> звук у всех</label>
+            <button class="small danger" data-tip="Остановить все плееры" onclick="closeCompare(this.closest('.compare-slot'))">Закрыть все</button>
+        </div>
+        <div class="compare-grid">
+            ${urls.map((url, index) => `
+                <div class="compare-cell">
+                    <div class="compare-meta">
+                        <span class="pill">#${index + 1}</span>
+                        <span class="compare-status">загрузка…</span>
+                        <span class="compare-res"></span>
+                    </div>
+                    <video controls playsinline ${index ? 'muted' : ''}></video>
+                    <code class="stream-url">${escapeHtml(url)}</code>
+                    <div class="stream-actions">
+                        <button class="small secondary" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                        <button class="small secondary" data-tip="Проверить поток" onclick="probeOne('${escapeAttr(url)}')">Проверить</button>
+                    </div>
+                </div>`).join('')}
+        </div>`;
+    const videos = [...slot.querySelectorAll('video')];
+    slot._hls = [];
+    urls.forEach((url, index) => startComparePlayer(videos[index], url, slot));
+    slot.querySelector('.compare-audio')?.addEventListener('change', (changeEvent) => {
+        videos.forEach((video) => { video.muted = !changeEvent.target.checked; });
+        if (!changeEvent.target.checked && videos[0]) videos[0].muted = false;
+    });
+}
+
+function startComparePlayer(video, url, slot) {
+    const cell = video.closest('.compare-cell');
+    const status = cell.querySelector('.compare-status');
+    const resolution = cell.querySelector('.compare-res');
+    const started = performance.now();
+    const fail = (reason) => {
+        status.textContent = reason;
+        status.className = 'compare-status bad';
+    };
+    video.addEventListener('playing', () => {
+        status.textContent = 'играет';
+        status.className = 'compare-status ok';
+        const size = video.videoWidth ? `${video.videoWidth}×${video.videoHeight} · ` : '';
+        resolution.textContent = `${size}${Math.round(performance.now() - started)} мс`;
+    });
+    video.addEventListener('error', () => fail('ошибка'));
+    if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({ enableWorker: false });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.ERROR, (_event, data) => {
+            if (data.fatal) fail(`HLS: ${data.type}`);
+        });
+        slot._hls.push(hls);
+    } else {
+        video.src = url;
+    }
 }
 
 function bindStreams() {
@@ -493,12 +611,14 @@ function openVlc(url) {
 }
 
 function inlinePlay(button, url) {
-    const card = button.closest('.channel-card');
-    let box = card.querySelector('.inline-player');
+    const container = button.closest('.stream-body')
+        || button.closest('.compare-cell')
+        || button.parentElement;
+    let box = container.querySelector(':scope > .inline-player');
     if (!box) {
         box = document.createElement('div');
         box.className = 'inline-player';
-        card.querySelector('.channel-main').appendChild(box);
+        container.appendChild(box);
     }
     if (box.hls) {
         box.hls.destroy();
@@ -577,6 +697,8 @@ function bind() {
         button.addEventListener('click', () => {
             document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === button));
             document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.id === `tab-${button.dataset.tab}`));
+            $('page-title').textContent =
+                button.querySelector('span')?.textContent || button.textContent.trim();
             if (button.dataset.tab === 'streams' && !state.streamGroups.length) loadStreams();
         });
     });
@@ -600,14 +722,14 @@ function bind() {
     });
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
-    $('load-more').addEventListener('click', () => { state.limit += 300; loadChannels(false); });
+    $('load-more').addEventListener('click', () => { state.limit += 150; loadChannels(false); });
     $('btn-refresh').addEventListener('click', refresh);
     $('btn-undo').addEventListener('click', () => act('undo'));
     $('select-all').addEventListener('change', (event) => {
         state.channels.forEach((channel) => event.target.checked
             ? state.selected.add(channel.name)
             : state.selected.delete(channel.name));
-        renderChannels(state.overview?.channels ?? state.channels.length);
+        renderChannels(state.channelsTotal ?? state.channels.length);
     });
     $('channel-list').addEventListener('change', (event) => {
         if (!event.target.classList.contains('channel-select')) return;

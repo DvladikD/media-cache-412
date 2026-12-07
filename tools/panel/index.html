@@ -7,182 +7,205 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar">
-    <div class="brand">
-        <span class="dot"></span>
-        <h1>IPTV Панель</h1>
-        <span id="published" class="muted">загрузка…</span>
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="dot"></span>
+            <h1>IPTV</h1>
+        </div>
+        <nav class="tabs">
+            <button data-tab="channels" class="active" data-tip="Опубликованные каналы и их потоки">
+                <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Каналы</span>
+            </button>
+            <button data-tab="streams" data-tip="Все известные потоки с фильтрами">
+                <svg viewBox="0 0 24 24"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg><span>Все потоки</span>
+            </button>
+            <button data-tab="categories" data-tip="Категории плеера: создание и порядок">
+                <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span>Категории</span>
+            </button>
+            <button data-tab="sources" data-tip="Источники, блокировки и экспорт">
+                <svg viewBox="0 0 24 24"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 6c0 1.7 3.6 3 8 3s8-1.3 8-3M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/></svg><span>Источники</span>
+            </button>
+            <button data-tab="settings" data-tip="Расписание, EPG и иконки">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Настройки</span>
+            </button>
+            <button data-tab="journal" data-tip="История правок и бэкапы">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg><span>Журнал</span>
+            </button>
+        </nav>
+        <div class="sidebar-foot">
+            <div id="published" class="muted small">загрузка…</div>
+            <span id="git-badge" class="badge">git</span>
+        </div>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <div id="page-title" class="page-title">Каналы</div>
+            <div class="top-actions">
+                <button id="btn-refresh" class="secondary" data-tip="Перечитать плейлист и состояние">Обновить</button>
+                <button id="btn-build" class="secondary" data-tip="Собрать плейлист локально без проверки потоков">Собрать</button>
+                <button id="btn-publish" class="primary" data-tip="Закоммитить и отправить изменения на GitHub">Опубликовать</button>
+                <button id="btn-undo" class="danger-ghost" data-tip="Отменить последнюю правку">Отменить</button>
+            </div>
+        </header>
+
+        <main>
+            <section id="tab-channels" class="tab active">
+                <div class="filters">
+                    <input id="search" type="search" placeholder="Поиск канала или URL…" data-tip="Ищет по названию канала и адресам потоков">
+                    <select id="group-filter" data-tip="Фильтр по категории плеера"><option value="">Все категории</option></select>
+                    <span id="channel-count" class="muted"></span>
+                </div>
+                <div class="filters">
+                    <input id="quick-exclude" class="wide-input" placeholder="Быстро убрать: названия через запятую или с новой строки" data-tip="Можно вставить сразу несколько названий">
+                    <button id="quick-exclude-btn" class="danger" data-tip="Исключить все вставленные каналы навсегда">Убрать</button>
+                </div>
+                <div id="bulk-bar" class="bulk-bar hidden">
+                    <label><input type="checkbox" id="select-all" data-tip="Отметить все видимые каналы"> Выбрать все видимые</label>
+                    <span id="selected-count">0 выбрано</span>
+                    <button id="bulk-exclude" class="danger" data-tip="Исключить отмеченные каналы">Исключить выбранные</button>
+                </div>
+                <div id="channel-list" class="channel-list"></div>
+                <button id="load-more" class="secondary wide hidden" data-tip="Догрузить ещё каналы">Показать ещё</button>
+            </section>
+
+            <section id="tab-categories" class="tab">
+                <div class="filters">
+                    <input id="new-category" placeholder="Новая категория…" data-tip="Имя новой категории">
+                    <button id="create-category" class="primary" data-tip="Добавить категорию в конец списка">Создать</button>
+                </div>
+                <ol id="category-list" class="category-list"></ol>
+            </section>
+
+            <section id="tab-sources" class="tab">
+                <div class="card">
+                    <h2>Блокировки URL</h2>
+                    <p class="muted">Заглушки провайдеров и мёртвые домены. Потоки с этими строками не публикуются.</p>
+                    <div class="filters">
+                        <input id="block-pattern" placeholder="например ott.watch" data-tip="Домен или часть URL">
+                        <button id="block-url" class="danger" data-tip="Исключить все потоки с этой строкой в URL">Заблокировать</button>
+                    </div>
+                    <ul id="blocked-list" class="plain-list"></ul>
+                </div>
+                <div class="card">
+                    <h2>Источники плейлиста</h2>
+                    <ul id="source-list" class="plain-list"></ul>
+                </div>
+                <div class="card">
+                    <h2>Экспорт</h2>
+                    <div class="filters">
+                        <select id="export-mode" data-tip="Сколько потоков писать на канал">
+                            <option value="single">Один поток на канал</option>
+                            <option value="full">Все потоки</option>
+                        </select>
+                        <select id="export-category" data-tip="Ограничить экспорт одной категорией"><option value="">Все категории</option></select>
+                        <a id="export-link" class="button secondary" href="/api/export?mode=single" data-tip="Скачать готовый M3U">Скачать M3U</a>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-streams" class="tab">
+                <div class="filters">
+                    <input id="stream-search" type="search" placeholder="Поиск: канал, URL, tvg-id…" data-tip="Ищет по названию, адресу и tvg-id">
+                    <select id="stream-status" data-tip="В плейлисте, живой, мёртвый, исключённый…"><option value="">Все статусы</option></select>
+                    <select id="stream-reason" data-tip="Причина отсева"><option value="">Все причины</option></select>
+                    <select id="stream-alive" data-tip="Только отвечающие или только мёртвые">
+                        <option value="">Живые и мёртвые</option>
+                        <option value="1">Только живые</option>
+                        <option value="0">Только мёртвые</option>
+                    </select>
+                    <select id="stream-source" data-tip="Из какого источника взят поток"><option value="">Все источники</option></select>
+                </div>
+                <div class="filters">
+                    <select id="stream-group" data-tip="Категория канала"><option value="">Все категории</option></select>
+                    <input id="stream-host" placeholder="Хост/домен…" data-tip="Например cdn.ngenix.net">
+                    <select id="stream-epg" data-tip="Есть ли у канала EPG">
+                        <option value="">EPG: все</option><option value="1">есть EPG</option><option value="0">без EPG</option>
+                    </select>
+                    <select id="stream-shift" data-tip="Поток со сдвигом времени или без">
+                        <option value="">Сдвиг: все</option><option value="1">со сдвигом</option><option value="0">без сдвига</option>
+                    </select>
+                    <select id="stream-ext" data-tip="Формат потока">
+                        <option value="">Тип: все</option><option value="m3u8">m3u8</option>
+                        <option value="ts">ts</option><option value="mp4">mp4</option><option value="other">другой</option>
+                    </select>
+                    <input id="stream-score" type="number" min="0" placeholder="score ≥" class="narrow-input" data-tip="Минимальная оценка RU-монитора">
+                    <select id="stream-sort" data-tip="Порядок результатов">
+                        <option value="name">По каналу</option><option value="status">По статусу</option>
+                        <option value="lastSeen">По дате</option><option value="score">По score</option>
+                    </select>
+                    <label class="inline-field" data-tip="Показывать все потоки канала вместе"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
+                    <button id="stream-reset" class="secondary" data-tip="Сбросить все фильтры">Сброс</button>
+                    <button id="stream-refresh" class="secondary" data-tip="Заново скачать состояние с GitHub">Обновить</button>
+                    <span id="stream-count" class="muted"></span>
+                </div>
+                <div id="stream-bulk" class="bulk-bar hidden">
+                    <label><input type="checkbox" id="stream-select-all" data-tip="Отметить все видимые потоки"> Выбрать все видимые</label>
+                    <span id="stream-selected-count">0 выбрано</span>
+                    <button id="stream-bulk-exclude" class="danger" data-tip="Добавить выбранные URL в исключения">Исключить URL</button>
+                    <button id="stream-bulk-probe" class="secondary" data-tip="Проверить до 20 выбранных потоков параллельно">Проверить</button>
+                    <button id="stream-bulk-force" class="secondary" data-tip="Вернуть выбранные потоки в плейлист">Вернуть в плейлист</button>
+                </div>
+                <div id="stream-list" class="channel-list"></div>
+            </section>
+
+            <section id="tab-settings" class="tab">
+                <div class="card">
+                    <h2>Расписание обновлений</h2>
+                    <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
+                    <div id="schedule-list" class="edit-list"></div>
+                    <div class="filters">
+                        <input id="new-time" type="time" data-tip="Время нового запуска по Москве">
+                        <button id="add-time" class="secondary" data-tip="Добавить это время в расписание">Добавить время</button>
+                        <label class="muted inline-field" data-tip="Интервал обновления в плеере, в часах">refresh, ч:
+                            <input id="refresh-hours" type="number" min="1" max="24">
+                        </label>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Источники EPG</h2>
+                    <p class="muted">Основной источник скачивается первым, дополнительные — если он недоступен.</p>
+                    <div class="filters">
+                        <input id="epg-main" class="wide-input" placeholder="Основной URL EPG" data-tip="Основной источник телегида">
+                    </div>
+                    <div id="epg-extra-list" class="edit-list"></div>
+                    <div class="filters">
+                        <input id="new-epg-extra" class="wide-input" placeholder="Дополнительный URL" data-tip="Запасной источник EPG">
+                        <button id="add-epg-extra" class="secondary" data-tip="Добавить запасной источник">Добавить</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Иконки каналов</h2>
+                    <p class="muted">Какой логотип показывать, когда у канала есть EPG.</p>
+                    <div class="radio-row">
+                        <label data-tip="Логотип EPG, если он есть, иначе из плейлиста"><input type="radio" name="logo-source" value="auto"> Авто</label>
+                        <label data-tip="Всегда логотип из EPG"><input type="radio" name="logo-source" value="epg"> Из EPG</label>
+                        <label data-tip="Всегда логотип из источника"><input type="radio" name="logo-source" value="playlist"> Из плейлиста</label>
+                    </div>
+                </div>
+                <button id="save-settings" class="primary" data-tip="Записать настройки и пересчитать расписание">Сохранить настройки</button>
+            </section>
+
+            <section id="tab-journal" class="tab">
+                <div class="card">
+                    <h2>Журнал правок</h2>
+                    <ul id="journal-list" class="plain-list"></ul>
+                </div>
+                <div class="card">
+                    <h2>Бэкапы</h2>
+                    <ul id="backup-list" class="plain-list"></ul>
+                </div>
+            </section>
+        </main>
     </div>
-    <div class="top-actions">
-        <span id="git-badge" class="badge">git</span>
-        <button id="btn-refresh" class="secondary">Обновить</button>
-        <button id="btn-build" class="secondary">Собрать</button>
-        <button id="btn-publish" class="primary">Опубликовать</button>
-        <button id="btn-undo" class="danger-ghost">Отменить</button>
-    </div>
-</header>
-
-<nav class="tabs">
-    <button data-tab="channels" class="active">Каналы</button>
-    <button data-tab="categories">Категории</button>
-    <button data-tab="sources">Источники</button>
-    <button data-tab="streams">Все потоки</button>
-    <button data-tab="settings">Настройки</button>
-    <button data-tab="journal">Журнал и бэкапы</button>
-</nav>
-
-<main>
-    <section id="tab-channels" class="tab active">
-        <div class="toolbar">
-            <input id="search" type="search" placeholder="Поиск канала…">
-            <select id="group-filter"><option value="">Все категории</option></select>
-            <span id="channel-count" class="muted"></span>
-        </div>
-        <div class="toolbar">
-            <input id="quick-exclude" class="wide-input" placeholder="Быстро убрать каналы… (через запятую или перенос строки)">
-            <button id="quick-exclude-btn" class="danger">Убрать</button>
-            <span class="muted">Можно вставить сразу несколько названий.</span>
-        </div>
-        <div id="bulk-bar" class="bulk-bar hidden">
-            <label><input type="checkbox" id="select-all"> Выбрать все видимые</label>
-            <span id="selected-count">0 выбрано</span>
-            <button id="bulk-exclude" class="danger">Исключить выбранные</button>
-        </div>
-        <div id="channel-list" class="channel-list"></div>
-        <button id="load-more" class="secondary wide hidden">Показать ещё</button>
-    </section>
-
-    <section id="tab-categories" class="tab">
-        <div class="toolbar">
-            <input id="new-category" placeholder="Новая категория…">
-            <button id="create-category" class="primary">Создать</button>
-        </div>
-        <ol id="category-list" class="category-list"></ol>
-    </section>
-
-    <section id="tab-sources" class="tab">
-        <div class="card">
-            <h2>Блокировки URL</h2>
-            <p class="muted">Заглушки провайдеров и мёртвые домены. Потоки с этими строками не публикуются.</p>
-            <div class="toolbar">
-                <input id="block-pattern" placeholder="например ott.watch">
-                <button id="block-url" class="danger">Заблокировать</button>
-            </div>
-            <ul id="blocked-list" class="plain-list"></ul>
-        </div>
-        <div class="card">
-            <h2>Источники плейлиста</h2>
-            <ul id="source-list" class="plain-list"></ul>
-        </div>
-        <div class="card">
-            <h2>Экспорт</h2>
-            <div class="toolbar">
-                <select id="export-mode">
-                    <option value="single">Один поток на канал</option>
-                    <option value="full">Все потоки</option>
-                </select>
-                <select id="export-category"><option value="">Все категории</option></select>
-                <a id="export-link" class="button secondary" href="/api/export?mode=single">Скачать M3U</a>
-            </div>
-        </div>
-    </section>
-
-    <section id="tab-streams" class="tab">
-        <div class="toolbar">
-            <input id="stream-search" type="search" placeholder="Поиск: канал, URL, tvg-id…">
-            <select id="stream-status"><option value="">Все статусы</option></select>
-            <select id="stream-reason"><option value="">Все причины</option></select>
-            <select id="stream-alive">
-                <option value="">Живые и мёртвые</option>
-                <option value="1">Только живые</option>
-                <option value="0">Только мёртвые</option>
-            </select>
-            <select id="stream-source"><option value="">Все источники</option></select>
-        </div>
-        <div class="toolbar">
-            <select id="stream-group"><option value="">Все категории</option></select>
-            <input id="stream-host" placeholder="Хост/домен…">
-            <select id="stream-epg">
-                <option value="">EPG: все</option><option value="1">есть EPG</option><option value="0">без EPG</option>
-            </select>
-            <select id="stream-shift">
-                <option value="">Сдвиг: все</option><option value="1">со сдвигом</option><option value="0">без сдвига</option>
-            </select>
-            <select id="stream-ext">
-                <option value="">Тип: все</option><option value="m3u8">m3u8</option>
-                <option value="ts">ts</option><option value="mp4">mp4</option><option value="other">другой</option>
-            </select>
-            <input id="stream-score" type="number" min="0" placeholder="score ≥" class="narrow-input">
-            <select id="stream-sort">
-                <option value="name">По каналу</option><option value="status">По статусу</option>
-                <option value="lastSeen">По дате</option><option value="score">По score</option>
-            </select>
-            <label class="inline-field"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
-            <button id="stream-reset" class="secondary">Сброс</button>
-            <button id="stream-refresh" class="secondary">Обновить с GitHub</button>
-            <span id="stream-count" class="muted"></span>
-        </div>
-        <div id="stream-bulk" class="bulk-bar hidden">
-            <label><input type="checkbox" id="stream-select-all"> Выбрать все видимые</label>
-            <span id="stream-selected-count">0 выбрано</span>
-            <button id="stream-bulk-exclude" class="danger">Исключить URL</button>
-            <button id="stream-bulk-probe" class="secondary">Проверить</button>
-            <button id="stream-bulk-force" class="secondary">Вернуть в плейлист</button>
-        </div>
-        <div id="stream-list" class="channel-list"></div>
-    </section>
-
-    <section id="tab-settings" class="tab">
-        <div class="card">
-            <h2>Расписание обновлений</h2>
-            <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
-            <div id="schedule-list" class="edit-list"></div>
-            <div class="toolbar">
-                <input id="new-time" type="time">
-                <button id="add-time" class="secondary">Добавить время</button>
-                <label class="muted inline-field">refresh, ч:
-                    <input id="refresh-hours" type="number" min="1" max="24">
-                </label>
-            </div>
-        </div>
-        <div class="card">
-            <h2>Источники EPG</h2>
-            <p class="muted">Основной источник скачивается первым, дополнительные — если он недоступен.</p>
-            <div class="toolbar">
-                <input id="epg-main" class="wide-input" placeholder="Основной URL EPG">
-            </div>
-            <div id="epg-extra-list" class="edit-list"></div>
-            <div class="toolbar">
-                <input id="new-epg-extra" class="wide-input" placeholder="Дополнительный URL">
-                <button id="add-epg-extra" class="secondary">Добавить</button>
-            </div>
-        </div>
-        <div class="card">
-            <h2>Иконки каналов</h2>
-            <p class="muted">Какой логотип показывать, когда у канала есть EPG.</p>
-            <div class="radio-row">
-                <label><input type="radio" name="logo-source" value="auto"> Авто</label>
-                <label><input type="radio" name="logo-source" value="epg"> Из EPG</label>
-                <label><input type="radio" name="logo-source" value="playlist"> Из плейлиста</label>
-            </div>
-        </div>
-        <button id="save-settings" class="primary">Сохранить настройки</button>
-    </section>
-
-    <section id="tab-journal" class="tab">
-        <div class="card">
-            <h2>Журнал правок</h2>
-            <ul id="journal-list" class="plain-list"></ul>
-        </div>
-        <div class="card">
-            <h2>Бэкапы</h2>
-            <ul id="backup-list" class="plain-list"></ul>
-        </div>
-    </section>
-</main>
+</div>
 
 <div id="toast" class="toast hidden"></div>
-<div id="output" class="output hidden"><div class="output-head"><strong>Сборка</strong><button id="close-output" class="secondary small">Закрыть</button></div><pre id="output-text"></pre></div>
+<div id="output" class="output hidden">
+    <div class="output-head"><strong>Сборка</strong><button id="close-output" class="secondary small" data-tip="Скрыть окно">Закрыть</button></div>
+    <pre id="output-text"></pre>
+</div>
 
 <script src="vendor/hls.min.js"></script>
 <script src="app.js"></script>
