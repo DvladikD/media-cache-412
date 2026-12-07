@@ -55,6 +55,7 @@
                 <div class="filters">
                     <input id="search" type="search" placeholder="Поиск канала или URL…" data-tip="Ищет по названию канала и адресам потоков">
                     <select id="group-filter" data-tip="Фильтр по категории плеера"><option value="">Все категории</option></select>
+                    <button id="channels-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
                     <span id="channel-count" class="muted"></span>
                 </div>
                 <div class="filters">
@@ -136,6 +137,7 @@
                         <option value="lastSeen">По дате</option><option value="score">По score</option>
                     </select>
                     <label class="inline-field" data-tip="Показывать все потоки канала вместе"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
+                    <button id="stream-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
                     <button id="stream-reset" class="secondary" data-tip="Сбросить все фильтры">Сброс</button>
                     <button id="stream-refresh" class="secondary" data-tip="Заново скачать состояние с GitHub">Обновить</button>
                     <span id="stream-count" class="muted"></span>

@@ -134,6 +134,11 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
 .badge.warn { border-color: var(--warn); color: #e3b341; }
 
 .filters { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.filters select,
+.filters input:not([type="search"]):not(.wide-input) { flex: 0 1 auto; width: auto; max-width: 230px; }
+.filters input[type="search"],
+.filters .wide-input { flex: 1 1 220px; max-width: none; }
+.filters .muted { margin-left: auto; }
 .wide-input { flex: 1; min-width: 240px; }
 .narrow-input { width: 92px; min-width: 92px; }
 .inline-field { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
@@ -199,6 +204,18 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
     font-size: 13px;
 }
 .stream-group summary strong { font-size: 13.5px; }
+
+.stream-single {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: 4px 10px;
+}
+.single-head {
+    display: flex; gap: 7px; align-items: center; flex-wrap: wrap;
+    padding: 4px 0; font-size: 13px;
+}
+.stream-single .stream-row { border-top: 1px solid var(--border-soft); }
 
 .stream-row {
     display: flex; gap: 7px; align-items: flex-start;

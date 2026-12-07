@@ -37,6 +37,7 @@ from build import (  # noqa: E402
     SHIFT_RE,
     canonical_key,
     normalize,
+    strip_ekanon_prefix,
 )
 
 SETTINGS_PATH = ROOT / 'config' / 'settings.json'
@@ -114,6 +115,52 @@ def fetch_playlist(force: bool = False) -> dict:
                 current = None
         _playlist_cache.update({'at': time.time(), 'channels': channels, 'header': header})
         return _playlist_cache
+
+
+def clean_display_name(name: str) -> str:
+    """Убирает кодовые префиксы E-Kanon и ведущие номера из названия канала."""
+    value = str(name or '').strip()
+    if not value:
+        return value
+    value = strip_ekanon_prefix(value)
+    for _ in range(8):
+        match = re.match(r'^\s*([\w()+-]+)\s+', value)
+        if not match:
+            break
+        token, rest = match.group(1), value[match.end():]
+        junk = '.' in token or bool(re.fullmatch(r'\d{1,3}[.)]', token))
+        if not junk or not any('\u0400' <= char <= '\u04ff' for char in rest):
+            break
+        value = rest.lstrip()
+    return re.sub(r'\s+', ' ', value).strip()
+
+
+def match_score(query: str, *fields: str) -> int:
+    """Насколько поле похоже на запрос: точное имя важнее подстроки в URL."""
+    if not query.strip():
+        return 1
+    first = fields[0] if fields else ''
+    key = canonical_key(first)
+    wanted = canonical_key(query)
+    if not wanted:
+        return 1
+    score = 0
+    if key == wanted:
+        score = 100
+    elif key.startswith(wanted):
+        score = 80
+    elif wanted in key:
+        score = 40
+    else:
+        for index, field in enumerate(fields[1:], start=1):
+            if wanted in canonical_key(field):
+                score = max(score, 20 - index)
+    tokens = [token for token in normalize(query).split() if token]
+    if tokens and all(
+        any(token in normalize(field) for field in fields) for token in tokens
+    ):
+        score = max(score, 60 if len(tokens) > 1 else score)
+    return score
 
 
 def state_url(settings: dict) -> str:
@@ -224,7 +271,9 @@ def fetch_streams(force: bool = False) -> dict:
         items = []
         for url, item in by_url.items():
             rejected_info = rejected.get(url, {})
-            name = item.get('tvg_name') or item.get('name') or rejected_info.get('name') or url
+            name = clean_display_name(
+                item.get('tvg_name') or item.get('name') or rejected_info.get('name') or url
+            ) or url
             in_playlist = url in published
             alive = bool(item.get('alive')) or in_playlist
             code = '' if in_playlist else str(item.get('reject_reason') or '')
@@ -447,7 +496,16 @@ def apply_action(body: dict) -> str:
             raise ValueError('Нужен домен или URL')
         unique_append(settings.setdefault('url_block_patterns', []), pattern)
         save_settings(settings, action, {'pattern': pattern})
-        return f'Заблокировано: {pattern}'
+        return f'Заблокирован источник: {pattern}'
+
+    if action == 'unblock-url':
+        pattern = str(body.get('pattern', '')).strip()
+        patterns = [str(item) for item in settings.get('url_block_patterns', [])]
+        if pattern not in patterns:
+            raise ValueError('Такой блокировки нет')
+        settings['url_block_patterns'] = [item for item in patterns if item != pattern]
+        save_settings(settings, action, {'pattern': pattern})
+        return f'Блокировка снята: {pattern}'
 
     if action == 'category-create':
         name = str(body.get('name', '')).strip()
@@ -841,33 +899,38 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path == '/api/channels':
                 cached = fetch_playlist()
                 limit = min(int(query.get('limit', 150)), 1000)
-                term = normalize(query.get('q', ''))
+                query_text = query.get('q', '')
                 group = query.get('group', '')
                 grouped: dict[str, dict] = {}
                 for channel in cached['channels']:
-                    key = canonical_key(channel['name'])
+                    display = clean_display_name(channel['name']) or channel['name']
+                    key = canonical_key(display)
                     entry = grouped.setdefault(key, {
-                        'name': channel['name'], 'group': channel['group'], 'streams': [],
+                        'name': display, 'group': channel['group'], 'streams': [],
                     })
                     entry['streams'].extend(channel['streams'])
                     if not entry['group'] and channel['group']:
                         entry['group'] = channel['group']
-                result = []
+                scored = []
                 for entry in grouped.values():
                     if group and entry['group'] != group:
                         continue
-                    if term and term not in normalize(entry['name']) and not any(
-                        term in normalize(url) for url in entry['streams']
-                    ):
+                    score = match_score(
+                        query_text, entry['name'], ' '.join(entry['streams'][:8])
+                    )
+                    if query_text.strip() and score <= 0:
                         continue
-                    result.append({
+                    scored.append((score, entry))
+                scored.sort(key=lambda pair: (-pair[0], pair[1]['name'].lower()))
+                result = [
+                    {
                         'name': entry['name'],
                         'group': entry['group'],
                         'streams': entry['streams'][:8],
                         'count': len(entry['streams']),
-                    })
-                    if len(result) >= limit:
-                        break
+                    }
+                    for _score, entry in scored[:limit]
+                ]
                 self._json(200, {
                     'channels': result,
                     'total': len(grouped),
@@ -887,7 +950,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 def csv(key: str) -> set[str]:
                     return {item for item in query.get(key, '').split(',') if item}
 
-                term = normalize(query.get('q', ''))
+                query_text = query.get('q', '')
                 statuses = csv('status')
                 reasons = csv('reason')
                 alive = query.get('alive', '')
@@ -903,10 +966,17 @@ class PanelHandler(BaseHTTPRequestHandler):
                 limit = min(int(query.get('limit', 100)), 1000)
                 offset = max(int(query.get('offset', 0)), 0)
 
+                relevance = {
+                    item['url']: (
+                        match_score(query_text, item['name'], item['url'], item['tvgId'])
+                        if query_text.strip() else 0
+                    )
+                    for item in all_items
+                }
+
                 def matches(item: dict) -> bool:
                     return (
-                        (not term or term in normalize(item['name'])
-                         or term in normalize(item['url']) or term in normalize(item['tvgId']))
+                        (not query_text.strip() or relevance.get(item['url'], 0) > 0)
                         and (not statuses or item['status'] in statuses)
                         and (not reasons or item['reason'] in reasons)
                         and (alive == '' or item['alive'] == (alive == '1'))
@@ -923,6 +993,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 matched_urls = {item['url'] for item in matched}
 
                 def stream_sort(item: dict) -> tuple:
+                    lead = (-relevance.get(item['url'], 0),) if query_text.strip() else ()
+                    return lead + sort_tail(item)
+
+                def sort_tail(item: dict) -> tuple:
                     if sort == 'status':
                         order = list(STATUS_LABELS)
                         rank = order.index(item['status']) if item['status'] in order else len(order)
@@ -931,7 +1005,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                         return (item['lastSeen'], item['name'].lower())
                     if sort == 'score':
                         return (-item['monitorScore'], item['name'].lower())
-                    return (item['name'].lower(), item['url'])
+                    return (
+                        item['name'].lower(), not item['inPlaylist'],
+                        not item['alive'], item['url'],
+                    )
 
                 page: list = []
                 total_groups = 0
@@ -954,6 +1031,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                         groups.append({
                             'name': entry['name'], 'streams': streams,
                             'matched': len(hits), 'total': len(entry['streams']),
+                            'inPlaylist': sum(1 for s in entry['streams'] if s['inPlaylist']),
+                            'alive': sum(1 for s in entry['streams'] if s['alive']),
+                            'dead': sum(1 for s in entry['streams'] if not s['alive']),
                         })
                     groups.sort(key=lambda item: stream_sort(item['streams'][0]))
                     total_groups = len(groups)

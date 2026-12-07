@@ -79,7 +79,9 @@ function renderOverview() {
     exportCategory.value = exportCurrent;
 
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
-        `<li><code>${escapeHtml(p)}</code></li>`).join('') || '<li class="muted">Пусто</li>';
+        `<li><code>${escapeHtml(p)}</code>
+            <button class="small danger-ghost" data-tip="Снять блокировку с этого источника" onclick="unblockUrl('${escapeAttr(p)}')">×</button>
+        </li>`).join('') || '<li class="muted">Пусто</li>';
 
     const disabled = new Set(o.disabledSources || []);
     $('source-list').innerHTML = o.sources.map((source) => `
@@ -219,27 +221,40 @@ function channelStreamRow(url, channelName, streamIndex) {
         </div>`;
 }
 
-function renderChannels(total) {
-    $('channel-list').innerHTML = state.channels.map((channel, index) => `
-        <details class="stream-group" data-urls="${escapeAttr(JSON.stringify(channel.streams))}" open>
-            <summary>
-                <input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>
-                <strong>${escapeHtml(channel.name)}</strong>
-                <span class="pill">${escapeHtml(channel.group || 'без категории')}</span>
-                <span class="pill muted-pill">${channel.count} поток(ов)</span>
-                <span class="summary-actions">
-                    <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
-                    <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
-                    <button class="small danger" data-tip="Исключить канал навсегда" onclick="event.stopPropagation(); act('exclude', {name: '${escapeAttr(channel.name)}'})">Исключить</button>
-                    <button class="small secondary" data-tip="Вернуть канал в плейлист" onclick="event.stopPropagation(); includeChannel('${escapeAttr(channel.name)}')">Вернуть</button>
-                    <button class="small secondary" data-tip="Слить с другим каналом" onclick="event.stopPropagation(); mergeChannel('${escapeAttr(channel.name)}')">Слить</button>
-                    <button class="small secondary" data-tip="Переименовать канал" onclick="event.stopPropagation(); renameChannel('${escapeAttr(channel.name)}')">Переименовать</button>
-                    <button class="small secondary" data-tip="Сменить категорию" onclick="event.stopPropagation(); setCategory('${escapeAttr(channel.name)}')">Категория</button>
-                </span>
-            </summary>
-            ${channel.streams.map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex)).join('')}
+function channelActions(channel) {
+    return `<span class="summary-actions">
+        <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
+        <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
+        <button class="small danger" data-tip="Исключить канал навсегда" onclick="event.stopPropagation(); act('exclude', {name: '${escapeAttr(channel.name)}'})">Исключить</button>
+        <button class="small secondary" data-tip="Вернуть канал в плейлист" onclick="event.stopPropagation(); includeChannel('${escapeAttr(channel.name)}')">Вернуть</button>
+        <button class="small secondary" data-tip="Слить с другим каналом" onclick="event.stopPropagation(); mergeChannel('${escapeAttr(channel.name)}')">Слить</button>
+        <button class="small secondary" data-tip="Переименовать канал" onclick="event.stopPropagation(); renameChannel('${escapeAttr(channel.name)}')">Переименовать</button>
+        <button class="small secondary" data-tip="Сменить категорию" onclick="event.stopPropagation(); setCategory('${escapeAttr(channel.name)}')">Категория</button>
+    </span>`;
+}
+
+function renderChannelGroup(channel, index) {
+    const urls = escapeAttr(JSON.stringify(channel.streams));
+    const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
+    const head = `${checkbox}<strong>${escapeHtml(channel.name)}</strong>
+        <span class="pill">${escapeHtml(channel.group || 'без категории')}</span>
+        <span class="pill muted-pill">${channel.count} поток(ов)</span>`;
+    if (channel.streams.length === 1) {
+        return `<div class="stream-single" data-urls="${urls}">
+            <div class="single-head">${head}${channelActions(channel)}</div>
+            ${channelStreamRow(channel.streams[0], channel.name, 0)}
             <div class="compare-slot"></div>
-        </details>`).join('');
+        </div>`;
+    }
+    return `<details class="stream-group" data-urls="${urls}">
+        <summary>${head}${channelActions(channel)}</summary>
+        ${channel.streams.map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex)).join('')}
+        <div class="compare-slot"></div>
+    </details>`;
+}
+
+function renderChannels(total) {
+    $('channel-list').innerHTML = state.channels.map(renderChannelGroup).join('');
     $('load-more').classList.toggle('hidden', state.channels.length >= total);
     updateBulk();
 }
@@ -310,22 +325,49 @@ function visibleStreamUrls() {
 function renderStreams() {
     const grouped = $('stream-grouped').checked;
     const rows = grouped
-        ? state.streamGroups.map((group) => `
-            <details class="stream-group" data-urls="${escapeAttr(JSON.stringify(group.streams.map((stream) => stream.url)))}" open>
-                <summary><strong>${escapeHtml(group.name)}</strong>
-                    <span class="pill">${group.matched} из ${group.total} потоков</span>
-                    <span class="summary-actions">
-                        <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
-                        <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
-                    </span>
-                </summary>
-                ${group.streams.map(renderStreamRow).join('')}
-                <div class="compare-slot"></div>
-            </details>`).join('')
+        ? state.streamGroups.map(renderStreamGroup).join('')
         : state.streamItems.map(renderStreamRow).join('');
     $('stream-list').innerHTML = rows || '<div class="muted">Ничего не найдено</div>';
     $('stream-bulk').classList.toggle('hidden', !visibleStreamUrls().length);
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+}
+
+function groupSummary(group) {
+    const parts = [`${group.total} потоков`];
+    if (group.inPlaylist !== undefined) parts.push(`${group.inPlaylist} в плейлисте`);
+    if (group.alive !== undefined) parts.push(`${group.alive} живых`);
+    if (group.dead !== undefined) parts.push(`${group.dead} мёртвых`);
+    if (group.matched < group.total) parts.push(`совпало ${group.matched}`);
+    return parts.join(' · ');
+}
+
+function groupActions() {
+    return `<span class="summary-actions">
+        <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
+        <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
+    </span>`;
+}
+
+function renderStreamGroup(group) {
+    const urls = escapeAttr(JSON.stringify(group.streams.map((stream) => stream.url)));
+    if (group.streams.length === 1) {
+        return `<div class="stream-single" data-urls="${urls}">
+            <div class="single-head"><strong>${escapeHtml(group.name)}</strong>
+                <span class="pill muted-pill">${escapeHtml(groupSummary(group))}</span>
+                ${groupActions()}
+            </div>
+            ${renderStreamRow(group.streams[0])}
+            <div class="compare-slot"></div>
+        </div>`;
+    }
+    return `<details class="stream-group" data-urls="${urls}">
+        <summary><strong>${escapeHtml(group.name)}</strong>
+            <span class="pill">${escapeHtml(groupSummary(group))}</span>
+            ${groupActions()}
+        </summary>
+        ${group.streams.map(renderStreamRow).join('')}
+        <div class="compare-slot"></div>
+    </details>`;
 }
 
 function renderStreamRow(stream) {
@@ -379,6 +421,19 @@ function blockHost(url) {
     if (host) streamAct('block-url', { pattern: host });
 }
 
+function unblockUrl(pattern) {
+    act('unblock-url', { pattern });
+}
+
+function bindExpand(buttonId, listId) {
+    $(buttonId).addEventListener('click', () => {
+        const items = [...$(listId).querySelectorAll('details.stream-group')];
+        const expand = items.some((item) => !item.open);
+        items.forEach((item) => { item.open = expand; });
+        $(buttonId).textContent = expand ? 'Свернуть все' : 'Развернуть все';
+    });
+}
+
 async function probeOne(url) {
     try {
         const result = await api('/api/probe', { method: 'POST', body: JSON.stringify({ url }) });
@@ -419,7 +474,7 @@ function updateProbeLine(url, result) {
 
 async function probeGroup(event, button) {
     event?.stopPropagation();
-    const group = button.closest('.stream-group');
+    const group = button.closest('[data-urls]');
     const urls = JSON.parse(group.dataset.urls || '[]').slice(0, 20);
     if (!urls.length) return;
     toast(`Проверяю ${urls.length}…`, 'info');
@@ -445,7 +500,7 @@ function closeCompare(slot) {
 
 function compareAll(event, button) {
     event?.stopPropagation();
-    const group = button.closest('.stream-group');
+    const group = button.closest('[data-urls]');
     const urls = JSON.parse(group.dataset.urls || '[]').slice(0, 6);
     const slot = group.querySelector('.compare-slot');
     if (!slot || !urls.length) return;
@@ -703,6 +758,8 @@ function bind() {
         });
     });
     bindStreams();
+    bindExpand('channels-expand', 'channel-list');
+    bindExpand('stream-expand', 'stream-list');
     const quickNames = () => $('quick-exclude').value
         .split(/[,;\n]+/)
         .map((item) => item.trim())
