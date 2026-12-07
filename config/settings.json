@@ -505,9 +505,11 @@
     "http://176.113.48.221:8986/104",
     "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
     "http://arbiter.bolshoe.tv/?path=streaming/fenixkino/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvNS8yMDI2IDk6MTc6MTMgUE0maGFzaF92YWx1ZT1MOWZYMS9hcURrd0RIZTlkdFdHSGRnPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
-    "https://streaming.thestream.cyou/live/43-req_offset_28000000-req_window_0-1k_v5.m3u8"
+    "https://streaming.thestream.cyou/live/43-req_offset_28000000-req_window_0-1k_v5.m3u8",
+    "https://flussonic.mkpnet.ru/tv-9cb92ea0862cd7b0/video.m3u8"
   ],
   "preferred_stream_urls": [
+    "http://31.131.141.195:8000/play/2030/index.m3u8",
     "http://176.113.48.221:8986/104",
     "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
     "http://arbiter.bolshoe.tv/?path=streaming/fenixkino/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvNS8yMDI2IDk6MTc6MTMgUE0maGFzaF92YWx1ZT1MOWZYMS9hcURrd0RIZTlkdFdHSGRnPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",

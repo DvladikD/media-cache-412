@@ -204,6 +204,47 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
     font-size: 13px;
 }
 .stream-group summary strong { font-size: 13.5px; }
+.group-name { font-weight: 600; font-size: 13.5px; }
+
+.chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.chip {
+    font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+}
+.chip.ok { border-color: var(--ok); color: #7ee787; }
+.chip.blue { border-color: #3178c6; color: #9ec1ff; }
+.chip.dead { border-color: var(--danger); color: #ff9a97; }
+.chip.warn { border-color: var(--warn); color: #e3b341; }
+
+.icon-btn {
+    padding: 4px; width: 26px; height: 26px; justify-content: center;
+    background: transparent; border-color: transparent; color: var(--muted);
+}
+.icon-btn:hover { color: var(--text); border-color: var(--border); }
+.icon-btn svg { width: 15px; height: 15px; }
+
+.menu { position: relative; display: inline-flex; }
+.menu-list {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 150;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 7px; padding: 4px; display: flex; flex-direction: column;
+    min-width: 190px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.menu-list button {
+    border: none; background: transparent; text-align: left;
+    padding: 6px 8px; font-size: 12.5px; border-radius: 5px; width: 100%;
+}
+.menu-list button:hover { background: var(--panel); }
+
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; margin-top: 8px; background: var(--muted); }
+.status-dot.s-in_playlist { background: var(--ok); box-shadow: 0 0 6px rgba(63, 185, 80, 0.5); }
+.status-dot.s-alive_parked { background: #3178c6; }
+.status-dot.s-dead { background: var(--danger); }
+.status-dot.s-excluded { background: var(--warn); }
+.status-dot.s-blocked { background: #8b949e; }
+
+.url-line { display: flex; gap: 5px; align-items: center; min-width: 0; }
+.url-line .stream-url { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .stream-single {
     border: 1px solid var(--border);
@@ -254,7 +295,13 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
     padding: 8px;
 }
 .compare-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 12.5px; }
-.compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; }
+.compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 8px;
+    max-height: 70vh;
+    overflow: auto;
+}
 .compare-cell {
     background: var(--panel);
     border: 1px solid var(--border-soft);

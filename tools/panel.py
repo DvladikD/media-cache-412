@@ -135,6 +135,22 @@ def clean_display_name(name: str) -> str:
     return re.sub(r'\s+', ' ', value).strip()
 
 
+QUALITY_TOKEN_RE = re.compile(
+    r'(?i)(?:[\(\[]\s*(?:hd|fhd|uhd|4k|sd|\d{3,4}[pi])\s*[\)\]]|\b(?:hd|fhd|uhd|4k|sd)\b|ᴴᴰ)'
+)
+
+
+def strip_quality(name: str) -> str:
+    """Убирает маркеры качества из имени, чтобы HD-варианты сходились в одну группу."""
+    value = QUALITY_TOKEN_RE.sub(' ', name or '')
+    return re.sub(r'\s+', ' ', value).strip()
+
+
+def group_display_name(name: str) -> str:
+    cleaned = clean_display_name(name)
+    return strip_quality(cleaned) or cleaned
+
+
 def match_score(query: str, *fields: str) -> int:
     """Насколько поле похоже на запрос: точное имя важнее подстроки в URL."""
     if not query.strip():
@@ -298,9 +314,12 @@ def fetch_streams(force: bool = False) -> dict:
                 status = 'alive_parked'
             else:
                 status = 'dead'
+            base_name = group_display_name(name) or name
             items.append({
                 'url': url,
                 'name': name,
+                'groupName': base_name,
+                'groupKey': canonical_key(base_name),
                 'group': published[url]['group'] if in_playlist else '',
                 'tvgId': item.get('tvg_id') or rejected_info.get('tvgId') or '',
                 'source': item.get('source') or rejected_info.get('source') or '',
@@ -903,7 +922,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 group = query.get('group', '')
                 grouped: dict[str, dict] = {}
                 for channel in cached['channels']:
-                    display = clean_display_name(channel['name']) or channel['name']
+                    display = group_display_name(channel['name']) or channel['name']
                     key = canonical_key(display)
                     entry = grouped.setdefault(key, {
                         'name': display, 'group': channel['group'], 'streams': [],
@@ -1015,8 +1034,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                 if grouped:
                     by_channel: dict[str, dict] = {}
                     for item in all_items:
-                        key = canonical_key(item['name'])
-                        entry = by_channel.setdefault(key, {'name': item['name'], 'streams': []})
+                        entry = by_channel.setdefault(
+                            item['groupKey'], {'name': item['groupName'], 'streams': []}
+                        )
                         entry['streams'].append(item)
                     groups = []
                     for entry in by_channel.values():
@@ -1027,7 +1047,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                             entry['streams'],
                             key=lambda s: (s['url'] not in matched_urls, not s['inPlaylist'],
                                            not s['alive'], s['url']),
-                        )[:25]
+                        )[:60]
                         groups.append({
                             'name': entry['name'], 'streams': streams,
                             'matched': len(hits), 'total': len(entry['streams']),
@@ -1126,8 +1146,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._json(200, probe_url(str(body.get('url', ''))))
                 return
             if parsed.path == '/api/probe-batch':
-                urls = [str(item) for item in body.get('urls', [])][:20]
-                with ThreadPoolExecutor(max_workers=8) as pool:
+                urls = [str(item) for item in body.get('urls', [])][:60]
+                with ThreadPoolExecutor(max_workers=10) as pool:
                     results = list(pool.map(
                         lambda item: {'url': item, **probe_url(item)}, urls
                     ))

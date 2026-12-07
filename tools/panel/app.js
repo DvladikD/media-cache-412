@@ -203,58 +203,100 @@ async function loadChannels(reset = true) {
     }
 }
 
-function channelStreamRow(url, channelName, streamIndex) {
-    const vlcAvailable = Boolean(state.overview?.players?.vlc);
-    return `
-        <div class="stream-row">
-            <div class="stream-body">
-                <code class="stream-url">${escapeHtml(url)}</code>
-                <div class="probe-line" data-url="${escapeAttr(url)}"></div>
-                <div class="stream-actions">
-                    <button class="small primary" data-tip="Открыть поток в VLC" ${vlcAvailable ? '' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
-                    <button class="small secondary" data-tip="Открыть во встроенном плеере" onclick="inlinePlay(this, '${escapeAttr(url)}')">▶ Встроенный</button>
-                    <button class="small secondary" data-tip="Проверить поток из вашей сети" onclick="probe('${escapeAttr(url)}')">Проверить</button>
-                    <button class="small secondary" data-tip="Скопировать адрес" onclick="copyUrl('${escapeAttr(url)}')">Копировать</button>
-                    <button class="small secondary" data-tip="Поставить этот поток первым у канала" onclick="act('prefer', {name: '${escapeAttr(channelName)}', index: ${streamIndex + 1}})">Сделать первым</button>
-                </div>
-            </div>
-        </div>`;
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const ICON_MENU = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+
+function iconButton(tip, icon, onclick, extra = '') {
+    return `<button class="icon-btn" data-tip="${escapeAttr(tip)}" ${extra} onclick="${onclick}">${icon}</button>`;
 }
 
-function channelActions(channel) {
+function menuButton(items) {
+    return `<div class="menu">
+        ${iconButton('Ещё действия', ICON_MENU, 'toggleMenu(event, this)')}
+        <div class="menu-list hidden" onclick="event.stopPropagation()">
+            ${items.map(([label, onclick]) =>
+                `<button onclick="${onclick}">${escapeHtml(label)}</button>`).join('')}
+        </div>
+    </div>`;
+}
+
+function toggleMenu(event, button) {
+    event.stopPropagation();
+    const list = button.nextElementSibling;
+    const wasHidden = list.classList.contains('hidden');
+    document.querySelectorAll('.menu-list').forEach((node) => node.classList.add('hidden'));
+    if (wasHidden) list.classList.remove('hidden');
+}
+
+function channelStreamRow(url, channelName, streamIndex, vlcAvailable) {
+    return `<div class="stream-row">
+        <div class="stream-body">
+            <div class="url-line">
+                <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
+                ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(url)}')`)}
+            </div>
+            <div class="probe-line" data-url="${escapeAttr(url)}"></div>
+            <div class="stream-actions">
+                <button class="small primary" data-tip="Открыть поток в VLC" ${vlcAvailable ? '' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                ${menuButton([
+                    ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(url)}')`],
+                    ['Проверить', `probe('${escapeAttr(url)}')`],
+                    ['Сделать первым', `act('prefer', {name: '${escapeAttr(channelName)}', index: ${streamIndex + 1}})`],
+                ])}
+            </div>
+        </div>
+    </div>`;
+}
+
+function channelActions(channel, gid) {
     return `<span class="summary-actions">
-        <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
-        <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
-        <button class="small danger" data-tip="Исключить канал навсегда" onclick="event.stopPropagation(); act('exclude', {name: '${escapeAttr(channel.name)}'})">Исключить</button>
-        <button class="small secondary" data-tip="Вернуть канал в плейлист" onclick="event.stopPropagation(); includeChannel('${escapeAttr(channel.name)}')">Вернуть</button>
-        <button class="small secondary" data-tip="Слить с другим каналом" onclick="event.stopPropagation(); mergeChannel('${escapeAttr(channel.name)}')">Слить</button>
-        <button class="small secondary" data-tip="Переименовать канал" onclick="event.stopPropagation(); renameChannel('${escapeAttr(channel.name)}')">Переименовать</button>
-        <button class="small secondary" data-tip="Сменить категорию" onclick="event.stopPropagation(); setCategory('${escapeAttr(channel.name)}')">Категория</button>
+        ${iconButton('Открыть все потоки канала', ICON_PLAY, `compareAll(event, '${gid}')`)}
+        ${iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`)}
+        ${menuButton([
+            ['Исключить канал', `act('exclude', {name: '${escapeAttr(channel.name)}'})`],
+            ['Вернуть в плейлист', `includeChannel('${escapeAttr(channel.name)}')`],
+            ['Слить с каналом', `mergeChannel('${escapeAttr(channel.name)}')`],
+            ['Переименовать', `renameChannel('${escapeAttr(channel.name)}')`],
+            ['Сменить категорию', `setCategory('${escapeAttr(channel.name)}')`],
+        ])}
     </span>`;
 }
 
 function renderChannelGroup(channel, index) {
-    const urls = escapeAttr(JSON.stringify(channel.streams));
+    const gid = `c${index}`;
+    const vlcAvailable = Boolean(state.overview?.players?.vlc);
+    state.groupRegistry.set(gid, {
+        urls: channel.streams,
+        render: () => channel.streams
+            .map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex, vlcAvailable))
+            .join(''),
+    });
     const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
-    const head = `${checkbox}<strong>${escapeHtml(channel.name)}</strong>
-        <span class="pill">${escapeHtml(channel.group || 'без категории')}</span>
-        <span class="pill muted-pill">${channel.count} поток(ов)</span>`;
+    const head = `${checkbox}<span class="group-name">${escapeHtml(channel.name)}</span>
+        <span class="chips">
+            <span class="chip">${escapeHtml(channel.group || 'без категории')}</span>
+            <span class="chip">${channel.count} потоков</span>
+        </span>`;
     if (channel.streams.length === 1) {
-        return `<div class="stream-single" data-urls="${urls}">
-            <div class="single-head">${head}${channelActions(channel)}</div>
-            ${channelStreamRow(channel.streams[0], channel.name, 0)}
+        return `<div class="stream-single" data-group-id="${gid}">
+            <div class="single-head">${head}${channelActions(channel, gid)}</div>
             <div class="compare-slot"></div>
+            ${channelStreamRow(channel.streams[0], channel.name, 0, vlcAvailable)}
         </div>`;
     }
-    return `<details class="stream-group" data-urls="${urls}">
-        <summary>${head}${channelActions(channel)}</summary>
-        ${channel.streams.map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex)).join('')}
+    return `<details class="stream-group" data-group-id="${gid}">
+        <summary>${head}${channelActions(channel, gid)}</summary>
         <div class="compare-slot"></div>
+        <div class="group-body" data-lazy="1"></div>
     </details>`;
 }
 
 function renderChannels(total) {
+    state.groupRegistry = new Map();
     $('channel-list').innerHTML = state.channels.map(renderChannelGroup).join('');
+    fillLazyBodies('channel-list');
     $('load-more').classList.toggle('hidden', state.channels.length >= total);
     updateBulk();
 }
@@ -296,6 +338,14 @@ function fillSelect(id, counts, labels) {
 }
 
 async function loadStreams(force = false) {
+    state.streamsFilterActive = Boolean(
+        $('stream-search').value.trim()
+        || $('stream-host').value.trim()
+        || $('stream-score').value
+        || ['stream-status', 'stream-reason', 'stream-alive', 'stream-source',
+            'stream-group', 'stream-epg', 'stream-shift', 'stream-ext']
+            .some((id) => $(id).value)
+    );
     try {
         const result = await api(`/api/streams?${streamQuery(force).toString()}`);
         state.streamGroups = result.groups || [];
@@ -323,50 +373,55 @@ function visibleStreamUrls() {
 }
 
 function renderStreams() {
+    state.groupRegistry = new Map();
     const grouped = $('stream-grouped').checked;
     const rows = grouped
         ? state.streamGroups.map(renderStreamGroup).join('')
         : state.streamItems.map(renderStreamRow).join('');
     $('stream-list').innerHTML = rows || '<div class="muted">Ничего не найдено</div>';
+    fillLazyBodies('stream-list');
     $('stream-bulk').classList.toggle('hidden', !visibleStreamUrls().length);
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
 }
 
-function groupSummary(group) {
-    const parts = [`${group.total} потоков`];
-    if (group.inPlaylist !== undefined) parts.push(`${group.inPlaylist} в плейлисте`);
-    if (group.alive !== undefined) parts.push(`${group.alive} живых`);
-    if (group.dead !== undefined) parts.push(`${group.dead} мёртвых`);
-    if (group.matched < group.total) parts.push(`совпало ${group.matched}`);
-    return parts.join(' · ');
+function chips(group) {
+    const items = [
+        ['', `${group.total} всего`],
+        ['ok', `${group.inPlaylist ?? 0} в плейлисте`],
+        ['blue', `${group.alive ?? 0} живых`],
+        ['dead', `${group.dead ?? 0} мёртвых`],
+    ];
+    if (group.matched < group.total) items.push(['warn', `${group.matched} совпало`]);
+    return items.map(([kind, text]) => `<span class="chip ${kind}">${escapeHtml(text)}</span>`).join('');
 }
 
 function groupActions() {
     return `<span class="summary-actions">
-        <button class="small primary" data-tip="Открыть все потоки канала в сетке плееров" onclick="compareAll(event, this)">▶ Все потоки</button>
-        <button class="small secondary" data-tip="Проверить все потоки параллельно" onclick="probeGroup(event, this)">Проверить все</button>
+        ${iconButton('Открыть все потоки канала', ICON_PLAY, 'compareAll(event, this)')}
+        ${iconButton('Проверить все потоки', ICON_CHECK, 'probeGroup(event, this)')}
     </span>`;
 }
 
-function renderStreamGroup(group) {
-    const urls = escapeAttr(JSON.stringify(group.streams.map((stream) => stream.url)));
+function renderStreamGroup(group, index) {
+    const gid = `s${index}`;
+    state.groupRegistry.set(gid, {
+        urls: group.streams.map((stream) => stream.url),
+        render: () => group.streams.map(renderStreamRow).join(''),
+    });
+    const head = `<span class="group-name">${escapeHtml(group.name)}</span>
+        <span class="chips">${chips(group)}</span>`;
     if (group.streams.length === 1) {
-        return `<div class="stream-single" data-urls="${urls}">
-            <div class="single-head"><strong>${escapeHtml(group.name)}</strong>
-                <span class="pill muted-pill">${escapeHtml(groupSummary(group))}</span>
-                ${groupActions()}
-            </div>
-            ${renderStreamRow(group.streams[0])}
+        return `<div class="stream-single" data-group-id="${gid}">
+            <div class="single-head">${head}${groupActions()}</div>
             <div class="compare-slot"></div>
+            ${renderStreamRow(group.streams[0])}
         </div>`;
     }
-    return `<details class="stream-group" data-urls="${urls}">
-        <summary><strong>${escapeHtml(group.name)}</strong>
-            <span class="pill">${escapeHtml(groupSummary(group))}</span>
-            ${groupActions()}
-        </summary>
-        ${group.streams.map(renderStreamRow).join('')}
+    const open = state.streamsFilterActive ? ' open' : '';
+    return `<details class="stream-group" data-group-id="${gid}"${open}>
+        <summary>${head}${groupActions()}</summary>
         <div class="compare-slot"></div>
+        <div class="group-body" data-lazy="1"></div>
     </details>`;
 }
 
@@ -375,32 +430,48 @@ function renderStreamRow(stream) {
     const probeLine = probe
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
-    return `
-        <div class="stream-row">
-            <input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" ${state.streamSelected.has(stream.url) ? 'checked' : ''}>
-            <div class="stream-body">
-                <div class="stream-line">
-                    <span class="status s-${escapeAttr(stream.status)}">${escapeHtml(stream.statusLabel)}</span>
-                    ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
-                    ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
-                    ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
-                    <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
-                    <span class="muted">${escapeHtml(stream.host)}</span>
-                    ${stream.lastSeen ? `<span class="muted">· ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}</span>` : ''}
-                </div>
-                <code class="stream-url">${escapeHtml(stream.url)}</code>
-                ${probeLine}
-                <div class="stream-actions">
-                    <button class="small primary" onclick="openVlc('${escapeAttr(stream.url)}')">▶ VLC</button>
-                    <button class="small secondary" onclick="inlinePlay(this, '${escapeAttr(stream.url)}')">▶ Встроенный</button>
-                    <button class="small secondary" onclick="probeOne('${escapeAttr(stream.url)}')">Проверить</button>
-                    ${stream.inPlaylist ? '' : `<button class="small secondary" onclick="streamAct('force-include', {urls: ['${escapeAttr(stream.url)}'], name: '${escapeAttr(stream.name)}'})">Вернуть в плейлист</button>`}
-                    <button class="small secondary" onclick="streamAct('prefer', {url: '${escapeAttr(stream.url)}', name: '${escapeAttr(stream.name)}'})">Сделать первым</button>
-                    ${stream.excluded ? '' : `<button class="small danger" onclick="streamAct('exclude-url', {urls: ['${escapeAttr(stream.url)}']})">Исключить URL</button>`}
-                    <button class="small secondary" onclick="blockHost('${escapeAttr(stream.url)}')">Блок источника</button>
-                </div>
+    return `<div class="stream-row">
+        <input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" data-tip="Отметить поток" ${state.streamSelected.has(stream.url) ? 'checked' : ''}>
+        <span class="status-dot s-${escapeAttr(stream.status)}" data-tip="${escapeAttr(stream.statusLabel)}"></span>
+        <div class="stream-body">
+            <div class="stream-line">
+                ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
+                ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
+                ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
+                <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
+                <span class="muted">${escapeHtml(stream.host)}${stream.lastSeen ? ` · ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}` : ''}</span>
             </div>
-        </div>`;
+            <div class="url-line">
+                <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
+                ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(stream.url)}')`)}
+            </div>
+            ${probeLine}
+            <div class="stream-actions">
+                <button class="small primary" data-tip="Открыть поток в VLC" onclick="openVlc('${escapeAttr(stream.url)}')">▶ VLC</button>
+                ${menuButton([
+                    ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(stream.url)}')`],
+                    ['Проверить', `probeOne('${escapeAttr(stream.url)}')`],
+                    ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(stream.url)}'], name: '${escapeAttr(stream.name)}'})`]]),
+                    ['Сделать первым', `streamAct('prefer', {url: '${escapeAttr(stream.url)}', name: '${escapeAttr(stream.name)}'})`],
+                    ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${escapeAttr(stream.url)}']})`]]),
+                    ['Блок источника', `blockHost('${escapeAttr(stream.url)}')`],
+                ])}
+            </div>
+        </div>
+    </div>`;
+}
+
+function fillLazyBodies(listId) {
+    $(listId).querySelectorAll('details[open] .group-body[data-lazy="1"]').forEach(fillLazyBody);
+}
+
+function fillLazyBody(body) {
+    if (body.dataset.rendered === '1') return;
+    const gid = body.closest('[data-group-id]')?.dataset.groupId;
+    const entry = gid && state.groupRegistry.get(gid);
+    if (!entry) return;
+    body.innerHTML = entry.render();
+    body.dataset.rendered = '1';
 }
 
 async function streamAct(type, payload) {
@@ -473,9 +544,8 @@ function updateProbeLine(url, result) {
 }
 
 async function probeGroup(event, button) {
-    event?.stopPropagation();
-    const group = button.closest('[data-urls]');
-    const urls = JSON.parse(group.dataset.urls || '[]').slice(0, 20);
+    const { entry } = groupEntry(event, button);
+    const urls = (entry?.urls || []).slice(0, 60);
     if (!urls.length) return;
     toast(`Проверяю ${urls.length}…`, 'info');
     try {
@@ -498,11 +568,17 @@ function closeCompare(slot) {
     slot.dataset.open = '0';
 }
 
-function compareAll(event, button) {
+function groupEntry(event, button) {
     event?.stopPropagation();
-    const group = button.closest('[data-urls]');
-    const urls = JSON.parse(group.dataset.urls || '[]').slice(0, 6);
-    const slot = group.querySelector('.compare-slot');
+    const container = button.closest('[data-group-id]');
+    const gid = container?.dataset.groupId;
+    return { entry: gid ? state.groupRegistry.get(gid) : null, container };
+}
+
+function compareAll(event, button) {
+    const { entry, container } = groupEntry(event, button);
+    const urls = entry?.urls || [];
+    const slot = container?.querySelector('.compare-slot');
     if (!slot || !urls.length) return;
     if (slot.dataset.open === '1') {
         closeCompare(slot);
@@ -760,6 +836,16 @@ function bind() {
     bindStreams();
     bindExpand('channels-expand', 'channel-list');
     bindExpand('stream-expand', 'stream-list');
+    ['channel-list', 'stream-list'].forEach((listId) => {
+        $(listId).addEventListener('toggle', (event) => {
+            if (!event.target.open) return;
+            const body = event.target.querySelector('.group-body[data-lazy="1"]');
+            if (body) fillLazyBody(body);
+        }, true);
+    });
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.menu-list').forEach((node) => node.classList.add('hidden'));
+    });
     const quickNames = () => $('quick-exclude').value
         .split(/[,;\n]+/)
         .map((item) => item.trim())
