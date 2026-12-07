@@ -442,7 +442,12 @@ details[open] > summary .chevron { transform: rotate(90deg); }
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 .top-actions [data-tip]:hover::after,
-.filters [data-tip]:hover::after { left: auto; right: 0; }
+.filters [data-tip]:hover::after,
+.summary-actions [data-tip]:hover::after,
+.row-actions [data-tip]:hover::after,
+.stream-actions [data-tip]:hover::after,
+.single-head [data-tip]:hover::after,
+.compare-head [data-tip]:hover::after { left: auto; right: 0; }
 
 /* ── Уведомления и окно сборки ─────────────────────────── */
 .toast {

@@ -337,7 +337,10 @@ function renderChannelGroup(channel, index) {
     const vlcAvailable = Boolean(state.overview?.players?.vlc);
     state.groupRegistry.set(gid, {
         urls: channel.streams,
-        meta: Object.fromEntries(channel.streams.map((url) => [url, { inPlaylist: true }])),
+        meta: Object.fromEntries(channel.streams.map((url) => [url, {
+            inPlaylist: true,
+            softExcluded: (channel.softUrls || []).includes(url),
+        }])),
         render: () => channel.streams
             .map((url, streamIndex) => channelStreamRow(
                 url, channel.name, streamIndex, vlcAvailable, channel.softUrls || []
@@ -348,7 +351,7 @@ function renderChannelGroup(channel, index) {
     const logo = state.overview?.panelSettings?.logoPreview !== false && channel.logo
         ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" onerror="this.remove()">`
         : '';
-    return `<details class="channel-row" data-group-id="${gid}" open>
+    return `<details class="channel-row" data-group-id="${gid}">
         <summary><span class="chevron">▸</span>${checkbox}${logo}
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${channelMeta(channel)}
@@ -513,6 +516,10 @@ function renderStreamGroup(group, index) {
             status: stream.status,
             statusLabel: stream.statusLabel,
             reasonLabel: stream.reasonLabel,
+            softExcluded: stream.softExcluded,
+            excluded: stream.excluded,
+            shift: stream.shift,
+            ext: stream.ext,
         }])),
         render: () => group.streams.map(renderStreamRow).join(''),
     });
@@ -768,15 +775,27 @@ function renderCompare(slot, urls, meta) {
                         ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
                         ${info.status && !info.inPlaylist ? `<span class="status s-${escapeAttr(info.status)}">${escapeHtml(info.statusLabel || info.status)}</span>` : ''}
                         ${!info.inPlaylist && info.reasonLabel ? `<span class="pill muted-pill">${escapeHtml(info.reasonLabel)}</span>` : ''}
+                        ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
+                        ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
                         <span class="compare-status">загрузка…</span>
                         <span class="compare-res"></span>
                     </div>
                     <video controls playsinline muted autoplay></video>
                     <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
                     <div class="stream-actions">
+                        <label class="switch" data-tip="${info.softExcluded ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
+                            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${info.softExcluded ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
+                        </label>
                         <button class="small secondary sound-btn" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
                         <button class="small secondary" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Повторить</button>
                         <button class="small secondary" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                        ${menuButton([
+                            ['Проверить', `probeOne('${escapeAttr(url)}')`],
+                            ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(url)}']})`]]),
+                            ['Сделать первым', `streamAct('prefer', {url: '${escapeAttr(url)}'})`],
+                            ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${escapeAttr(url)}']})`]]),
+                            ['Блок источника', `blockHost('${escapeAttr(url)}')`],
+                        ])}
                     </div>
                 </div>`;
             }).join('')}
