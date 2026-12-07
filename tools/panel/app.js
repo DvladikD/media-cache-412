@@ -443,8 +443,7 @@ function renderStreamGroup(group, index) {
     });
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${groupMeta(group)}`;
-    const open = state.streamsFilterActive ? ' open' : '';
-    return `<details class="stream-group" data-group-id="${gid}"${open}>
+    return `<details class="stream-group" data-group-id="${gid}">
         <summary>${head}${groupActions()}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
@@ -631,14 +630,15 @@ function renderCompare(slot, urls, meta) {
             <span class="compare-stats"></span>
             <button class="small secondary" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
             <select class="compare-columns" data-tip="Сколько плееров в ряд">
-                <option value="2">2 колонки</option>
-                <option value="3" selected>3 колонки</option>
                 <option value="1">1 колонка</option>
+                <option value="2">2 колонки</option>
+                <option value="3">3 колонки</option>
+                <option value="4" selected>4 колонки</option>
             </select>
             <button class="small secondary" data-tip="Перезапустить все плееры" onclick="restartCompare(this.closest('.compare-slot'))">Обновить все</button>
             <button class="small danger" data-tip="Остановить все плееры" onclick="closeCompare(this.closest('.compare-slot'))">Закрыть все</button>
         </div>
-        <div class="compare-grid columns-3">
+        <div class="compare-grid columns-4">
             ${urls.map((url, index) => {
                 const info = meta[url] || {};
                 return `
