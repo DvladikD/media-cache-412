@@ -171,11 +171,17 @@ def match_score(query: str, *fields: str) -> int:
         for index, field in enumerate(fields[1:], start=1):
             if wanted in canonical_key(field):
                 score = max(score, 20 - index)
-    tokens = [token for token in normalize(query).split() if token]
-    if tokens and all(
-        any(token in normalize(field) for field in fields) for token in tokens
-    ):
-        score = max(score, 60 if len(tokens) > 1 else score)
+    # Односимвольные «слова» (например, «с т с») не считаем критерием:
+    # иначе они совпадают почти со всеми каналами.
+    tokens = [token for token in normalize(query).split() if len(token) >= 2]
+    if tokens:
+        if not all(
+            any(token in normalize(field) for field in fields) for token in tokens
+        ):
+            return 0
+        score = max(score, 60)
+    elif not score:
+        return 0
     return score
 
 

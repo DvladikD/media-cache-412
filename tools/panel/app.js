@@ -250,18 +250,36 @@ function channelStreamRow(url, channelName, streamIndex, vlcAvailable) {
     </div>`;
 }
 
+function plural(count, forms) {
+    const mod100 = Math.abs(count) % 100;
+    const mod10 = mod100 % 10;
+    if (mod100 > 10 && mod100 < 20) return forms[2];
+    if (mod10 === 1) return forms[0];
+    if (mod10 >= 2 && mod10 <= 4) return forms[1];
+    return forms[2];
+}
+
+function channelMenu(channel) {
+    return menuButton([
+        ['Исключить канал', `act('exclude', {name: '${escapeAttr(channel.name)}'})`],
+        ['Вернуть в плейлист', `includeChannel('${escapeAttr(channel.name)}')`],
+        ['Слить с каналом', `mergeChannel('${escapeAttr(channel.name)}')`],
+        ['Переименовать', `renameChannel('${escapeAttr(channel.name)}')`],
+        ['Сменить категорию', `setCategory('${escapeAttr(channel.name)}')`],
+    ]);
+}
+
 function channelActions(channel, gid) {
-    return `<span class="summary-actions">
-        ${iconButton('Открыть все потоки канала', ICON_PLAY, `compareAll(event, '${gid}')`)}
-        ${iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`)}
-        ${menuButton([
-            ['Исключить канал', `act('exclude', {name: '${escapeAttr(channel.name)}'})`],
-            ['Вернуть в плейлист', `includeChannel('${escapeAttr(channel.name)}')`],
-            ['Слить с каналом', `mergeChannel('${escapeAttr(channel.name)}')`],
-            ['Переименовать', `renameChannel('${escapeAttr(channel.name)}')`],
-            ['Сменить категорию', `setCategory('${escapeAttr(channel.name)}')`],
-        ])}
+    const multi = channel.streams.length > 1;
+    return `<span class="row-actions">
+        ${multi ? iconButton('Открыть все потоки канала', ICON_PLAY, `compareAll(event, '${gid}')`) : ''}
+        ${multi ? iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
+        ${channelMenu(channel)}
     </span>`;
+}
+
+function channelMeta(channel) {
+    return `<span class="group-meta">${escapeHtml(channel.group || 'без категории')} · ${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span>`;
 }
 
 function renderChannelGroup(channel, index) {
@@ -274,20 +292,25 @@ function renderChannelGroup(channel, index) {
             .join(''),
     });
     const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
-    const head = `${checkbox}<span class="group-name">${escapeHtml(channel.name)}</span>
-        <span class="chips">
-            <span class="chip">${escapeHtml(channel.group || 'без категории')}</span>
-            <span class="chip">${channel.count} потоков</span>
-        </span>`;
     if (channel.streams.length === 1) {
-        return `<div class="stream-single" data-group-id="${gid}">
-            <div class="single-head">${head}${channelActions(channel, gid)}</div>
-            <div class="compare-slot"></div>
-            ${channelStreamRow(channel.streams[0], channel.name, 0, vlcAvailable)}
+        const url = channel.streams[0];
+        return `<div class="channel-row" data-group-id="${gid}">
+            ${checkbox}
+            <span class="channel-name">${escapeHtml(channel.name)}</span>
+            ${channelMeta(channel)}
+            <code class="channel-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
+            <span class="row-actions">
+                <button class="small primary" data-tip="Открыть поток в VLC" ${vlcAvailable ? '' : 'disabled'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                ${channelMenu(channel)}
+            </span>
         </div>`;
     }
-    return `<details class="stream-group" data-group-id="${gid}">
-        <summary>${head}${channelActions(channel, gid)}</summary>
+    return `<details class="channel-row" data-group-id="${gid}">
+        <summary>${checkbox}
+            <span class="channel-name">${escapeHtml(channel.name)}</span>
+            ${channelMeta(channel)}
+            ${channelActions(channel, gid)}
+        </summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
     </details>`;
@@ -295,7 +318,25 @@ function renderChannelGroup(channel, index) {
 
 function renderChannels(total) {
     state.groupRegistry = new Map();
-    $('channel-list').innerHTML = state.channels.map(renderChannelGroup).join('');
+    const byCategory = new Map();
+    state.channels.forEach((channel, index) => {
+        const key = channel.group || 'Без категории';
+        if (!byCategory.has(key)) byCategory.set(key, []);
+        byCategory.get(key).push([channel, index]);
+    });
+    const order = state.overview?.categories || [];
+    const keys = [...byCategory.keys()].sort((a, b) => {
+        const positionA = order.indexOf(a);
+        const positionB = order.indexOf(b);
+        return ((positionA < 0 ? 999 : positionA) - (positionB < 0 ? 999 : positionB))
+            || a.localeCompare(b);
+    });
+    $('channel-list').innerHTML = keys.map((key) => `
+        <section class="category-block">
+            <h3 class="category-head">${escapeHtml(key)}
+                <span class="chip">${byCategory.get(key).length}</span></h3>
+            ${byCategory.get(key).map(([channel, index]) => renderChannelGroup(channel, index)).join('')}
+        </section>`).join('');
     fillLazyBodies('channel-list');
     $('load-more').classList.toggle('hidden', state.channels.length >= total);
     updateBulk();
@@ -384,15 +425,13 @@ function renderStreams() {
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
 }
 
-function chips(group) {
-    const items = [
-        ['', `${group.total} всего`],
-        ['ok', `${group.inPlaylist ?? 0} в плейлисте`],
-        ['blue', `${group.alive ?? 0} живых`],
-        ['dead', `${group.dead ?? 0} мёртвых`],
-    ];
-    if (group.matched < group.total) items.push(['warn', `${group.matched} совпало`]);
-    return items.map(([kind, text]) => `<span class="chip ${kind}">${escapeHtml(text)}</span>`).join('');
+function groupMeta(group) {
+    const parts = [`${group.total} потоков`];
+    if (group.inPlaylist !== undefined) parts.push(`${group.inPlaylist} в плейлисте`);
+    if (group.alive !== undefined) parts.push(`${group.alive} живых`);
+    if (group.dead !== undefined) parts.push(`${group.dead} мёртвых`);
+    if (group.matched < group.total) parts.push(`${group.matched} совпало`);
+    return `<span class="group-meta">${escapeHtml(parts.join(' · '))}</span>`;
 }
 
 function groupActions() {
@@ -409,7 +448,7 @@ function renderStreamGroup(group, index) {
         render: () => group.streams.map(renderStreamRow).join(''),
     });
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
-        <span class="chips">${chips(group)}</span>`;
+        ${groupMeta(group)}`;
     if (group.streams.length === 1) {
         return `<div class="stream-single" data-group-id="${gid}">
             <div class="single-head">${head}${groupActions()}</div>
@@ -568,9 +607,15 @@ function closeCompare(slot) {
     slot.dataset.open = '0';
 }
 
-function groupEntry(event, button) {
+function groupEntry(event, target) {
     event?.stopPropagation();
-    const container = button.closest('[data-group-id]');
+    if (typeof target === 'string') {
+        return {
+            entry: state.groupRegistry.get(target),
+            container: document.querySelector(`[data-group-id="${target}"]`),
+        };
+    }
+    const container = target.closest('[data-group-id]');
     const gid = container?.dataset.groupId;
     return { entry: gid ? state.groupRegistry.get(gid) : null, container };
 }
@@ -580,6 +625,9 @@ function compareAll(event, button) {
     const urls = entry?.urls || [];
     const slot = container?.querySelector('.compare-slot');
     if (!slot || !urls.length) return;
+    // Сетка живёт внутри группы: раскрываем её, иначе ничего не видно.
+    const details = container.closest('details');
+    if (details) details.open = true;
     if (slot.dataset.open === '1') {
         closeCompare(slot);
         return;

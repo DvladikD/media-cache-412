@@ -80,7 +80,59 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 }
 .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 14px; }
 .brand h1 { font-size: 16px; letter-spacing: 0.02em; }
+.brand-logo { width: 24px; height: 24px; display: block; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+
+.group-meta {
+    color: var(--muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.channel-list { gap: 3px; }
+.channel-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    font-size: 13px;
+}
+details.channel-row { flex-direction: column; align-items: stretch; }
+details.channel-row > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    padding: 1px 0;
+}
+details.channel-row > summary::-webkit-details-marker { display: none; }
+.channel-name { font-weight: 600; white-space: nowrap; }
+.channel-url {
+    flex: 1;
+    min-width: 0;
+    color: #9ec1ff;
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.row-actions { margin-left: auto; display: flex; gap: 3px; align-items: center; }
+.category-block { margin-bottom: 10px; }
+.category-head {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin: 8px 0 4px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
 
 .tabs { display: flex; flex-direction: column; gap: 2px; }
 .tabs button {

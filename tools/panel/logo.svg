@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IPTV">
+    <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7db1ff"/>
+            <stop offset="1" stop-color="#3355d6"/>
+        </linearGradient>
+    </defs>
+    <rect x="4" y="4" width="56" height="56" rx="15" fill="#101620" stroke="#2b3a55" stroke-width="2"/>
+    <rect x="4" y="4" width="56" height="56" rx="15" fill="url(#g)" opacity="0.14"/>
+    <path d="M27 20l17 12-17 12z" fill="url(#g)"/>
+    <path d="M18 24a15 15 0 0 0 0 16" stroke="#7db1ff" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M13 19a22 22 0 0 0 0 26" stroke="#3355d6" stroke-width="3" fill="none" stroke-linecap="round"/>
+</svg>
