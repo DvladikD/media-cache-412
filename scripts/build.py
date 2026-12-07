@@ -1152,7 +1152,10 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
             logo_source == 'auto'
             and settings.get('use_epg_logo_for_matched', False)
         )
-        overrides = settings.get('_logo_overrides', {})
+        overrides = settings.get('_logo_overrides') or {
+            canonical_key(name): url
+            for name, url in settings.get('logo_overrides', {}).items() if url
+        }
         override = (
             overrides.get(canonical_key(name))
             or overrides.get(canonical_key(channel.tvg_name or channel.name))
