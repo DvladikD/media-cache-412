@@ -295,6 +295,29 @@ main { padding: 14px 16px 60px; width: 100%; max-width: 1440px; }
 .status-dot.s-excluded { background: var(--warn); }
 .status-dot.s-blocked { background: #8b949e; }
 
+.switch { display: inline-flex; align-items: center; cursor: pointer; }
+.switch input { display: none; }
+.switch span {
+    width: 30px; height: 16px; border-radius: 999px; background: var(--border);
+    position: relative; transition: background 0.15s; flex: 0 0 30px;
+}
+.switch span::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--muted);
+    transition: transform 0.15s, background 0.15s;
+}
+.switch input:checked + span { background: var(--accent-soft); }
+.switch input:checked + span::after { transform: translateX(14px); background: var(--accent); }
+.drag-handle {
+    cursor: grab; color: var(--muted); user-select: none;
+    padding: 0 2px; font-size: 12px; letter-spacing: -2px;
+}
+.stream-row.dragging { opacity: 0.5; outline: 1px dashed var(--accent); }
+.channel-logo {
+    width: 22px; height: 22px; object-fit: contain; border-radius: 4px;
+    background: #0b0f14; flex: 0 0 22px;
+}
+
 .url-line { display: flex; gap: 5px; align-items: center; min-width: 0; }
 .url-line .stream-url { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

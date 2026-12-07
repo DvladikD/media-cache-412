@@ -67,6 +67,7 @@ REASON_LABELS = {
     'language': 'Не русский язык',
     'region': 'Региональный канал',
     'geoblock': 'Заглушка провайдера',
+    'soft': 'Скрыт вручную',
     'excluded': 'Исключено вручную',
     '': 'Недоступен',
 }
@@ -1111,8 +1112,16 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
     output_dir.mkdir(parents=True, exist_ok=True)
     refresh = int(settings.get('refresh_hours', 6))
     unique_channels = len({stream.ch_number for stream in streams if stream.ch_number > 0})
+    header = f'#EXTM3U refresh="{refresh}"'
+    if settings.get('include_epg_in_header', False):
+        epg_sources = [
+            str(url) for url in [settings.get('epg_url', ''), *settings.get('extra_epg_urls', [])]
+            if url
+        ]
+        if epg_sources:
+            header += f' url-tvg="{",".join(epg_sources)}"'
     lines = [
-        f'#EXTM3U refresh="{refresh}"',
+        header,
         f'# Generated {datetime.now(timezone.utc).isoformat()} — '
         f'{unique_channels} channels / {len(streams)} streams',
         f'# Live streams: {sum(1 for c in streams if c.score >= 0)}, '
@@ -1143,7 +1152,16 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
             logo_source == 'auto'
             and settings.get('use_epg_logo_for_matched', False)
         )
-        if channel.logo and not (channel.epg_id and prefer_epg_logo):
+        overrides = settings.get('_logo_overrides', {})
+        override = (
+            overrides.get(canonical_key(name))
+            or overrides.get(canonical_key(channel.tvg_name or channel.name))
+        )
+        if override:
+            attrs.append(f'tvg-logo="{safe(override)}"')
+        elif settings.get('logo_enabled', True) and channel.logo and not (
+            channel.epg_id and prefer_epg_logo
+        ):
             attrs.append(f'tvg-logo="{safe(channel.logo)}"')
         attrs.append(f'group-title="{safe(channel.category or "Прочее")}"')
         lines.append(f'#EXTINF:-1 {" ".join(attrs)},{name}')
@@ -1183,6 +1201,7 @@ def write_status(
         f"Отсеяно по языку эфира: {report.get('language_rejected', 0)}",
         f"Отсеяно региональных каналов: {report.get('region_rejected', 0)}",
         f"Отсеяно потоков с заглушкой провайдера: {report.get('geoblock_rejected', 0)}",
+        f"Скрыто вручную (soft): {report.get('soft_rejected', 0)}",
         '',
     ]
     watchdog_path = ROOT / 'state' / 'watchdog.json'
@@ -1246,6 +1265,7 @@ def write_rejected(
     language_rejected: list[Channel] | None = None,
     region_rejected: list[Channel] | None = None,
     geoblock_rejected: list[Channel] | None = None,
+    soft_rejected: list[Channel] | None = None,
 ) -> None:
     """Публикует список отсеянных потоков с причиной — для ручной проверки."""
     def safe(value: str) -> str:
@@ -1263,6 +1283,9 @@ def write_rejected(
         channel.score = -1
         rejected.append(channel)
     for channel in geoblock_rejected or []:
+        channel.score = -1
+        rejected.append(channel)
+    for channel in soft_rejected or []:
         channel.score = -1
         rejected.append(channel)
 
@@ -1306,12 +1329,21 @@ def write_rejected(
     log(f'Список отсеянных потоков: {len(rejected)}')
 
 
+def shift_programme_time(value: str, minutes: int) -> str:
+    try:
+        moment = datetime.strptime(value.strip(), '%Y%m%d%H%M%S %z')
+    except ValueError:
+        return value
+    return (moment + timedelta(minutes=minutes)).strftime('%Y%m%d%H%M%S %z')
+
+
 def write_epg(
     epg_path: Path,
     output_dir: Path,
     selected_ids: set[str],
     xml_by_id: dict[str, str],
     tv_attrs: dict[str, str],
+    offset_minutes: int = 0,
 ) -> None:
     target = output_dir / 'epg.xml.gz'
     attributes = ' '.join(f'{key}={quoteattr(value)}' for key, value in tv_attrs.items())
@@ -1325,6 +1357,10 @@ def write_epg(
         with gzip.open(epg_path, 'rb') as source:
             for _event, element in ET.iterparse(source, events=('end',)):
                 if element.tag == 'programme' and element.get('channel') in selected_ids:
+                    if offset_minutes:
+                        for attr in ('start', 'stop'):
+                            if element.get(attr):
+                                element.set(attr, shift_programme_time(element.get(attr), offset_minutes))
                     out.write(ET.tostring(element, encoding='unicode') + '\n')
                 if element.tag in ('channel', 'programme'):
                     element.clear()
@@ -1432,6 +1468,10 @@ def main() -> int:
             str(url).strip(): 10000 - index
             for index, url in enumerate(settings.get('preferred_stream_urls', []))
         }
+        settings['_logo_overrides'] = {
+            canonical_key(name): str(url)
+            for name, url in settings.get('logo_overrides', {}).items() if url
+        }
         settings['_priority_epg_ids'] = {
             canonical_key(name): str(epg_id)
             for name, epg_id in settings.get('priority_epg_ids', {}).items()
@@ -1497,7 +1537,12 @@ def main() -> int:
         excluded_urls: set[str] = {
             str(url).strip() for url in settings.get('exclude_urls', [])
         }
+        soft_urls: set[str] = {
+            str(url).strip() for url in settings.get('soft_exclude_urls', [])
+        }
         build_warnings: list[str] = []
+        soft_rejected: list[Channel] = []
+        soft_skipped = 0
         language_rejected: list[Channel] = []
         language_skipped = 0
         region_rejected: list[Channel] = []
@@ -1519,6 +1564,11 @@ def main() -> int:
                 continue
             if url_key in excluded_urls:
                 excluded_channels.append(channel)
+                continue
+            if url_key in soft_urls and not channel.forced:
+                channel.reject_reason = 'soft'
+                soft_rejected.append(channel)
+                soft_skipped += 1
                 continue
             if any(
                 str(pattern).lower() in url_key.lower()
@@ -1547,9 +1597,10 @@ def main() -> int:
                 continue
             seen_urls.add(url_key)
             if in_focus(channel, settings) or is_priority(channel, priority_names):
-                channel.epg_id, channel.epg_score = match_epg(
-                    channel, by_id, name_to_ids, token_index
-                )
+                if settings.get('epg_use_for_names', True):
+                    channel.epg_id, channel.epg_score = match_epg(
+                        channel, by_id, name_to_ids, token_index
+                    )
                 if channel.epg_id in id_overrides:
                     channel.epg_id = id_overrides[channel.epg_id]
                 kept.append(channel)
@@ -1558,7 +1609,7 @@ def main() -> int:
                 reserve.append(channel)
 
         minimum = int(settings.get('min_channels', 20))
-        if len(kept) < minimum:
+        if len(kept) < minimum and settings.get('epg_use_for_names', True):
             log('Мало каналов в фокусе — пробую спасти каналы с совпавшим EPG')
             for channel in reserve:
                 epg_id, epg_score = match_epg(channel, by_id, name_to_ids, token_index)
@@ -1586,6 +1637,8 @@ def main() -> int:
             build_warnings.append(f'Отсеяно региональных каналов: {region_skipped}')
         if geoblock_skipped:
             build_warnings.append(f'Отсеяно потоков с заглушкой провайдера: {geoblock_skipped}')
+        if soft_skipped:
+            build_warnings.append(f'Скрыто вручную потоков: {soft_skipped}')
         log(f'После фильтрации: {len(kept)} потоков')
         check_streams(kept, settings, args.no_probe)
         for channel in kept:
@@ -1679,18 +1732,19 @@ def main() -> int:
                 'name': official, 'category': category, 'streams': working,
             })
 
-        epg_by_name = {
-            canonical_key(item['name']): item['streams'][0].epg_id
-            for item in prepared
-            if item['streams'][0].epg_id
-        }
-        for item in prepared:
-            if item['streams'][0].epg_id:
-                continue
-            inherited = epg_by_name.get(canonical_key(item['name']))
-            if inherited:
-                for stream in item['streams']:
-                    stream.epg_id = inherited
+        if settings.get('epg_use_for_names', True):
+            epg_by_name = {
+                canonical_key(item['name']): item['streams'][0].epg_id
+                for item in prepared
+                if item['streams'][0].epg_id
+            }
+            for item in prepared:
+                if item['streams'][0].epg_id:
+                    continue
+                inherited = epg_by_name.get(canonical_key(item['name']))
+                if inherited:
+                    for stream in item['streams']:
+                        stream.epg_id = inherited
 
         merged: dict[str, dict] = {}
         for item in prepared:
@@ -1820,6 +1874,7 @@ def main() -> int:
             {c.epg_id for c in final_streams if c.epg_id},
             xml_by_id,
             tv_attrs,
+            int(settings.get('epg_offset_minutes', 0)),
         )
 
         report = {
@@ -1844,6 +1899,7 @@ def main() -> int:
             'language_rejected': language_skipped,
             'region_rejected': region_skipped,
             'geoblock_rejected': geoblock_skipped,
+            'soft_rejected': soft_skipped,
         }
         (args.output_dir / 'report.json').write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
@@ -1851,7 +1907,7 @@ def main() -> int:
         write_status(prepared, args.output_dir, report, settings)
         write_rejected(
             kept, args.output_dir, excluded_channels,
-            language_rejected, region_rejected, geoblock_rejected,
+            language_rejected, region_rejected, geoblock_rejected, soft_rejected,
         )
         primary_urls = settings.get('_primary_urls', {})
         for item in prepared:

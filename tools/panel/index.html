@@ -11,7 +11,16 @@
 <div class="app">
     <aside class="sidebar">
         <div class="brand">
-            <img class="brand-logo" src="logo.svg" alt="">
+            <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+                <defs><linearGradient id="brand-g" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#7db1ff"/><stop offset="1" stop-color="#3355d6"/>
+                </linearGradient></defs>
+                <rect x="4" y="4" width="56" height="56" rx="15" fill="#101620" stroke="#2b3a55" stroke-width="2"/>
+                <rect x="4" y="4" width="56" height="56" rx="15" fill="url(#brand-g)" opacity="0.14"/>
+                <path d="M27 20l17 12-17 12z" fill="url(#brand-g)"/>
+                <path d="M18 24a15 15 0 0 0 0 16" stroke="#7db1ff" stroke-width="3" fill="none" stroke-linecap="round"/>
+                <path d="M13 19a22 22 0 0 0 0 26" stroke="#3355d6" stroke-width="3" fill="none" stroke-linecap="round"/>
+            </svg>
             <h1>IPTV</h1>
         </div>
         <nav class="tabs">
@@ -164,11 +173,13 @@
                         <label class="muted inline-field" data-tip="Интервал обновления в плеере, в часах">refresh, ч:
                             <input id="refresh-hours" type="number" min="1" max="24">
                         </label>
+                        <button id="save-schedule" class="primary" data-tip="Сохранить расписание и переписать cron">Сохранить расписание</button>
                     </div>
                 </div>
+
                 <div class="card">
-                    <h2>Источники EPG</h2>
-                    <p class="muted">Основной источник скачивается первым, дополнительные — если он недоступен.</p>
+                    <h2>EPG</h2>
+                    <p class="muted">Телегид: источники, шапка плейлиста, сдвиг времени и использование имён.</p>
                     <div class="filters">
                         <input id="epg-main" class="wide-input" placeholder="Основной URL EPG" data-tip="Основной источник телегида">
                     </div>
@@ -177,17 +188,44 @@
                         <input id="new-epg-extra" class="wide-input" placeholder="Дополнительный URL" data-tip="Запасной источник EPG">
                         <button id="add-epg-extra" class="secondary" data-tip="Добавить запасной источник">Добавить</button>
                     </div>
+                    <div class="filters">
+                        <label class="inline-field" data-tip="Добавлять url-tvg в шапку плейлиста">
+                            <input id="epg-in-header" type="checkbox"> ссылка EPG в шапке
+                        </label>
+                        <label class="inline-field" data-tip="Сдвиг времени программ, в минутах">сдвиг:
+                            <input id="epg-offset" type="number" min="-720" max="720"> мин
+                        </label>
+                        <label class="inline-field" data-tip="Сопоставлять каналы с EPG по именам и категориям">
+                            <input id="epg-use-names" type="checkbox"> использовать для имён
+                        </label>
+                        <button id="save-epg" class="primary" data-tip="Сохранить настройки EPG">Сохранить EPG</button>
+                    </div>
                 </div>
+
                 <div class="card">
-                    <h2>Иконки каналов</h2>
-                    <p class="muted">Какой логотип показывать, когда у канала есть EPG.</p>
+                    <h2>Логотипы каналов</h2>
+                    <p class="muted">Какой логотип брать и показывать ли его в списке.</p>
                     <div class="radio-row">
                         <label data-tip="Логотип EPG, если он есть, иначе из плейлиста"><input type="radio" name="logo-source" value="auto"> Авто</label>
                         <label data-tip="Всегда логотип из EPG"><input type="radio" name="logo-source" value="epg"> Из EPG</label>
                         <label data-tip="Всегда логотип из источника"><input type="radio" name="logo-source" value="playlist"> Из плейлиста</label>
                     </div>
+                    <div class="filters">
+                        <label class="inline-field" data-tip="Публиковать tvg-logo">
+                            <input id="logo-enabled" type="checkbox"> показывать логотипы
+                        </label>
+                        <label class="inline-field" data-tip="Показывать логотип в этом списке каналов">
+                            <input id="logo-preview" type="checkbox"> предпросмотр в списке
+                        </label>
+                    </div>
+                    <div id="logo-override-list" class="edit-list"></div>
+                    <div class="filters">
+                        <input id="logo-override-name" placeholder="Канал…" data-tip="Имя канала">
+                        <input id="logo-override-url" class="wide-input" placeholder="URL логотипа…" data-tip="Прямая ссылка на картинку">
+                        <button id="add-logo-override" class="secondary" data-tip="Добавить или заменить логотип канала">Добавить</button>
+                    </div>
+                    <button id="save-logos" class="primary" data-tip="Сохранить настройки логотипов">Сохранить логотипы</button>
                 </div>
-                <button id="save-settings" class="primary" data-tip="Записать настройки и пересчитать расписание">Сохранить настройки</button>
             </section>
 
             <section id="tab-journal" class="tab">

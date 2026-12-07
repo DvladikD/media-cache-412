@@ -8,6 +8,7 @@ const state = {
     streamSelected: new Set(),
     probeResults: {},
     streamOrigin: '',
+    dragRow: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -126,14 +127,33 @@ function renderSettings(o) {
     state.draft = {
         schedule: [...(panel.schedule || [])],
         epgExtras: [...(panel.extraEpgUrls || [])],
+        logoOverrides: { ...(panel.logoOverrides || {}) },
     };
     $('refresh-hours').value = panel.refreshHours ?? 3;
     $('epg-main').value = panel.epgUrl || '';
+    $('epg-in-header').checked = Boolean(panel.includeEpgInHeader);
+    $('epg-offset').value = panel.epgOffsetMinutes ?? 0;
+    $('epg-use-names').checked = panel.epgUseForNames !== false;
+    $('logo-enabled').checked = panel.logoEnabled !== false;
+    $('logo-preview').checked = panel.logoPreview !== false;
     document.querySelectorAll('input[name="logo-source"]').forEach((radio) => {
         radio.checked = radio.value === (panel.logoSource || 'auto');
     });
     paintSchedule();
     paintEpgExtras();
+    paintLogoOverrides();
+}
+
+function paintLogoOverrides() {
+    $('logo-override-list').innerHTML = Object.entries(state.draft.logoOverrides).map(([name, url]) => `
+        <div class="edit-row"><span><strong>${escapeHtml(name)}</strong> → <span class="url">${escapeHtml(url)}</span></span>
+        <button class="small danger-ghost" onclick="removeLogoOverride('${escapeAttr(name)}')">Удалить</button></div>`).join('')
+        || '<div class="muted">Переопределений нет</div>';
+}
+
+function removeLogoOverride(name) {
+    delete state.draft.logoOverrides[name];
+    paintLogoOverrides();
 }
 
 function paintSchedule() {
@@ -160,14 +180,30 @@ function removeEpgExtra(url) {
     paintEpgExtras();
 }
 
-function saveSettings() {
-    const selected = document.querySelector('input[name="logo-source"]:checked');
+function saveSchedule() {
     act('settings-update', {
         schedule: state.draft.schedule,
         refreshHours: Number($('refresh-hours').value) || 3,
+    });
+}
+
+function saveEpg() {
+    act('settings-update-epg', {
         epgUrl: $('epg-main').value.trim(),
         extraEpgUrls: state.draft.epgExtras,
+        includeEpgInHeader: $('epg-in-header').checked,
+        epgOffsetMinutes: Number($('epg-offset').value) || 0,
+        epgUseForNames: $('epg-use-names').checked,
+    });
+}
+
+function saveLogos() {
+    const selected = document.querySelector('input[name="logo-source"]:checked');
+    act('settings-update-logos', {
         logoSource: selected ? selected.value : 'auto',
+        logoEnabled: $('logo-enabled').checked,
+        logoPreview: $('logo-preview').checked,
+        logoOverrides: state.draft.logoOverrides,
     });
 }
 
@@ -232,8 +268,13 @@ function toggleMenu(event, button) {
     if (wasHidden) list.classList.remove('hidden');
 }
 
-function channelStreamRow(url, channelName, streamIndex, vlcAvailable) {
-    return `<div class="stream-row">
+function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls = []) {
+    const soft = softUrls.includes(url);
+    return `<div class="stream-row" data-url="${escapeAttr(url)}">
+        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
+        <label class="switch" data-tip="${soft ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
+            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${soft ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
+        </label>
         <div class="stream-body">
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
@@ -268,7 +309,14 @@ function channelMenu(channel) {
         ['Слить с каналом', `mergeChannel('${escapeAttr(channel.name)}')`],
         ['Переименовать', `renameChannel('${escapeAttr(channel.name)}')`],
         ['Сменить категорию', `setCategory('${escapeAttr(channel.name)}')`],
+        ['Логотип…', `logoOverride('${escapeAttr(channel.name)}')`],
     ]);
+}
+
+function logoOverride(name) {
+    const logo = prompt(`URL логотипа для «${name}» (пусто — сбросить):`, '');
+    if (logo === null) return;
+    act('logo-override', { name, logo: logo.trim() });
 }
 
 function channelActions(channel, gid) {
@@ -291,12 +339,17 @@ function renderChannelGroup(channel, index) {
         urls: channel.streams,
         meta: Object.fromEntries(channel.streams.map((url) => [url, { inPlaylist: true }])),
         render: () => channel.streams
-            .map((url, streamIndex) => channelStreamRow(url, channel.name, streamIndex, vlcAvailable))
+            .map((url, streamIndex) => channelStreamRow(
+                url, channel.name, streamIndex, vlcAvailable, channel.softUrls || []
+            ))
             .join(''),
     });
     const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
+    const logo = state.overview?.panelSettings?.logoPreview !== false && channel.logo
+        ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" onerror="this.remove()">`
+        : '';
     return `<details class="channel-row" data-group-id="${gid}">
-        <summary>${checkbox}
+        <summary>${checkbox}${logo}
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
@@ -477,7 +530,11 @@ function renderStreamRow(stream) {
     const probeLine = probe
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
-    return `<div class="stream-row">
+    return `<div class="stream-row" data-url="${escapeAttr(stream.url)}">
+        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
+        <label class="switch" data-tip="${stream.softExcluded ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
+            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.softExcluded ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
+        </label>
         <input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" data-tip="Отметить поток" ${state.streamSelected.has(stream.url) ? 'checked' : ''}>
         <span class="status-dot s-${escapeAttr(stream.status)}" data-tip="${escapeAttr(stream.statusLabel)}"></span>
         <div class="stream-body">
@@ -519,6 +576,47 @@ function fillLazyBody(body) {
     if (!entry) return;
     body.innerHTML = entry.render();
     body.dataset.rendered = '1';
+}
+
+function toggleStreamInclude(checkbox) {
+    streamAct(checkbox.checked ? 'soft-include-url' : 'soft-exclude-url', {
+        urls: [checkbox.dataset.url],
+    });
+}
+
+function bindStreamDrag() {
+    document.addEventListener('dragstart', (event) => {
+        const handle = event.target.closest('.drag-handle');
+        if (!handle) return;
+        const row = handle.closest('.stream-row');
+        if (!row || !row.closest('.stream-group, .channel-row')) {
+            event.preventDefault();
+            return;
+        }
+        state.dragRow = row;
+        row.classList.add('dragging');
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', row.dataset.url || '');
+    });
+    document.addEventListener('dragover', (event) => {
+        if (!state.dragRow) return;
+        const row = event.target.closest('.stream-row');
+        if (!row || row === state.dragRow || row.parentElement !== state.dragRow.parentElement) return;
+        event.preventDefault();
+        const rect = row.getBoundingClientRect();
+        const after = (event.clientY - rect.top) > rect.height / 2;
+        row.parentElement.insertBefore(state.dragRow, after ? row.nextSibling : row);
+    });
+    document.addEventListener('drop', (event) => event.preventDefault());
+    document.addEventListener('dragend', () => {
+        const row = state.dragRow;
+        if (!row) return;
+        state.dragRow = null;
+        row.classList.remove('dragging');
+        const urls = [...row.parentElement.querySelectorAll('.stream-row[data-url]')]
+            .map((item) => item.dataset.url);
+        if (urls.length > 1) streamAct('reorder-streams', { urls });
+    });
 }
 
 async function streamAct(type, payload) {
@@ -988,7 +1086,18 @@ function bindSettings() {
         $('new-epg-extra').value = '';
         paintEpgExtras();
     });
-    $('save-settings').addEventListener('click', saveSettings);
+    $('save-schedule').addEventListener('click', saveSchedule);
+    $('save-epg').addEventListener('click', saveEpg);
+    $('save-logos').addEventListener('click', saveLogos);
+    $('add-logo-override').addEventListener('click', () => {
+        const name = $('logo-override-name').value.trim();
+        const url = $('logo-override-url').value.trim();
+        if (!name || !url) return toast('Нужны канал и URL', 'error');
+        state.draft.logoOverrides[name] = url;
+        $('logo-override-name').value = '';
+        $('logo-override-url').value = '';
+        paintLogoOverrides();
+    });
 }
 
 function bind() {
@@ -1003,6 +1112,7 @@ function bind() {
         });
     });
     bindStreams();
+    bindStreamDrag();
     bindExpand('channels-expand', 'channel-list');
     bindExpand('stream-expand', 'stream-list');
     ['channel-list', 'stream-list'].forEach((listId) => {

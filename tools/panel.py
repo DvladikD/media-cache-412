@@ -103,10 +103,14 @@ def fetch_playlist(force: bool = False) -> dict:
             if line.startswith('#EXTINF'):
                 name_match = re.search(r'tvg-name="([^"]*)"', line)
                 group_match = re.search(r'group-title="([^"]*)"', line)
+                logo_match = re.search(r'tvg-logo="([^"]*)"', line)
+                id_match = re.search(r'tvg-id="([^"]*)"', line)
                 name = name_match.group(1) if name_match else line.rsplit(',', 1)[-1]
                 current = {
                     'name': name,
                     'group': group_match.group(1) if group_match else '',
+                    'logo': logo_match.group(1) if logo_match else '',
+                    'tvgId': id_match.group(1) if id_match else '',
                     'streams': [],
                 }
                 channels.append(current)
@@ -277,6 +281,11 @@ def fetch_streams(force: bool = False) -> dict:
         excluded_names = {
             canonical_key(item) for item in settings.get('exclude_channels', [])
         }
+        soft_urls = {str(item) for item in settings.get('soft_exclude_urls', [])}
+        preferred_rank = {
+            str(url): index
+            for index, url in enumerate(settings.get('preferred_stream_urls', []))
+        }
         by_url: dict[str, dict] = {}
         for item in raw if isinstance(raw, list) else []:
             url = str(item.get('url', '')).strip()
@@ -344,6 +353,8 @@ def fetch_streams(force: bool = False) -> dict:
                 'ext': stream_extension(url),
                 'lastSeen': item.get('last_seen') or rejected_info.get('lastSeen') or '',
                 'monitorScore': float(item.get('monitor_score', 0) or 0),
+                'softExcluded': url in soft_urls,
+                'preferredRank': preferred_rank.get(url),
             })
         items.sort(key=lambda entry: (
             entry['name'].lower(), not entry['inPlaylist'], not entry['alive'], entry['url'],
@@ -641,25 +652,99 @@ def apply_action(body: dict) -> str:
         refresh = int(body.get('refreshHours', settings.get('refresh_hours', 3)))
         if not 1 <= refresh <= 24:
             raise ValueError('refresh_hours должен быть от 1 до 24')
+        settings['update_schedule_msk'] = times
+        settings['refresh_hours'] = refresh
+        save_settings(settings, action, {'schedule': times, 'refreshHours': refresh})
+        write_schedule(times)
+        return 'Расписание сохранено'
+
+    if action == 'settings-update-epg':
         epg_url = str(body.get('epgUrl', '')).strip()
         extras = [str(item).strip() for item in body.get('extraEpgUrls', []) if str(item).strip()]
         for url in [epg_url, *extras]:
             if not url.startswith(('http://', 'https://')):
                 raise ValueError(f'Неверный URL EPG: {url}')
+        offset = int(body.get('epgOffsetMinutes', 0))
+        if not -720 <= offset <= 720:
+            raise ValueError('Сдвиг EPG: от -720 до 720 минут')
+        settings['epg_url'] = epg_url
+        settings['extra_epg_urls'] = extras
+        settings['include_epg_in_header'] = bool(body.get('includeEpgInHeader', False))
+        settings['epg_offset_minutes'] = offset
+        settings['epg_use_for_names'] = bool(body.get('epgUseForNames', True))
+        save_settings(settings, action, {
+            'epgUrl': epg_url, 'extraEpgUrls': extras, 'offset': offset,
+            'includeHeader': settings['include_epg_in_header'],
+            'useForNames': settings['epg_use_for_names'],
+        })
+        return 'Настройки EPG сохранены'
+
+    if action == 'settings-update-logos':
         logo = str(body.get('logoSource', 'auto')).lower()
         if logo not in ('auto', 'epg', 'playlist'):
             raise ValueError('logoSource: auto, epg или playlist')
-        settings['update_schedule_msk'] = times
-        settings['refresh_hours'] = refresh
-        settings['epg_url'] = epg_url
-        settings['extra_epg_urls'] = extras
         settings['logo_source'] = logo
+        settings['logo_enabled'] = bool(body.get('logoEnabled', True))
+        settings['logo_preview'] = bool(body.get('logoPreview', True))
+        overrides = {
+            str(name): str(url).strip()
+            for name, url in (body.get('logoOverrides') or {}).items()
+            if str(url).strip()
+        }
+        settings['logo_overrides'] = overrides
         save_settings(settings, action, {
-            'schedule': times, 'refreshHours': refresh, 'epgUrl': epg_url,
-            'extraEpgUrls': extras, 'logoSource': logo,
+            'logoSource': logo, 'logoEnabled': settings['logo_enabled'],
+            'logoPreview': settings['logo_preview'], 'overrides': len(overrides),
         })
-        write_schedule(times)
-        return 'Настройки сохранены'
+        return 'Настройки логотипов сохранены'
+
+    if action in ('soft-exclude-url', 'soft-include-url'):
+        urls = body.get('urls') or [body.get('url')]
+        urls = [str(item).strip() for item in urls if str(item).strip()]
+        if not urls:
+            raise ValueError('Нужен URL потока')
+        soft = [str(item) for item in settings.get('soft_exclude_urls', [])]
+        if action == 'soft-exclude-url':
+            for url in urls:
+                unique_append(soft, url)
+                settings['force_include_urls'] = [
+                    item for item in settings.get('force_include_urls', []) if item != url
+                ]
+        else:
+            soft = [item for item in soft if item not in urls]
+            settings['exclude_urls'] = [
+                item for item in settings.get('exclude_urls', []) if item not in urls
+            ]
+        settings['soft_exclude_urls'] = soft
+        save_settings(settings, action, {'urls': urls})
+        return f'{"Скрыто" if action == "soft-exclude-url" else "Возвращено"}: {len(urls)}'
+
+    if action == 'reorder-streams':
+        urls = [str(item).strip() for item in body.get('urls', []) if str(item).strip()]
+        if not urls:
+            raise ValueError('Нужен порядок URL')
+        preferred = [
+            str(item) for item in settings.get('preferred_stream_urls', [])
+            if item not in urls
+        ]
+        settings['preferred_stream_urls'] = urls + preferred
+        save_settings(settings, action, {'urls': urls})
+        return f'Порядок сохранён: {len(urls)} потоков'
+
+    if action == 'logo-override':
+        name = str(body.get('name', '')).strip()
+        logo = str(body.get('logo', '')).strip()
+        if not name:
+            raise ValueError('Нужно имя канала')
+        overrides = {
+            key: value for key, value in (settings.get('logo_overrides') or {}).items()
+            if key != name
+        }
+        if logo:
+            overrides[name] = logo
+        settings['logo_overrides'] = overrides
+        save_settings(settings, action, {'name': name, 'logo': logo})
+        return f'Логотип {"сохранён" if logo else "сброшен"}: {name}'
 
     raise ValueError(f'Неизвестное действие: {action}')
 
@@ -792,7 +877,13 @@ def settings_payload(settings: dict) -> dict:
         'refreshHours': settings.get('refresh_hours', 3),
         'epgUrl': settings.get('epg_url', ''),
         'extraEpgUrls': settings.get('extra_epg_urls', []),
+        'includeEpgInHeader': settings.get('include_epg_in_header', False),
+        'epgOffsetMinutes': settings.get('epg_offset_minutes', 0),
+        'epgUseForNames': settings.get('epg_use_for_names', True),
         'logoSource': settings.get('logo_source', 'auto'),
+        'logoEnabled': settings.get('logo_enabled', True),
+        'logoPreview': settings.get('logo_preview', True),
+        'logoOverrides': settings.get('logo_overrides', {}),
     }
 
 
@@ -926,16 +1017,22 @@ class PanelHandler(BaseHTTPRequestHandler):
                 limit = min(int(query.get('limit', 150)), 5000)
                 query_text = query.get('q', '')
                 group = query.get('group', '')
+                soft_urls = {
+                    str(url) for url in load_settings().get('soft_exclude_urls', [])
+                }
                 grouped: dict[str, dict] = {}
                 for channel in cached['channels']:
                     display = group_display_name(channel['name']) or channel['name']
                     key = canonical_key(display)
                     entry = grouped.setdefault(key, {
-                        'name': display, 'group': channel['group'], 'streams': [],
+                        'name': display, 'group': channel['group'],
+                        'logo': channel.get('logo', ''), 'streams': [],
                     })
                     entry['streams'].extend(channel['streams'])
                     if not entry['group'] and channel['group']:
                         entry['group'] = channel['group']
+                    if not entry['logo'] and channel.get('logo'):
+                        entry['logo'] = channel['logo']
                 scored = []
                 for entry in grouped.values():
                     if group and entry['group'] != group:
@@ -951,7 +1048,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                     {
                         'name': entry['name'],
                         'group': entry['group'],
+                        'logo': entry.get('logo', ''),
                         'streams': entry['streams'][:8],
+                        'softUrls': [url for url in entry['streams'][:8] if url in soft_urls],
                         'count': len(entry['streams']),
                     }
                     for _score, entry in scored[:limit]
@@ -1051,8 +1150,11 @@ class PanelHandler(BaseHTTPRequestHandler):
                             continue
                         streams = sorted(
                             entry['streams'],
-                            key=lambda s: (s['url'] not in matched_urls, not s['inPlaylist'],
-                                           not s['alive'], s['url']),
+                            key=lambda s: (
+                                s['url'] not in matched_urls,
+                                s.get('preferredRank') if s.get('preferredRank') is not None else 9999,
+                                not s['inPlaylist'], not s['alive'], s['url'],
+                            ),
                         )[:60]
                         groups.append({
                             'name': entry['name'], 'streams': streams,

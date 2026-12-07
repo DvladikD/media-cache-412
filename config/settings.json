@@ -8,6 +8,13 @@
   "refresh_hours": 3,
   "use_epg_logo_for_matched": true,
   "logo_source": "auto",
+  "logo_enabled": true,
+  "logo_preview": true,
+  "logo_overrides": {},
+  "include_epg_in_header": false,
+  "epg_offset_minutes": 0,
+  "epg_use_for_names": true,
+  "soft_exclude_urls": [],
   "countries": [
     "RU",
     "BY",
@@ -509,6 +516,7 @@
     "https://flussonic.mkpnet.ru/tv-9cb92ea0862cd7b0/video.m3u8"
   ],
   "preferred_stream_urls": [
+    "https://mults.info/mp4/falshivaya_nota.mp4",
     "http://31.131.141.195:8000/play/2030/index.m3u8",
     "http://176.113.48.221:8986/104",
     "http://arbiter.bolshoe.tv/?path=streaming/rtg/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMy8yMDI2IDg6MDQ6MzYgUE0maGFzaF92YWx1ZT1SQTRzTXZaTzA3L0ExVFhpbFVMRDBBPT0mdmFsaWRtaW51dGVzPTcyMCZpZD03Nzc=",
