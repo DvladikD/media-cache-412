@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 import re
 import shutil
 import subprocess
@@ -29,7 +30,14 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from build import REASON_LABELS, canonical_key, normalize  # noqa: E402
+from build import (  # noqa: E402
+    REASON_LABELS,
+    REQ_OFFSET_RE,
+    SHIFT_BARE_RE,
+    SHIFT_RE,
+    canonical_key,
+    normalize,
+)
 
 SETTINGS_PATH = ROOT / 'config' / 'settings.json'
 FAVORITES_PATH = ROOT / 'config' / 'favorites.m3u'
@@ -45,16 +53,17 @@ PLAYLIST_CACHE_SECONDS = 300
 
 _playlist_cache: dict = {'at': 0.0, 'channels': [], 'header': ''}
 _playlist_lock = threading.Lock()
-_parked_cache: dict = {'at': 0.0, 'items': [], 'origin': ''}
-_parked_lock = threading.Lock()
+_streams_cache: dict = {'at': 0.0, 'items': [], 'origin': ''}
+_streams_lock = threading.Lock()
 
-PARKED_LABELS = {
-    'alive': 'Живой, не выбран',
-    'language': 'Не русский язык',
-    'region': 'Региональный канал',
-    'geoblock': 'Заглушка провайдера',
-    'excluded': 'Исключено вручную',
+STATUS_LABELS = {
+    'in_playlist': 'В плейлисте',
+    'alive_parked': 'Живой, не выбран',
+    'dead': 'Мёртв',
+    'excluded': 'Исключён вручную',
+    'blocked': 'Заблокирован',
 }
+PARKED_LABELS = STATUS_LABELS
 
 
 def log(message: str) -> None:
@@ -114,15 +123,69 @@ def state_url(settings: dict) -> str:
     )
 
 
-def fetch_parked(force: bool = False) -> dict:
-    """Все известные потоки, которых нет в опубликованном плейлисте."""
-    with _parked_lock:
+def parse_rejected(settings: dict) -> dict[str, dict]:
+    """Причины отсева из последней опубликованной rejected.m3u."""
+    url = playlist_url(settings).replace('playlist.m3u', 'rejected.m3u')
+    try:
+        text = urlopen(
+            Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60
+        ).read().decode('utf-8', errors='replace')
+    except Exception:  # noqa: BLE001
+        return {}
+    lines = text.splitlines()
+    result: dict[str, dict] = {}
+    for index, line in enumerate(lines):
+        if not line.startswith('#EXTINF'):
+            continue
+        stream_url = next(
+            (item.strip() for item in lines[index + 1:index + 4]
+             if item.strip().startswith(('http://', 'https://'))),
+            '',
+        )
+        if not stream_url:
+            continue
+
+        def attr(pattern: str) -> str:
+            match = re.search(pattern, line)
+            return match.group(1) if match else ''
+
+        result[stream_url] = {
+            'reason': attr(r'group-title="([^"]*)"'),
+            'name': attr(r'tvg-name="([^"]*)"'),
+            'source': attr(r'source="([^"]*)"'),
+            'lastSeen': attr(r'last-seen="([^"]*)"'),
+            'tvgId': attr(r'tvg-id="([^"]*)"'),
+        }
+    return result
+
+
+def stream_extension(url: str) -> str:
+    lowered = url.lower()
+    for ext in ('m3u8', 'mpd', 'mp4', 'mkv', 'flv', 'ts'):
+        if f'.{ext}' in lowered:
+            return ext
+    return 'other'
+
+
+def stream_has_shift(url: str, name: str, stored_shift: int) -> bool:
+    return bool(
+        stored_shift
+        or REQ_OFFSET_RE.search(url)
+        or SHIFT_RE.search(name or '')
+        or SHIFT_BARE_RE.search(name or '')
+        or re.search(r'-(pl|m)\d{1,2}$', (urlparse(url).path or '').lower())
+    )
+
+
+def fetch_streams(force: bool = False) -> dict:
+    """Единый индекс всех известных потоков: в плейлисте, вне его, мёртвые, исключённые."""
+    with _streams_lock:
         if (
-            _parked_cache['items']
-            and time.time() - _parked_cache['at'] < PLAYLIST_CACHE_SECONDS
+            _streams_cache['items']
+            and time.time() - _streams_cache['at'] < PLAYLIST_CACHE_SECONDS
             and not force
         ):
-            return _parked_cache
+            return _streams_cache
         settings = load_settings()
         raw: list = []
         origin = 'local'
@@ -135,36 +198,84 @@ def fetch_parked(force: bool = False) -> dict:
                 raw = json.loads((STATE_DIR / 'known_streams.json').read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 raw = []
-        published = {
-            url for channel in fetch_playlist()['channels'] for url in channel['streams']
+        rejected = parse_rejected(settings)
+        published: dict[str, dict] = {}
+        for channel in fetch_playlist()['channels']:
+            for stream_url in channel['streams']:
+                published[stream_url] = channel
+        block_patterns = [str(p).lower() for p in settings.get('url_block_patterns', [])]
+        exclude_urls = {str(item) for item in settings.get('exclude_urls', [])}
+        excluded_names = {
+            canonical_key(item) for item in settings.get('exclude_channels', [])
         }
         by_url: dict[str, dict] = {}
         for item in raw if isinstance(raw, list) else []:
             url = str(item.get('url', '')).strip()
-            if not url or url in published:
+            if not url:
                 continue
             previous = by_url.get(url)
             if previous is None or str(item.get('last_seen', '')) > str(previous.get('last_seen', '')):
                 by_url[url] = item
+        for url, channel in published.items():
+            by_url.setdefault(url, {
+                'url': url, 'tvg_name': channel['name'], 'alive': True,
+                'source': 'playlist', 'last_seen': '',
+            })
         items = []
         for url, item in by_url.items():
-            alive = bool(item.get('alive'))
-            code = 'alive' if alive else str(item.get('reject_reason') or '')
-            label = PARKED_LABELS.get(code) or REASON_LABELS.get(code) or code or 'Недоступен'
+            rejected_info = rejected.get(url, {})
+            name = item.get('tvg_name') or item.get('name') or rejected_info.get('name') or url
+            in_playlist = url in published
+            alive = bool(item.get('alive')) or in_playlist
+            code = '' if in_playlist else str(item.get('reject_reason') or '')
+            label = '' if in_playlist else (
+                REASON_LABELS.get(code) or rejected_info.get('reason') or code or 'Недоступен'
+            )
+            blocked = any(pattern in url.lower() for pattern in block_patterns)
+            excluded = (
+                blocked
+                or url in exclude_urls
+                or code == 'excluded'
+                or rejected_info.get('reason') == 'Исключено вручную'
+                or canonical_key(name) in excluded_names
+            )
+            if in_playlist:
+                status = 'in_playlist'
+            elif blocked:
+                status = 'blocked'
+            elif excluded:
+                status = 'excluded'
+            elif alive:
+                status = 'alive_parked'
+            else:
+                status = 'dead'
             items.append({
                 'url': url,
-                'name': item.get('tvg_name') or item.get('name') or url,
-                'tvg_id': item.get('tvg_id', ''),
-                'source': item.get('source', ''),
+                'name': name,
+                'group': published[url]['group'] if in_playlist else '',
+                'tvgId': item.get('tvg_id') or rejected_info.get('tvgId') or '',
+                'source': item.get('source') or rejected_info.get('source') or '',
+                'host': urlparse(url).netloc,
                 'alive': alive,
                 'reason': code,
                 'reasonLabel': label,
-                'lastSeen': item.get('last_seen', ''),
-                'monitorScore': item.get('monitor_score', 0),
+                'status': status,
+                'statusLabel': STATUS_LABELS.get(status, status),
+                'excluded': excluded,
+                'blocked': blocked,
+                'inPlaylist': in_playlist,
+                'epg': bool(item.get('epg_id')),
+                'epgId': item.get('epg_id', ''),
+                'shift': stream_has_shift(url, name, int(item.get('tvg_shift', 0) or 0)),
+                'ext': stream_extension(url),
+                'lastSeen': item.get('last_seen') or rejected_info.get('lastSeen') or '',
+                'monitorScore': float(item.get('monitor_score', 0) or 0),
             })
-        items.sort(key=lambda entry: (not entry['alive'], entry['name'].lower(), entry['url']))
-        _parked_cache.update({'at': time.time(), 'items': items, 'origin': origin})
-        return _parked_cache
+        items.sort(key=lambda entry: (
+            entry['name'].lower(), not entry['inPlaylist'], not entry['alive'], entry['url'],
+        ))
+        _streams_cache.update({'at': time.time(), 'items': items, 'origin': origin})
+        return _streams_cache
 
 
 def backup_file(path: Path, reason: str) -> str:
@@ -397,14 +508,16 @@ def apply_action(body: dict) -> str:
         return f'Источник {"включён" if body.get("enabled") else "отключён"}'
 
     if action == 'force-include':
-        url = str(body.get('url', '')).strip()
+        urls = body.get('urls') or [body.get('url')]
+        urls = [str(item).strip() for item in urls if str(item).strip()]
         name = str(body.get('name', '')).strip()
-        if not url:
+        if not urls:
             raise ValueError('Нужен URL потока')
-        unique_append(settings.setdefault('force_include_urls', []), url)
-        settings['exclude_urls'] = [
-            item for item in settings.get('exclude_urls', []) if item != url
-        ]
+        for url in urls:
+            unique_append(settings.setdefault('force_include_urls', []), url)
+            settings['exclude_urls'] = [
+                item for item in settings.get('exclude_urls', []) if item != url
+            ]
         if name:
             key = canonical_key(name)
             settings['exclude_channels'] = [
@@ -415,8 +528,8 @@ def apply_action(body: dict) -> str:
                 item for item in settings.get('exclude_name_contains', [])
                 if canonical_key(item) != key
             ]
-        save_settings(settings, action, {'url': url, 'name': name})
-        return f'Поток возвращён в плейлист: {name or url}'
+        save_settings(settings, action, {'urls': urls, 'name': name})
+        return f'Возвращено в плейлист: {len(urls)}'
 
     if action == 'exclude-url':
         urls = body.get('urls') or [body.get('url', '')]
@@ -746,26 +859,115 @@ class PanelHandler(BaseHTTPRequestHandler):
                         break
                 self._json(200, {'channels': result, 'total': len(cached['channels'])})
                 return
-            if parsed.path == '/api/parked':
-                cached = fetch_parked(force=query.get('force') == '1')
+            if parsed.path == '/api/streams':
+                cached = fetch_streams(force=query.get('force') == '1')
+                all_items = cached['items']
+
+                def csv(key: str) -> set[str]:
+                    return {item for item in query.get(key, '').split(',') if item}
+
                 term = normalize(query.get('q', ''))
-                reason = query.get('reason', '')
+                statuses = csv('status')
+                reasons = csv('reason')
                 alive = query.get('alive', '')
-                source = query.get('source', '').lower()
-                limit = min(int(query.get('limit', 300)), 2000)
+                source = query.get('source', '')
+                host = query.get('host', '').lower()
+                group = query.get('group', '')
+                epg = query.get('epg', '')
+                shift = query.get('shift', '')
+                exts = csv('ext')
+                min_score = float(query.get('minScore', 0) or 0)
+                sort = query.get('sort', 'name')
+                grouped = query.get('grouped', '1') != '0'
+                limit = min(int(query.get('limit', 100)), 1000)
                 offset = max(int(query.get('offset', 0)), 0)
-                items = [
-                    entry for entry in cached['items']
-                    if (not term or term in normalize(entry['name']) or term in normalize(entry['url']))
-                    and (not reason or entry['reason'] == reason)
-                    and (alive == '' or (entry['alive'] if alive == '1' else not entry['alive']))
-                    and (not source or source in entry['source'].lower())
-                ]
+
+                def matches(item: dict) -> bool:
+                    return (
+                        (not term or term in normalize(item['name'])
+                         or term in normalize(item['url']) or term in normalize(item['tvgId']))
+                        and (not statuses or item['status'] in statuses)
+                        and (not reasons or item['reason'] in reasons)
+                        and (alive == '' or item['alive'] == (alive == '1'))
+                        and (not source or item['source'] == source)
+                        and (not host or host in item['host'].lower())
+                        and (not group or item['group'] == group)
+                        and (epg == '' or item['epg'] == (epg == '1'))
+                        and (shift == '' or item['shift'] == (shift == '1'))
+                        and (not exts or item['ext'] in exts)
+                        and item['monitorScore'] >= min_score
+                    )
+
+                matched = [item for item in all_items if matches(item)]
+                matched_urls = {item['url'] for item in matched}
+
+                def stream_sort(item: dict) -> tuple:
+                    if sort == 'status':
+                        order = list(STATUS_LABELS)
+                        rank = order.index(item['status']) if item['status'] in order else len(order)
+                        return (rank, item['name'].lower())
+                    if sort == 'lastSeen':
+                        return (item['lastSeen'], item['name'].lower())
+                    if sort == 'score':
+                        return (-item['monitorScore'], item['name'].lower())
+                    return (item['name'].lower(), item['url'])
+
+                page: list = []
+                total_groups = 0
+                if grouped:
+                    by_channel: dict[str, dict] = {}
+                    for item in all_items:
+                        key = canonical_key(item['name'])
+                        entry = by_channel.setdefault(key, {'name': item['name'], 'streams': []})
+                        entry['streams'].append(item)
+                    groups = []
+                    for entry in by_channel.values():
+                        hits = [s for s in entry['streams'] if s['url'] in matched_urls]
+                        if not hits:
+                            continue
+                        streams = sorted(
+                            entry['streams'],
+                            key=lambda s: (s['url'] not in matched_urls, not s['inPlaylist'],
+                                           not s['alive'], s['url']),
+                        )[:25]
+                        groups.append({
+                            'name': entry['name'], 'streams': streams,
+                            'matched': len(hits), 'total': len(entry['streams']),
+                        })
+                    groups.sort(key=lambda item: stream_sort(item['streams'][0]))
+                    total_groups = len(groups)
+                    page = groups[offset:offset + limit]
+                else:
+                    matched.sort(key=stream_sort)
+                    page = matched[offset:offset + limit]
+
+                def facet(items: list, key: str) -> dict:
+                    counts: dict[str, int] = {}
+                    for item in items:
+                        counts[str(item[key])] = counts.get(str(item[key]), 0) + 1
+                    return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+
+                reason_labels: dict[str, str] = {}
+                for item in all_items:
+                    if item['reason']:
+                        reason_labels[item['reason']] = item['reasonLabel']
                 self._json(200, {
-                    'items': items[offset:offset + limit],
-                    'total': len(items),
+                    'groups': page if grouped else [],
+                    'items': [] if grouped else page,
+                    'total': len(matched),
+                    'totalGroups': total_groups,
                     'origin': cached['origin'],
-                    'reasons': sorted({entry['reason'] for entry in cached['items']}),
+                    'facets': {
+                        'status': facet(all_items, 'status'),
+                        'reason': facet(all_items, 'reason'),
+                        'source': dict(list(facet(all_items, 'source').items())[:80]),
+                        'group': facet([item for item in all_items if item['group']], 'group'),
+                        'ext': facet(all_items, 'ext'),
+                        'epg': facet(all_items, 'epg'),
+                        'shift': facet(all_items, 'shift'),
+                    },
+                    'reasonLabels': reason_labels,
+                    'statusLabels': STATUS_LABELS,
                 })
                 return
             if parsed.path == '/api/export':
@@ -821,6 +1023,14 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == '/api/probe':
                 self._json(200, probe_url(str(body.get('url', ''))))
+                return
+            if parsed.path == '/api/probe-batch':
+                urls = [str(item) for item in body.get('urls', [])][:20]
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    results = list(pool.map(
+                        lambda item: {'url': item, **probe_url(item)}, urls
+                    ))
+                self._json(200, {'results': results})
                 return
             if parsed.path == '/api/preview':
                 self._json(200, {'ok': True, 'message': preview_url(

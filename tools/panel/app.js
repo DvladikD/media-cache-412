@@ -3,9 +3,11 @@ const state = {
     channels: [],
     selected: new Set(),
     limit: 300,
-    parked: [],
-    parkedSelected: new Set(),
-    parkedLabels: {},
+    streamGroups: [],
+    streamItems: [],
+    streamSelected: new Set(),
+    probeResults: {},
+    streamOrigin: '',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -241,91 +243,199 @@ function updateBulk() {
     $('selected-count').textContent = `${state.selected.size} выбрано`;
 }
 
-async function loadParked(force = false) {
-    const query = new URLSearchParams({
-        q: $('parked-search').value.trim(),
-        reason: $('parked-reason').value,
-        alive: $('parked-alive').value,
-        limit: '300',
+function streamQuery(force = false) {
+    const params = new URLSearchParams({
+        q: $('stream-search').value.trim(),
+        status: $('stream-status').value,
+        reason: $('stream-reason').value,
+        alive: $('stream-alive').value,
+        source: $('stream-source').value,
+        group: $('stream-group').value,
+        host: $('stream-host').value.trim(),
+        epg: $('stream-epg').value,
+        shift: $('stream-shift').value,
+        ext: $('stream-ext').value,
+        minScore: $('stream-score').value,
+        sort: $('stream-sort').value,
+        grouped: $('stream-grouped').checked ? '1' : '0',
+        limit: '100',
     });
-    if (force) query.set('force', '1');
+    if (force) params.set('force', '1');
+    return params;
+}
+
+function fillSelect(id, counts, labels) {
+    const select = $(id);
+    const empty = select.querySelector('option')?.textContent || 'Все';
+    const current = select.value;
+    select.innerHTML = `<option value="">${empty}</option>` + Object.entries(counts || {})
+        .map(([value, count]) => `<option value="${escapeHtml(value)}">${escapeHtml(labels[value] || value)} (${count})</option>`)
+        .join('');
+    select.value = current;
+}
+
+async function loadStreams(force = false) {
     try {
-        const result = await api(`/api/parked?${query.toString()}`);
-        state.parked = result.items;
-        const visible = new Set(result.items.map((item) => item.url));
-        [...state.parkedSelected].forEach((url) => {
-            if (!visible.has(url)) state.parkedSelected.delete(url);
-        });
-        result.items.forEach((item) => { state.parkedLabels[item.reason] = item.reasonLabel; });
-        const reasonSelect = $('parked-reason');
-        const current = reasonSelect.value;
-        reasonSelect.innerHTML = '<option value="">Все причины</option>' + result.reasons
-            .map((reason) => `<option value="${escapeHtml(reason)}">${escapeHtml(state.parkedLabels[reason] || reason)}</option>`)
-            .join('');
-        reasonSelect.value = current;
-        $('parked-count').textContent =
-            `${result.total} потоков · данные: ${result.origin === 'github' ? 'GitHub' : 'локальные'}`;
-        renderParked();
+        const result = await api(`/api/streams?${streamQuery(force).toString()}`);
+        state.streamGroups = result.groups || [];
+        state.streamItems = result.items || [];
+        state.streamOrigin = result.origin;
+        const visible = new Set(visibleStreamUrls());
+        [...state.streamSelected].forEach((url) => { if (!visible.has(url)) state.streamSelected.delete(url); });
+        fillSelect('stream-status', result.facets.status, result.statusLabels || {});
+        fillSelect('stream-reason', result.facets.reason, result.reasonLabels || {});
+        fillSelect('stream-source', result.facets.source, {});
+        fillSelect('stream-group', result.facets.group, {});
+        $('stream-count').textContent =
+            `${result.total} потоков · ${result.totalGroups || 0} каналов · данные: ${result.origin === 'github' ? 'GitHub' : 'локальные'}`;
+        renderStreams();
     } catch (error) {
-        toast(`Не в плейлисте: ${error.message}`, 'error');
+        toast(`Все потоки: ${error.message}`, 'error');
     }
 }
 
-function renderParked() {
-    $('parked-list').innerHTML = state.parked.map((entry, index) => `
-        <article class="channel-card">
-            <input type="checkbox" class="parked-select" data-index="${index}"
-                ${state.parkedSelected.has(entry.url) ? 'checked' : ''}>
-            <div class="channel-main">
-                <div class="channel-title">
-                    <strong>${escapeHtml(entry.name)}</strong>
-                    <span class="pill">${escapeHtml(entry.reasonLabel)}</span>
-                    ${entry.tvg_id ? `<span class="pill muted-pill">${escapeHtml(entry.tvg_id)}</span>` : ''}
+function visibleStreamUrls() {
+    if ($('stream-grouped').checked) {
+        return state.streamGroups.flatMap((group) => group.streams.map((stream) => stream.url));
+    }
+    return state.streamItems.map((stream) => stream.url);
+}
+
+function renderStreams() {
+    const grouped = $('stream-grouped').checked;
+    const rows = grouped
+        ? state.streamGroups.map((group) => `
+            <details class="stream-group" open>
+                <summary><strong>${escapeHtml(group.name)}</strong>
+                    <span class="pill">${group.matched} из ${group.total} потоков</span></summary>
+                ${group.streams.map(renderStreamRow).join('')}
+            </details>`).join('')
+        : state.streamItems.map(renderStreamRow).join('');
+    $('stream-list').innerHTML = rows || '<div class="muted">Ничего не найдено</div>';
+    $('stream-bulk').classList.toggle('hidden', !visibleStreamUrls().length);
+    $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+}
+
+function renderStreamRow(stream) {
+    const probe = state.probeResults[stream.url];
+    const probeLine = probe
+        ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
+        : '';
+    return `
+        <div class="stream-row">
+            <input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" ${state.streamSelected.has(stream.url) ? 'checked' : ''}>
+            <div class="stream-body">
+                <div class="stream-line">
+                    <span class="status s-${escapeAttr(stream.status)}">${escapeHtml(stream.statusLabel)}</span>
+                    ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
+                    ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
+                    ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
+                    <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
+                    <span class="muted">${escapeHtml(stream.host)}</span>
+                    ${stream.lastSeen ? `<span class="muted">· ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}</span>` : ''}
                 </div>
-                <div class="muted">${escapeHtml(hostOf(entry.url))} · ${escapeHtml((entry.lastSeen || '').replace('T', ' ').slice(0, 16))}${entry.monitorScore ? ` · монитор RU ${entry.monitorScore}` : ''}</div>
-                <code class="stream-url">${escapeHtml(entry.url)}</code>
+                <code class="stream-url">${escapeHtml(stream.url)}</code>
+                ${probeLine}
+                <div class="stream-actions">
+                    <button class="small primary" onclick="openVlc('${escapeAttr(stream.url)}')">▶ VLC</button>
+                    <button class="small secondary" onclick="inlinePlay(this, '${escapeAttr(stream.url)}')">▶ Встроенный</button>
+                    <button class="small secondary" onclick="probeOne('${escapeAttr(stream.url)}')">Проверить</button>
+                    ${stream.inPlaylist ? '' : `<button class="small secondary" onclick="streamAct('force-include', {urls: ['${escapeAttr(stream.url)}'], name: '${escapeAttr(stream.name)}'})">Вернуть в плейлист</button>`}
+                    <button class="small secondary" onclick="streamAct('prefer', {url: '${escapeAttr(stream.url)}', name: '${escapeAttr(stream.name)}'})">Сделать первым</button>
+                    ${stream.excluded ? '' : `<button class="small danger" onclick="streamAct('exclude-url', {urls: ['${escapeAttr(stream.url)}']})">Исключить URL</button>`}
+                    <button class="small secondary" onclick="blockHost('${escapeAttr(stream.url)}')">Блок источника</button>
+                </div>
             </div>
-            <div class="channel-actions">
-                <button class="small primary" onclick="openVlc('${escapeAttr(entry.url)}')">▶ VLC</button>
-                <button class="small secondary" onclick="inlinePlay(this, '${escapeAttr(entry.url)}')">▶ Встроенный</button>
-                <button class="small secondary" onclick="probe('${escapeAttr(entry.url)}')">Проверить</button>
-                <button class="small secondary" onclick="parkedAction(${index}, 'force')">Вернуть</button>
-                <button class="small secondary" onclick="parkedAction(${index}, 'prefer')">Сделать первым</button>
-                <button class="small danger" onclick="parkedAction(${index}, 'exclude')">Исключить URL</button>
-                <button class="small secondary" onclick="parkedAction(${index}, 'block')">Блок источника</button>
-            </div>
-        </article>`).join('') || '<div class="muted">Ничего не найдено</div>';
-    $('parked-bulk').classList.toggle('hidden', state.parked.length === 0);
-    $('parked-selected-count').textContent = `${state.parkedSelected.size} выбрано`;
+        </div>`;
 }
 
-function hostOf(url) {
-    try { return new URL(url).hostname; } catch { return ''; }
-}
-
-async function parkedAct(type, payload) {
+async function streamAct(type, payload) {
     try {
         const result = await api('/api/action', {
             method: 'POST',
             body: JSON.stringify({ type, ...payload }),
         });
         toast(result.message, 'ok');
-        await Promise.all([refresh(), loadParked()]);
+        await Promise.all([refresh(), loadStreams()]);
     } catch (error) {
         toast(error.message, 'error');
     }
 }
 
-function parkedAction(index, kind) {
-    const entry = state.parked[index];
-    if (!entry) return;
-    if (kind === 'force') parkedAct('force-include', { url: entry.url, name: entry.name });
-    if (kind === 'prefer') parkedAct('prefer', { url: entry.url, name: entry.name });
-    if (kind === 'exclude') parkedAct('exclude-url', { urls: [entry.url] });
-    if (kind === 'block') {
-        const host = hostOf(entry.url);
-        if (host) parkedAct('block-url', { pattern: host });
+function blockHost(url) {
+    const host = hostOf(url);
+    if (host) streamAct('block-url', { pattern: host });
+}
+
+async function probeOne(url) {
+    try {
+        const result = await api('/api/probe', { method: 'POST', body: JSON.stringify({ url }) });
+        state.probeResults[url] = result;
+        renderStreams();
+    } catch (error) {
+        toast(error.message, 'error');
     }
+}
+
+async function probeSelected() {
+    const urls = [...state.streamSelected].slice(0, 20);
+    if (!urls.length) return toast('Ничего не выбрано', 'error');
+    toast(`Проверяю ${urls.length}…`, 'info');
+    try {
+        const result = await api('/api/probe-batch', { method: 'POST', body: JSON.stringify({ urls }) });
+        result.results.forEach((item) => { state.probeResults[item.url] = item; });
+        const alive = result.results.filter((item) => item.ok).length;
+        toast(`Отвечают ${alive} из ${result.results.length}`, alive ? 'ok' : 'error');
+        renderStreams();
+    } catch (error) {
+        toast(error.message, 'error');
+    }
+}
+
+function hostOf(url) {
+    try { return new URL(url).hostname; } catch { return ''; }
+}
+
+function bindStreams() {
+    ['stream-search', 'stream-host'].forEach((id) =>
+        $(id).addEventListener('input', debounce(() => loadStreams(), 350)));
+    ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
+        'stream-epg', 'stream-shift', 'stream-ext', 'stream-score', 'stream-sort']
+        .forEach((id) => $(id).addEventListener('change', () => loadStreams()));
+    $('stream-grouped').addEventListener('change', () => loadStreams());
+    $('stream-refresh').addEventListener('click', () => loadStreams(true));
+    $('stream-reset').addEventListener('click', () => {
+        ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { $(id).value = ''; });
+        ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
+            'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
+        $('stream-sort').value = 'name';
+        loadStreams();
+    });
+    $('stream-select-all').addEventListener('change', (event) => {
+        visibleStreamUrls().forEach((url) => event.target.checked
+            ? state.streamSelected.add(url)
+            : state.streamSelected.delete(url));
+        renderStreams();
+    });
+    $('stream-list').addEventListener('change', (event) => {
+        if (!event.target.classList.contains('stream-select')) return;
+        const url = event.target.dataset.url;
+        event.target.checked ? state.streamSelected.add(url) : state.streamSelected.delete(url);
+        $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+    });
+    $('stream-bulk-exclude').addEventListener('click', () => {
+        if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
+        if (confirmAction(`Исключить ${state.streamSelected.size} URL?`)) {
+            streamAct('exclude-url', { urls: [...state.streamSelected] });
+        }
+    });
+    $('stream-bulk-force').addEventListener('click', () => {
+        if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
+        if (confirmAction(`Вернуть ${state.streamSelected.size} URL в плейлист?`)) {
+            streamAct('force-include', { urls: [...state.streamSelected] });
+        }
+    });
+    $('stream-bulk-probe').addEventListener('click', probeSelected);
 }
 
 function includeChannel(name) {
@@ -440,32 +550,6 @@ async function copyUrl(url) {
     }
 }
 
-function bindParked() {
-    $('parked-search').addEventListener('input', debounce(() => loadParked(), 300));
-    $('parked-reason').addEventListener('change', () => loadParked());
-    $('parked-alive').addEventListener('change', () => loadParked());
-    $('parked-refresh').addEventListener('click', () => loadParked(true));
-    $('parked-select-all').addEventListener('change', (event) => {
-        state.parked.forEach((entry) => event.target.checked
-            ? state.parkedSelected.add(entry.url)
-            : state.parkedSelected.delete(entry.url));
-        renderParked();
-    });
-    $('parked-list').addEventListener('change', (event) => {
-        if (!event.target.classList.contains('parked-select')) return;
-        const entry = state.parked[Number(event.target.dataset.index)];
-        if (!entry) return;
-        event.target.checked ? state.parkedSelected.add(entry.url) : state.parkedSelected.delete(entry.url);
-        $('parked-selected-count').textContent = `${state.parkedSelected.size} выбрано`;
-    });
-    $('parked-bulk-exclude').addEventListener('click', () => {
-        if (!state.parkedSelected.size) return toast('Ничего не выбрано', 'error');
-        if (confirmAction(`Исключить ${state.parkedSelected.size} URL?`)) {
-            parkedAct('exclude-url', { urls: [...state.parkedSelected] });
-        }
-    });
-}
-
 function bindSettings() {
     $('add-time').addEventListener('click', () => {
         const value = $('new-time').value;
@@ -493,10 +577,10 @@ function bind() {
         button.addEventListener('click', () => {
             document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === button));
             document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.id === `tab-${button.dataset.tab}`));
-            if (button.dataset.tab === 'parked' && !state.parked.length) loadParked();
+            if (button.dataset.tab === 'streams' && !state.streamGroups.length) loadStreams();
         });
     });
-    bindParked();
+    bindStreams();
     const quickNames = () => $('quick-exclude').value
         .split(/[,;\n]+/)
         .map((item) => item.trim())

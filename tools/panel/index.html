@@ -26,7 +26,7 @@
     <button data-tab="channels" class="active">Каналы</button>
     <button data-tab="categories">Категории</button>
     <button data-tab="sources">Источники</button>
-    <button data-tab="parked">Не в плейлисте</button>
+    <button data-tab="streams">Все потоки</button>
     <button data-tab="settings">Настройки</button>
     <button data-tab="journal">Журнал и бэкапы</button>
 </nav>
@@ -87,24 +87,49 @@
         </div>
     </section>
 
-    <section id="tab-parked" class="tab">
+    <section id="tab-streams" class="tab">
         <div class="toolbar">
-            <input id="parked-search" type="search" placeholder="Поиск по каналу или URL…">
-            <select id="parked-reason"><option value="">Все причины</option></select>
-            <select id="parked-alive">
-                <option value="">Все</option>
-                <option value="1">Живые</option>
-                <option value="0">Не рабочие</option>
+            <input id="stream-search" type="search" placeholder="Поиск: канал, URL, tvg-id…">
+            <select id="stream-status"><option value="">Все статусы</option></select>
+            <select id="stream-reason"><option value="">Все причины</option></select>
+            <select id="stream-alive">
+                <option value="">Живые и мёртвые</option>
+                <option value="1">Только живые</option>
+                <option value="0">Только мёртвые</option>
             </select>
-            <button id="parked-refresh" class="secondary">Обновить с GitHub</button>
-            <span id="parked-count" class="muted"></span>
+            <select id="stream-source"><option value="">Все источники</option></select>
         </div>
-        <div id="parked-bulk" class="bulk-bar hidden">
-            <label><input type="checkbox" id="parked-select-all"> Выбрать все видимые</label>
-            <span id="parked-selected-count">0 выбрано</span>
-            <button id="parked-bulk-exclude" class="danger">Исключить выбранные</button>
+        <div class="toolbar">
+            <select id="stream-group"><option value="">Все категории</option></select>
+            <input id="stream-host" placeholder="Хост/домен…">
+            <select id="stream-epg">
+                <option value="">EPG: все</option><option value="1">есть EPG</option><option value="0">без EPG</option>
+            </select>
+            <select id="stream-shift">
+                <option value="">Сдвиг: все</option><option value="1">со сдвигом</option><option value="0">без сдвига</option>
+            </select>
+            <select id="stream-ext">
+                <option value="">Тип: все</option><option value="m3u8">m3u8</option>
+                <option value="ts">ts</option><option value="mp4">mp4</option><option value="other">другой</option>
+            </select>
+            <input id="stream-score" type="number" min="0" placeholder="score ≥" class="narrow-input">
+            <select id="stream-sort">
+                <option value="name">По каналу</option><option value="status">По статусу</option>
+                <option value="lastSeen">По дате</option><option value="score">По score</option>
+            </select>
+            <label class="inline-field"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
+            <button id="stream-reset" class="secondary">Сброс</button>
+            <button id="stream-refresh" class="secondary">Обновить с GitHub</button>
+            <span id="stream-count" class="muted"></span>
         </div>
-        <div id="parked-list" class="channel-list"></div>
+        <div id="stream-bulk" class="bulk-bar hidden">
+            <label><input type="checkbox" id="stream-select-all"> Выбрать все видимые</label>
+            <span id="stream-selected-count">0 выбрано</span>
+            <button id="stream-bulk-exclude" class="danger">Исключить URL</button>
+            <button id="stream-bulk-probe" class="secondary">Проверить</button>
+            <button id="stream-bulk-force" class="secondary">Вернуть в плейлист</button>
+        </div>
+        <div id="stream-list" class="channel-list"></div>
     </section>
 
     <section id="tab-settings" class="tab">
