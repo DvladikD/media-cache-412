@@ -245,9 +245,10 @@ const ICON_MENU = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill=
 const ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
 const ICON_GRID = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
 const ICON_LIST = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+const CHEVRON = '<span class="chevron" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>';
 
 function iconButton(tip, icon, onclick, extra = '') {
-    return `<button class="icon-btn" data-tip="${escapeAttr(tip)}" ${extra} onclick="${onclick}">${icon}</button>`;
+    return `<button class="icon-btn" type="button" aria-label="${escapeAttr(tip)}" data-tip="${escapeAttr(tip)}" ${extra} onclick="${onclick}">${icon}</button>`;
 }
 
 function menuButton(items) {
@@ -255,7 +256,7 @@ function menuButton(items) {
         ${iconButton('Ещё действия', ICON_MENU, 'toggleMenu(event, this)')}
         <div class="menu-list hidden" onclick="event.stopPropagation()">
             ${items.map(([label, onclick]) =>
-                `<button onclick="${onclick}">${escapeHtml(label)}</button>`).join('')}
+                `<button type="button" onclick="${onclick}">${escapeHtml(label)}</button>`).join('')}
         </div>
     </div>`;
 }
@@ -278,17 +279,17 @@ function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls 
         <div class="stream-body">
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
-                ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(url)}')`)}
+                <div class="stream-actions">
+                    ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(url)}')`)}
+                    <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">${ICON_PLAY}</button>
+                    ${menuButton([
+                        ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(url)}')`],
+                        ['Проверить', `probe('${escapeAttr(url)}')`],
+                        ['Сделать первым', `act('prefer', {name: '${escapeAttr(channelName)}', index: ${streamIndex + 1}})`],
+                    ])}
+                </div>
             </div>
             <div class="probe-line" data-url="${escapeAttr(url)}"></div>
-            <div class="stream-actions">
-                <button class="small primary" data-tip="Открыть поток в VLC" ${vlcAvailable ? '' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
-                ${menuButton([
-                    ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(url)}')`],
-                    ['Проверить', `probe('${escapeAttr(url)}')`],
-                    ['Сделать первым', `act('prefer', {name: '${escapeAttr(channelName)}', index: ${streamIndex + 1}})`],
-                ])}
-            </div>
         </div>
     </div>`;
 }
@@ -329,7 +330,7 @@ function channelActions(channel, gid) {
 }
 
 function channelMeta(channel) {
-    return `<span class="group-meta">${escapeHtml(channel.group || 'без категории')} · ${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span>`;
+    return `<span class="group-meta"><span class="meta-item">${escapeHtml(channel.group || 'без категории')}</span><span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span></span>`;
 }
 
 function renderChannelGroup(channel, index) {
@@ -352,7 +353,7 @@ function renderChannelGroup(channel, index) {
         ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
     return `<details class="channel-row" data-group-id="${gid}">
-        <summary><span class="chevron">▸</span>${checkbox}${logo}
+        <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
@@ -379,10 +380,10 @@ function renderChannels(total) {
     });
     $('channel-list').innerHTML = keys.map((key) => `
         <section class="category-block">
-            <h3 class="category-head">${escapeHtml(key)}
+            <h3 class="category-head"><span class="category-name">${escapeHtml(key)}</span>
                 <span class="chip">${byCategory.get(key).length}</span></h3>
             ${byCategory.get(key).map(([channel, index]) => renderChannelGroup(channel, index)).join('')}
-        </section>`).join('');
+        </section>`).join('') || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('channel-list');
     $('load-more').classList.toggle('hidden', state.channels.length >= total);
     updateBulk();
@@ -459,25 +460,37 @@ function visibleStreamUrls() {
     return state.streamItems.map((stream) => stream.url);
 }
 
+function paintStreamFilterBadge() {
+    const badge = $('stream-filter-count');
+    if (!badge) return;
+    let count = 0;
+    ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { if ($(id).value.trim()) count += 1; });
+    ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
+        'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { if ($(id).value) count += 1; });
+    badge.textContent = String(count);
+    badge.classList.toggle('hidden', count === 0);
+}
+
 function renderStreams() {
     state.groupRegistry = new Map();
     const grouped = $('stream-grouped').checked;
     const rows = grouped
         ? state.streamGroups.map(renderStreamGroup).join('')
         : state.streamItems.map(renderStreamRow).join('');
-    $('stream-list').innerHTML = rows || '<div class="muted">Ничего не найдено</div>';
+    $('stream-list').innerHTML = rows || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('stream-list');
     $('stream-bulk').classList.toggle('hidden', !visibleStreamUrls().length);
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+    paintStreamFilterBadge();
 }
 
 function groupMeta(group) {
-    const parts = [`${group.total} потоков`];
-    if (group.inPlaylist !== undefined) parts.push(`${group.inPlaylist} в плейлисте`);
-    if (group.alive !== undefined) parts.push(`${group.alive} живых`);
-    if (group.dead !== undefined) parts.push(`${group.dead} мёртвых`);
-    if (group.matched < group.total) parts.push(`${group.matched} совпало`);
-    return `<span class="group-meta">${escapeHtml(parts.join(' · '))}</span>`;
+    const items = [`<span class="meta-item">${group.total} потоков</span>`];
+    if (group.inPlaylist !== undefined) items.push(`<span class="meta-item">${group.inPlaylist} в плейлисте</span>`);
+    if (group.alive !== undefined) items.push(`<span class="meta-item ok">${group.alive} живых</span>`);
+    if (group.dead !== undefined) items.push(`<span class="meta-item bad">${group.dead} мёртвых</span>`);
+    if (group.matched < group.total) items.push(`<span class="meta-item">${group.matched} совпало</span>`);
+    return `<span class="group-meta">${items.join('')}</span>`;
 }
 
 function groupActions() {
@@ -526,7 +539,7 @@ function renderStreamGroup(group, index) {
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
-        <summary><span class="chevron">▸</span>${head}${groupActions()}</summary>
+        <summary>${CHEVRON}${head}${groupActions()}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
     </details>`;
@@ -550,24 +563,24 @@ function renderStreamRow(stream) {
                 ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                 <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
-                <span class="muted">${escapeHtml(stream.host)}${stream.lastSeen ? ` · ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}` : ''}</span>
+                <span class="muted stream-meta">${escapeHtml(stream.host)}${stream.lastSeen ? ` · ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}` : ''}</span>
             </div>
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
-                ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(stream.url)}')`)}
+                <div class="stream-actions">
+                    ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(stream.url)}')`)}
+                    <button class="icon-btn" type="button" data-tip="Открыть поток в VLC" onclick="openVlc('${escapeAttr(stream.url)}')">${ICON_PLAY}</button>
+                    ${menuButton([
+                        ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(stream.url)}')`],
+                        ['Проверить', `probeOne('${escapeAttr(stream.url)}')`],
+                        ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(stream.url)}'], name: '${escapeAttr(stream.name)}'})`]]),
+                        ['Сделать первым', `streamAct('prefer', {url: '${escapeAttr(stream.url)}', name: '${escapeAttr(stream.name)}'})`],
+                        ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${escapeAttr(stream.url)}']})`]]),
+                        ['Блок источника', `blockHost('${escapeAttr(stream.url)}')`],
+                    ])}
+                </div>
             </div>
             ${probeLine}
-            <div class="stream-actions">
-                <button class="small primary" data-tip="Открыть поток в VLC" onclick="openVlc('${escapeAttr(stream.url)}')">▶ VLC</button>
-                ${menuButton([
-                    ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(stream.url)}')`],
-                    ['Проверить', `probeOne('${escapeAttr(stream.url)}')`],
-                    ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(stream.url)}'], name: '${escapeAttr(stream.name)}'})`]]),
-                    ['Сделать первым', `streamAct('prefer', {url: '${escapeAttr(stream.url)}', name: '${escapeAttr(stream.name)}'})`],
-                    ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${escapeAttr(stream.url)}']})`]]),
-                    ['Блок источника', `blockHost('${escapeAttr(stream.url)}')`],
-                ])}
-            </div>
         </div>
     </div>`;
 }
@@ -757,15 +770,17 @@ function renderCompare(slot, urls, meta) {
         <div class="compare-head">
             <strong>Все потоки: ${urls.length}</strong>
             <span class="compare-stats"></span>
-            <button class="small secondary" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
-            <select class="compare-columns" data-tip="Сколько плееров в ряд">
-                <option value="1">1 колонка</option>
-                <option value="2">2 колонки</option>
-                <option value="3">3 колонки</option>
-                <option value="4" selected>4 колонки</option>
-            </select>
-            <button class="small secondary" data-tip="Перезапустить все плееры" onclick="restartCompare(this.closest('.compare-slot'))">Обновить все</button>
-            <button class="small danger" data-tip="Остановить все плееры" onclick="closeCompare(this.closest('.compare-slot'))">Закрыть все</button>
+            <span class="compare-head-actions">
+                <button class="small secondary" type="button" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
+                <select class="compare-columns" data-tip="Сколько плееров в ряд">
+                    <option value="1">1 колонка</option>
+                    <option value="2">2 колонки</option>
+                    <option value="3">3 колонки</option>
+                    <option value="4" selected>4 колонки</option>
+                </select>
+                <button class="small secondary" type="button" data-tip="Перезапустить все плееры" onclick="restartCompare(this.closest('.compare-slot'))">Обновить все</button>
+                <button class="small danger" type="button" data-tip="Остановить все плееры" onclick="closeCompare(this.closest('.compare-slot'))">Закрыть все</button>
+            </span>
         </div>
         <div class="compare-grid columns-4">
             ${urls.map((url, index) => {
@@ -773,25 +788,27 @@ function renderCompare(slot, urls, meta) {
                 return `
                 <div class="compare-cell" data-url="${escapeAttr(url)}" data-state="loading">
                     <div class="compare-meta">
-                        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
                         <span class="pill">#${index + 1}</span>
                         ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
                         ${info.status && !info.inPlaylist ? `<span class="status s-${escapeAttr(info.status)}">${escapeHtml(info.statusLabel || info.status)}</span>` : ''}
                         ${!info.inPlaylist && info.reasonLabel ? `<span class="pill muted-pill">${escapeHtml(info.reasonLabel)}</span>` : ''}
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
+                        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
+                    </div>
+                    <video controls playsinline muted autoplay></video>
+                    <div class="compare-status-line">
                         <span class="compare-status">загрузка…</span>
                         <span class="compare-res"></span>
                     </div>
-                    <video controls playsinline muted autoplay></video>
                     <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
                     <div class="stream-actions">
                         <label class="switch" data-tip="${info.softExcluded ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
                             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${info.softExcluded ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
                         </label>
-                        <button class="small secondary sound-btn" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
-                        <button class="small secondary" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Повторить</button>
-                        <button class="small secondary" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                        <button class="small secondary sound-btn" type="button" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
+                        <button class="small secondary" type="button" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Заново</button>
+                        <button class="small secondary" type="button" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
                         ${menuButton([
                             ['Проверить', `probeOne('${escapeAttr(url)}')`],
                             ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(url)}']})`]]),

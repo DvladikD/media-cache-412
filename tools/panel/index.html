@@ -53,22 +53,24 @@
 
         <main>
             <section id="tab-channels" class="tab active">
-                <div class="filters">
-                    <input id="search" type="search" placeholder="Поиск канала или URL…" data-tip="Ищет по названию канала и адресам потоков">
-                    <select id="group-filter" data-tip="Фильтр по категории плеера"><option value="">Все категории</option></select>
-                    <button id="channels-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
-                    <span id="channel-count" class="muted"></span>
-                </div>
-                <div class="filters">
-                    <input id="quick-exclude" class="wide-input" placeholder="Быстро убрать: названия через запятую или с новой строки" data-tip="Можно вставить сразу несколько названий">
-                    <button id="quick-exclude-btn" class="danger" data-tip="Исключить все вставленные каналы навсегда">Убрать</button>
+                <div class="list-toolbar">
+                    <div class="toolbar-row">
+                        <input id="search" type="search" placeholder="Поиск канала или URL…" data-tip="Ищет по названию канала и адресам потоков">
+                        <select id="group-filter" data-tip="Фильтр по категории плеера"><option value="">Все категории</option></select>
+                        <button id="channels-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
+                        <span id="channel-count" class="muted toolbar-count"></span>
+                    </div>
+                    <div class="toolbar-row">
+                        <input id="quick-exclude" class="wide-input" placeholder="Быстро убрать: названия через запятую" data-tip="Можно вставить сразу несколько названий">
+                        <button id="quick-exclude-btn" class="danger" data-tip="Исключить все вставленные каналы навсегда">Убрать</button>
+                    </div>
                 </div>
                 <div id="bulk-bar" class="bulk-bar hidden">
                     <label><input type="checkbox" id="select-all" data-tip="Отметить все видимые каналы"> Выбрать все видимые</label>
                     <span id="selected-count">0 выбрано</span>
-                    <button id="bulk-exclude" class="danger" data-tip="Исключить отмеченные каналы">Исключить выбранные</button>
+                    <button id="bulk-exclude" class="danger" data-tip="Исключить отмеченные каналы">Исключить</button>
                 </div>
-                <div id="channel-list" class="channel-list"></div>
+                <div id="channel-list" class="channel-list"><div class="empty-state">Загрузка каналов…</div></div>
                 <button id="load-more" class="secondary wide hidden" data-tip="Догрузить ещё каналы">Показать ещё</button>
             </section>
 
@@ -108,49 +110,60 @@
             </section>
 
             <section id="tab-streams" class="tab">
-                <div class="filters">
-                    <input id="stream-search" type="search" placeholder="Поиск: канал, URL, tvg-id…" data-tip="Ищет по названию, адресу и tvg-id">
-                    <select id="stream-status" data-tip="В плейлисте, живой, мёртвый, исключённый…"><option value="">Все статусы</option></select>
-                    <select id="stream-reason" data-tip="Причина отсева"><option value="">Все причины</option></select>
-                    <select id="stream-alive" data-tip="Только отвечающие или только мёртвые">
-                        <option value="">Живые и мёртвые</option>
-                        <option value="1">Только живые</option>
-                        <option value="0">Только мёртвые</option>
-                    </select>
-                    <select id="stream-source" data-tip="Из какого источника взят поток"><option value="">Все источники</option></select>
-                </div>
-                <div class="filters">
-                    <select id="stream-group" data-tip="Категория канала"><option value="">Все категории</option></select>
-                    <input id="stream-host" placeholder="Хост/домен…" data-tip="Например cdn.ngenix.net">
-                    <select id="stream-epg" data-tip="Есть ли у канала EPG">
-                        <option value="">EPG: все</option><option value="1">есть EPG</option><option value="0">без EPG</option>
-                    </select>
-                    <select id="stream-shift" data-tip="Поток со сдвигом времени или без">
-                        <option value="">Сдвиг: все</option><option value="1">со сдвигом</option><option value="0">без сдвига</option>
-                    </select>
-                    <select id="stream-ext" data-tip="Формат потока">
-                        <option value="">Тип: все</option><option value="m3u8">m3u8</option>
-                        <option value="ts">ts</option><option value="mp4">mp4</option><option value="other">другой</option>
-                    </select>
-                    <input id="stream-score" type="number" min="0" placeholder="score ≥" class="narrow-input" data-tip="Минимальная оценка RU-монитора">
-                    <select id="stream-sort" data-tip="Порядок результатов">
-                        <option value="name">По каналу</option><option value="status">По статусу</option>
-                        <option value="lastSeen">По дате</option><option value="score">По score</option>
-                    </select>
-                    <label class="inline-field" data-tip="Показывать все потоки канала вместе"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
-                    <button id="stream-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
-                    <button id="stream-reset" class="secondary" data-tip="Сбросить все фильтры">Сброс</button>
-                    <button id="stream-refresh" class="secondary" data-tip="Заново скачать состояние с GitHub">Обновить</button>
-                    <span id="stream-count" class="muted"></span>
+                <div class="list-toolbar">
+                    <div class="toolbar-row">
+                        <input id="stream-search" type="search" placeholder="Поиск: канал, URL, tvg-id…" data-tip="Ищет по названию, адресу и tvg-id">
+                        <select id="stream-sort" data-tip="Порядок результатов">
+                            <option value="name">По каналу</option><option value="status">По статусу</option>
+                            <option value="lastSeen">По дате</option><option value="score">По score</option>
+                        </select>
+                        <label class="inline-field" data-tip="Показывать все потоки канала вместе"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
+                        <button id="stream-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
+                        <span id="stream-count" class="muted toolbar-count"></span>
+                    </div>
+                    <details class="filter-panel">
+                        <summary>
+                            <span class="filter-title">Фильтры</span>
+                            <span id="stream-filter-count" class="badge hidden">0</span>
+                            <span class="filter-hint">статус, причина, источник, хост, EPG…</span>
+                        </summary>
+                        <div class="filter-grid">
+                            <select id="stream-status" data-tip="В плейлисте, живой, мёртвый, исключённый…"><option value="">Все статусы</option></select>
+                            <select id="stream-reason" data-tip="Причина отсева"><option value="">Все причины</option></select>
+                            <select id="stream-alive" data-tip="Только отвечающие или только мёртвые">
+                                <option value="">Живые и мёртвые</option>
+                                <option value="1">Только живые</option>
+                                <option value="0">Только мёртвые</option>
+                            </select>
+                            <select id="stream-source" data-tip="Из какого источника взят поток"><option value="">Все источники</option></select>
+                            <select id="stream-group" data-tip="Категория канала"><option value="">Все категории</option></select>
+                            <input id="stream-host" placeholder="Хост/домен…" data-tip="Например cdn.ngenix.net">
+                            <select id="stream-epg" data-tip="Есть ли у канала EPG">
+                                <option value="">EPG: все</option><option value="1">есть EPG</option><option value="0">без EPG</option>
+                            </select>
+                            <select id="stream-shift" data-tip="Поток со сдвигом времени или без">
+                                <option value="">Сдвиг: все</option><option value="1">со сдвигом</option><option value="0">без сдвига</option>
+                            </select>
+                            <select id="stream-ext" data-tip="Формат потока">
+                                <option value="">Тип: все</option><option value="m3u8">m3u8</option>
+                                <option value="ts">ts</option><option value="mp4">mp4</option><option value="other">другой</option>
+                            </select>
+                            <input id="stream-score" type="number" min="0" placeholder="score ≥" class="narrow-input" data-tip="Минимальная оценка RU-монитора">
+                        </div>
+                        <div class="toolbar-row filter-actions">
+                            <button id="stream-reset" class="secondary" data-tip="Сбросить все фильтры">Сброс</button>
+                            <button id="stream-refresh" class="secondary" data-tip="Заново скачать состояние с GitHub">Обновить данные</button>
+                        </div>
+                    </details>
                 </div>
                 <div id="stream-bulk" class="bulk-bar hidden">
                     <label><input type="checkbox" id="stream-select-all" data-tip="Отметить все видимые потоки"> Выбрать все видимые</label>
                     <span id="stream-selected-count">0 выбрано</span>
-                    <button id="stream-bulk-exclude" class="danger" data-tip="Добавить выбранные URL в исключения">Исключить URL</button>
+                    <button id="stream-bulk-exclude" class="danger" data-tip="Добавить выбранные URL в исключения">Исключить</button>
                     <button id="stream-bulk-probe" class="secondary" data-tip="Проверить до 20 выбранных потоков параллельно">Проверить</button>
-                    <button id="stream-bulk-force" class="secondary" data-tip="Вернуть выбранные потоки в плейлист">Вернуть в плейлист</button>
+                    <button id="stream-bulk-force" class="secondary" data-tip="Вернуть выбранные потоки в плейлист">Вернуть</button>
                 </div>
-                <div id="stream-list" class="channel-list"></div>
+                <div id="stream-list" class="channel-list"><div class="empty-state">Загрузка потоков…</div></div>
             </section>
 
             <section id="tab-settings" class="tab">
