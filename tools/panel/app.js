@@ -349,7 +349,7 @@ function renderChannelGroup(channel, index) {
     });
     const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
     const logo = state.overview?.panelSettings?.logoPreview !== false && channel.logo
-        ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" onerror="this.remove()">`
+        ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
     return `<details class="channel-row" data-group-id="${gid}">
         <summary><span class="chevron">▸</span>${checkbox}${logo}
