@@ -2,7 +2,6 @@ const state = {
     overview: null,
     channels: [],
     selected: new Set(),
-    limit: 300,
     streamGroups: [],
     streamItems: [],
     streamSelected: new Set(),
@@ -14,6 +13,7 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+const CHANNELS_LIMIT = 5000;
 
 async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -109,8 +109,10 @@ function toggleDraftList() {
 }
 
 async function applyDraft() {
-    if (!state.draft.length) return;
+    if (!state.draft.length || state.saving) return;
     if (!confirmAction(`Сохранить ${state.draft.length} действий?`)) return;
+    state.saving = true;
+    $('draft-save').disabled = true;
     try {
         const result = await api('/api/action', {
             method: 'POST',
@@ -126,6 +128,9 @@ async function applyDraft() {
         if (streamsVisible()) await loadStreams(true);
     } catch (error) {
         toast(error.message, 'error');
+    } finally {
+        state.saving = false;
+        $('draft-save').disabled = false;
     }
 }
 
@@ -147,8 +152,8 @@ function confirmAction(text) {
     return window.confirm(text);
 }
 
-async function refresh() {
-    if (state.draft.length) {
+async function refresh(force = false) {
+    if (!force && state.draft.length) {
         if (!confirmAction('Есть несохранённый черновик. Отменить его и обновить?')) return;
         state.draft = [];
         updateDraftBar();
@@ -178,7 +183,7 @@ function renderOverview() {
                 ? new Date(pending.time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
                 : '';
             $('pending-text').textContent =
-                `Сохранено, но не опубликовано: ${pending.actions.length} правок${when ? ` (${when})` : ''} — плейлист их ещё не видит`;
+                `Сохранено, но не опубликовано: ${pending.count ?? pending.actions.length} правок${when ? ` (${when})` : ''} — плейлист их ещё не видит`;
         }
     }
 
@@ -196,7 +201,7 @@ function renderOverview() {
 
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
         `<li><code>${escapeHtml(p)}</code>
-            <button class="small danger-ghost" data-tip="Снять блокировку с этого источника" onclick="unblockUrl('${escapeAttr(p)}')">×</button>
+            <button class="small danger-ghost" data-tip="Снять блокировку с этого источника" onclick="unblockUrl('${jsArg(p)}')">×</button>
         </li>`).join('') || '<li class="muted">Пусто</li>';
 
     const disabled = new Set(o.disabledSources || []);
@@ -204,7 +209,7 @@ function renderOverview() {
         <li>
             <span class="source-name">${escapeHtml(source)}</span>
             <button class="small ${disabled.has(source) ? 'primary' : 'danger-ghost'}"
-                onclick="toggleSource('${escapeAttr(source)}', ${disabled.has(source)})">
+                onclick="toggleSource('${jsArg(source)}', ${disabled.has(source)})">
                 ${disabled.has(source) ? 'Включить' : 'Отключить'}
             </button>
         </li>`).join('');
@@ -215,7 +220,7 @@ function renderOverview() {
             <span class="row-actions">
                 <button class="small secondary" ${index === 0 ? 'disabled' : ''} onclick="moveCategory(${index}, -1)">↑</button>
                 <button class="small secondary" ${index === o.categories.length - 1 ? 'disabled' : ''} onclick="moveCategory(${index}, 1)">↓</button>
-                <button class="small secondary" onclick="renameCategory('${escapeAttr(category)}')">Переименовать</button>
+                <button class="small secondary" onclick="renameCategory('${jsArg(category)}')">Переименовать</button>
             </span>
         </li>`).join('');
 
@@ -228,7 +233,7 @@ function renderOverview() {
     $('backup-list').innerHTML = o.backups.map((backup) => `
         <li><span>${escapeHtml(backup.name)}</span>
         <span class="muted">${escapeHtml(backup.time)}</span>
-        <button class="small secondary" onclick="restoreBackup('${escapeAttr(backup.name)}')">Восстановить</button></li>`).join('')
+        <button class="small secondary" onclick="restoreBackup('${jsArg(backup.name)}')">Восстановить</button></li>`).join('')
         || '<li class="muted">Пока пусто</li>';
 
     const counts = o.counts;
@@ -262,7 +267,7 @@ function renderSettings(o) {
 function paintLogoOverrides() {
     $('logo-override-list').innerHTML = Object.entries(state.settingsDraft.logoOverrides).map(([name, url]) => `
         <div class="edit-row"><span><strong>${escapeHtml(name)}</strong> → <span class="url">${escapeHtml(url)}</span></span>
-        <button class="small danger-ghost" onclick="removeLogoOverride('${escapeAttr(name)}')">Удалить</button></div>`).join('')
+        <button class="small danger-ghost" onclick="removeLogoOverride('${jsArg(name)}')">Удалить</button></div>`).join('')
         || '<div class="muted">Переопределений нет</div>';
 }
 
@@ -274,14 +279,14 @@ function removeLogoOverride(name) {
 function paintSchedule() {
     $('schedule-list').innerHTML = state.settingsDraft.schedule.map((time) => `
         <div class="edit-row"><span>${escapeHtml(time)} МСК</span>
-        <button class="small danger-ghost" onclick="removeSchedule('${escapeAttr(time)}')">Удалить</button></div>`).join('')
+        <button class="small danger-ghost" onclick="removeSchedule('${jsArg(time)}')">Удалить</button></div>`).join('')
         || '<div class="muted">Пока нет времён</div>';
 }
 
 function paintEpgExtras() {
     $('epg-extra-list').innerHTML = state.settingsDraft.epgExtras.map((url) => `
         <div class="edit-row"><span class="url">${escapeHtml(url)}</span>
-        <button class="small danger-ghost" onclick="removeEpgExtra('${escapeAttr(url)}')">Удалить</button></div>`).join('')
+        <button class="small danger-ghost" onclick="removeEpgExtra('${jsArg(url)}')">Удалить</button></div>`).join('')
         || '<div class="muted">Дополнительных источников нет</div>';
 }
 
@@ -333,19 +338,31 @@ function escapeHtml(value) {
 }
 
 function escapeAttr(value) {
-    return escapeHtml(value).replace(/\\/g, '\\\\');
+    return escapeHtml(value);
+}
+
+// Значение для вставки в JS-строку внутри HTML-атрибута (onclick="..."):
+// сначала экранируем для JS, затем для HTML, иначе кавычка в имени канала
+// ломает обработчик и позволяет внедрить код.
+function jsArg(value) {
+    return escapeHtml(String(value ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r/g, '\\r')
+        .replace(/\n/g, '\\n'));
 }
 
 async function loadChannels(reset = true) {
     if (reset) {
         state.channels = [];
-        state.limit = 5000;
         state.selected.clear();
     }
     const term = $('search').value.trim();
     const group = $('group-filter').value;
+    const seq = (state.channelsSeq = (state.channelsSeq || 0) + 1);
     try {
-        const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${state.limit}`);
+        const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${CHANNELS_LIMIT}`);
+        if (seq !== state.channelsSeq) return;
         state.channels = result.channels;
         state.channelsTotal = result.total;
         renderChannels(result.total);
@@ -397,13 +414,13 @@ function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls 
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
                 <div class="stream-actions">
-                    ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(url)}')`)}
-                    <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">${ICON_PLAY}</button>
+                    ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${jsArg(url)}')`)}
+                    <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(url)}')">${ICON_PLAY}</button>
                     ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                     ${menuButton([
-                        ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(url)}')`],
-                        ['Проверить', `probe('${escapeAttr(url)}')`],
-                        ['Сделать первым', `act('prefer', {name: '${escapeAttr(channelName)}', index: ${streamIndex + 1}})`],
+                        ['▶ Встроенный', `inlinePlay(this, '${jsArg(url)}')`],
+                        ['Проверить', `probe('${jsArg(url)}')`],
+                        ['Сделать первым', `act('prefer', {name: '${jsArg(channelName)}', index: ${streamIndex + 1}})`],
                     ])}
                 </div>
             </div>
@@ -423,12 +440,12 @@ function plural(count, forms) {
 
 function channelMenu(channel) {
     return menuButton([
-        ['Исключить канал', `act('exclude', {name: '${escapeAttr(channel.name)}'})`],
-        ['Вернуть в плейлист', `includeChannel('${escapeAttr(channel.name)}')`],
-        ['Слить с каналом', `mergeChannel('${escapeAttr(channel.name)}')`],
-        ['Переименовать', `renameChannel('${escapeAttr(channel.name)}')`],
-        ['Сменить категорию', `setCategory('${escapeAttr(channel.name)}')`],
-        ['Логотип…', `logoOverride('${escapeAttr(channel.name)}')`],
+        ['Исключить канал', `act('exclude', {name: '${jsArg(channel.name)}'})`],
+        ['Вернуть в плейлист', `includeChannel('${jsArg(channel.name)}')`],
+        ['Слить с каналом', `mergeChannel('${jsArg(channel.name)}')`],
+        ['Переименовать', `renameChannel('${jsArg(channel.name)}')`],
+        ['Сменить категорию', `setCategory('${jsArg(channel.name)}')`],
+        ['Логотип…', `logoOverride('${jsArg(channel.name)}')`],
     ]);
 }
 
@@ -442,7 +459,7 @@ function channelActions(channel, gid) {
     const multi = channel.streams.length > 1;
     return `<span class="row-actions">
         ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"') : ''}
-        ${multi ? iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
+        ${multi ? iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
         ${channelMenu(channel)}
     </span>`;
 }
@@ -503,7 +520,6 @@ function renderChannels(total) {
             ${byCategory.get(key).map(([channel, index]) => renderChannelGroup(channel, index)).join('')}
         </section>`).join('') || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('channel-list');
-    $('load-more').classList.toggle('hidden', state.channels.length >= total);
     updateBulk();
 }
 
@@ -553,7 +569,9 @@ async function loadStreams(force = false) {
             .some((id) => $(id).value)
     );
     try {
+        const seq = (state.streamsSeq = (state.streamsSeq || 0) + 1);
         const result = await api(`/api/streams?${streamQuery(force).toString()}`);
+        if (seq !== state.streamsSeq) return;
         state.streamGroups = result.groups || [];
         state.streamItems = result.items || [];
         state.streamOrigin = result.origin;
@@ -600,6 +618,10 @@ function renderStreams() {
     fillLazyBodies('stream-list');
     $('stream-bulk').classList.toggle('hidden', state.streamSelected.size === 0);
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+    const visible = visibleStreamUrls();
+    const selectAll = $('stream-select-all');
+    selectAll.checked = visible.length > 0 && visible.every((url) => state.streamSelected.has(url));
+    selectAll.indeterminate = !selectAll.checked && visible.some((url) => state.streamSelected.has(url));
     paintStreamFilterBadge();
 }
 
@@ -615,11 +637,11 @@ function groupMeta(group) {
 function groupActions(groupName) {
     return `<span class="summary-actions">
         ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
-        ${iconButton('Проверить все потоки', ICON_CHECK, 'probeGroup(event, this)')}
+        ${iconButton('Проверить потоки (до 60)', ICON_CHECK, 'probeGroup(event, this)')}
         ${menuButton([
-            ['Переименовать', `renameChannel('${escapeAttr(groupName)}')`],
-            ['Слить с каналом…', `mergeChannel('${escapeAttr(groupName)}')`],
-            ['Добавить псевдоним…', `aliasChannel('${escapeAttr(groupName)}')`],
+            ['Переименовать', `renameChannel('${jsArg(groupName)}')`],
+            ['Слить с каналом…', `mergeChannel('${jsArg(groupName)}')`],
+            ['Добавить псевдоним…', `aliasChannel('${jsArg(groupName)}')`],
         ])}
     </span>`;
 }
@@ -664,7 +686,7 @@ function renderStreamGroup(group, index) {
     });
     const base = variantBase(group.name, state.streamNames || new Set());
     const hint = base
-        ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${escapeAttr(group.name)}', '${escapeAttr(base)}')">→ ${escapeHtml(base)}</button>`
+        ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
         : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${hint}
@@ -678,6 +700,7 @@ function renderStreamGroup(group, index) {
 
 function renderStreamRow(stream) {
     const probe = state.probeResults[stream.url];
+    const vlcAvailable = Boolean(state.overview?.players?.vlc);
     const probeLine = probe
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
@@ -699,16 +722,16 @@ function renderStreamRow(stream) {
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
                 <div class="stream-actions">
-                    ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(stream.url)}')`)}
-                    <button class="icon-btn" type="button" data-tip="Открыть поток в VLC" onclick="openVlc('${escapeAttr(stream.url)}')">${ICON_PLAY}</button>
+                    ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${jsArg(stream.url)}')`)}
+                    <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(stream.url)}')">${ICON_PLAY}</button>
                     ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                     ${menuButton([
-                        ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(stream.url)}')`],
-                        ['Проверить', `probeOne('${escapeAttr(stream.url)}')`],
-                        ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(stream.url)}'], name: '${escapeAttr(stream.name)}'})`]]),
-                        ['Сделать первым', `streamAct('prefer', {url: '${escapeAttr(stream.url)}', name: '${escapeAttr(stream.name)}'})`],
-                        ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${escapeAttr(stream.url)}']})`]]),
-                        ['Блок источника', `blockHost('${escapeAttr(stream.url)}')`],
+                        ['▶ Встроенный', `inlinePlay(this, '${jsArg(stream.url)}')`],
+                        ['Проверить', `probeOne('${jsArg(stream.url)}')`],
+                        ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(stream.url)}'], name: '${jsArg(stream.name)}'})`]]),
+                        ['Сделать первым', `streamAct('prefer', {url: '${jsArg(stream.url)}', name: '${jsArg(stream.name)}'})`],
+                        ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(stream.url)}']})`]]),
+                        ['Блок источника', `blockHost('${jsArg(stream.url)}')`],
                     ])}
                 </div>
             </div>
@@ -776,7 +799,10 @@ function bindStreamDrag() {
         if (targetIndex < 0) return;
         order.splice(targetIndex + (after ? 1 : 0), 0, state.dragRow);
         if (order.every((child, index) => child === current[index])) return;
-        order.forEach((child) => container.appendChild(child));
+        // Двигаем только перетаскиваемый элемент: массовая перестановка
+        // узлов во время drag может оборвать само перетаскивание.
+        const position = order.indexOf(state.dragRow);
+        container.insertBefore(state.dragRow, order[position + 1] || null);
         const hint = state.dragRow.closest('.compare-slot')?.querySelector('.order-hint');
         if (hint) hint.classList.remove('hidden');
     });
@@ -796,9 +822,18 @@ function queueRowOrder() {
     const urls = [...item.parentElement.children]
         .filter((child) => child.dataset && child.dataset.url)
         .map((child) => child.dataset.url);
+    renumberCompareCells(item.parentElement);
     if (urls.length > 1) {
         streamAct('reorder-streams', { urls });
     }
+}
+
+function renumberCompareCells(container) {
+    if (!container?.classList.contains('compare-grid')) return;
+    [...container.querySelectorAll('.compare-cell')].forEach((cell, index) => {
+        const pill = cell.querySelector('.compare-meta .pill');
+        if (pill) pill.textContent = `#${index + 1}`;
+    });
 }
 
 function saveCompareOrder(button) {
@@ -819,6 +854,7 @@ function moveStreamTop(button) {
             .map((child) => child.dataset.url),
     ];
     container.insertBefore(item, container.firstElementChild);
+    renumberCompareCells(container);
     if (urls.length > 1) streamAct('reorder-streams', { urls });
 }
 
@@ -840,7 +876,7 @@ function unblockUrl(pattern) {
 
 function bindExpand(buttonId, listId) {
     $(buttonId).addEventListener('click', () => {
-        const items = [...$(listId).querySelectorAll('details.stream-group')];
+        const items = [...$(listId).querySelectorAll('details.channel-row, details.stream-group')];
         const expand = items.some((item) => !item.open);
         items.forEach((item) => { item.open = expand; });
         $(buttonId).textContent = expand ? 'Свернуть все' : 'Развернуть все';
@@ -852,7 +888,6 @@ async function probeOne(url) {
         const result = await api('/api/probe', { method: 'POST', body: JSON.stringify({ url }) });
         state.probeResults[url] = result;
         updateProbeLine(url, result);
-        renderStreams();
     } catch (error) {
         toast(error.message, 'error');
     }
@@ -864,10 +899,12 @@ async function probeSelected() {
     toast(`Проверяю ${urls.length}…`, 'info');
     try {
         const result = await api('/api/probe-batch', { method: 'POST', body: JSON.stringify({ urls }) });
-        result.results.forEach((item) => { state.probeResults[item.url] = item; });
+        result.results.forEach((item) => {
+            state.probeResults[item.url] = item;
+            updateProbeLine(item.url, item);
+        });
         const alive = result.results.filter((item) => item.ok).length;
         toast(`Отвечают ${alive} из ${result.results.length}`, alive ? 'ok' : 'error');
-        renderStreams();
     } catch (error) {
         toast(error.message, 'error');
     }
@@ -1001,14 +1038,14 @@ function renderCompare(slot, urls, meta) {
                         </label>
                         <button class="small secondary sound-btn" type="button" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
                         <button class="small secondary" type="button" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Заново</button>
-                        <button class="small secondary" type="button" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                        <button class="small secondary" type="button" ${state.overview?.players?.vlc ? 'data-tip="Открыть в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(url)}')">▶ VLC</button>
                         ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                         ${menuButton([
-                            ['Проверить', `probeOne('${escapeAttr(url)}')`],
-                            ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(url)}']})`]]),
-                            ['Сделать первым', `streamAct('prefer', {url: '${escapeAttr(url)}'})`],
-                            ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${escapeAttr(url)}']})`]]),
-                            ['Блок источника', `blockHost('${escapeAttr(url)}')`],
+                            ['Проверить', `probeOne('${jsArg(url)}')`],
+                            ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(url)}']})`]]),
+                            ['Сделать первым', `streamAct('prefer', {url: '${jsArg(url)}'})`],
+                            ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(url)}']})`]]),
+                            ['Блок источника', `blockHost('${jsArg(url)}')`],
                         ])}
                     </div>
                 </div>`;
@@ -1417,8 +1454,7 @@ function bind() {
     });
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
-    $('load-more').addEventListener('click', () => { state.limit += 150; loadChannels(false); });
-    $('btn-refresh').addEventListener('click', refresh);
+    $('btn-refresh').addEventListener('click', () => refresh());
     $('btn-undo').addEventListener('click', async () => {
         if (state.draft.length) {
             if (!confirmAction('В черновике есть изменения. Отменить черновик?')) return;
@@ -1489,7 +1525,7 @@ function bind() {
                         `Итог: ${last}\n\n` + result.tail.join('\n');
                     toast(result.ok ? 'Сборка завершена' : 'Сборка с ошибкой', result.ok ? 'ok' : 'error');
                     if (result.ok) {
-                        refresh();
+                        refresh(true);
                         if (streamsVisible()) loadStreams(true);
                     }
                 })
@@ -1502,7 +1538,7 @@ function bind() {
         if (message === null) return;
         if (confirmAction('Опубликовать изменения на GitHub?')) {
             api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) })
-                .then((result) => { toast(result.message, 'ok'); refresh(); })
+                .then((result) => { toast(result.message, 'ok'); refresh(true); })
                 .catch((error) => toast(error.message, 'error'));
         }
     });

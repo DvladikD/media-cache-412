@@ -99,9 +99,16 @@ def fetch_playlist(force: bool = False) -> dict:
             return _playlist_cache
         settings = load_settings()
         url = playlist_url(settings)
-        request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urlopen(request, timeout=90) as response:
-            text = response.read().decode('utf-8', errors='replace')
+        try:
+            request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urlopen(request, timeout=90) as response:
+                text = response.read().decode('utf-8', errors='replace')
+        except Exception:  # noqa: BLE001
+            # GitHub недоступен — показываем последнюю локальную сборку.
+            local = ROOT / 'output' / 'playlist.m3u'
+            if not local.exists():
+                raise
+            text = local.read_text(encoding='utf-8', errors='replace')
         channels: list[dict] = []
         current: dict | None = None
         header = text.splitlines()[1] if len(text.splitlines()) > 1 else ''
@@ -407,13 +414,17 @@ def append_journal(
         handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
 
 
-def mark_pending(actions: list[str]) -> None:
-    """Запоминает, что настройки изменены, но плейлист ещё не пересобран."""
+def mark_pending(actions: list[str], count: int | None = None) -> None:
+    """Запоминает, что настройки изменены, но плейлист ещё не опубликован заново."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     previous = read_pending() or {}
     merged = list(dict.fromkeys([*(previous.get('actions') or []), *actions]))
+    total = int(previous.get('count') or 0) + (count if count is not None else len(actions))
     PENDING_PATH.write_text(
-        json.dumps({'time': datetime.now(timezone.utc).isoformat(), 'actions': merged}, ensure_ascii=False),
+        json.dumps(
+            {'time': datetime.now(timezone.utc).isoformat(), 'actions': merged, 'count': total},
+            ensure_ascii=False,
+        ),
         encoding='utf-8',
     )
 
@@ -429,6 +440,12 @@ def read_pending() -> dict | None:
 
 def clear_pending() -> None:
     PENDING_PATH.unlink(missing_ok=True)
+
+
+def invalidate_caches() -> None:
+    """Сбрасывает кэши плейлиста и потоков после изменений файлов."""
+    _playlist_cache.update({'at': 0.0})
+    _streams_cache.update({'at': 0.0})
 
 
 def read_journal_entries() -> list[dict]:
@@ -931,9 +948,10 @@ def write_schedule(times: list[str]) -> None:
     backup = backup_file(UPDATE_WORKFLOW, 'schedule')
     UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
     append_journal('schedule', {'times': times}, backup)
+    mark_pending(['schedule'])
 
 
-_batch_lock = threading.Lock()
+_batch_lock = threading.RLock()
 
 
 def apply_batch(actions: list[dict]) -> str:
@@ -1018,23 +1036,28 @@ def settings_payload(settings: dict) -> dict:
 
 def probe_url(url: str) -> dict:
     started = time.time()
-    try:
-        request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-        with urlopen(request, timeout=15) as response:
-            chunk = response.read(256)
-        return {
-            'ok': bool(chunk),
-            'status': response.status,
-            'ms': round((time.time() - started) * 1000),
-            'contentType': response.headers.get('Content-Type', ''),
-        }
-    except Exception as error:  # noqa: BLE001
-        return {
-            'ok': False,
-            'status': type(error).__name__,
-            'ms': round((time.time() - started) * 1000),
-            'error': str(error)[:200],
-        }
+    last_error: Exception | None = None
+    for attempt in range(2):
+        try:
+            request = Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': '*/*'})
+            with urlopen(request, timeout=20) as response:
+                chunk = response.read(256)
+            return {
+                'ok': bool(chunk),
+                'status': response.status,
+                'ms': round((time.time() - started) * 1000),
+                'contentType': response.headers.get('Content-Type', ''),
+            }
+        except Exception as error:  # noqa: BLE001
+            last_error = error
+            if attempt == 0:
+                time.sleep(1)
+    return {
+        'ok': False,
+        'status': type(last_error).__name__,
+        'ms': round((time.time() - started) * 1000),
+        'error': str(last_error)[:200],
+    }
 
 
 def preview_url(url: str, player: str) -> str:
@@ -1095,6 +1118,8 @@ class PanelHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length') or 0)
         if not length:
             return {}
+        if length > 10_000_000:
+            raise ValueError('Слишком большой запрос')
         return json.loads(self.rfile.read(length).decode('utf-8'))
 
     def do_GET(self) -> None:  # noqa: N802
@@ -1371,30 +1396,42 @@ class PanelHandler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             if parsed.path == '/api/action':
-                if body.get('type') == 'apply-batch':
-                    message = apply_batch(body.get('actions') or [])
-                else:
-                    message = apply_action(body)
+                with _batch_lock:
+                    if body.get('type') == 'apply-batch':
+                        message = apply_batch(body.get('actions') or [])
+                    else:
+                        message = apply_action(body)
+                invalidate_caches()
                 self._json(200, {'ok': True, 'message': message})
                 return
             if parsed.path == '/api/build':
-                self._json(200, run_build(bool(body.get('noProbe', True))))
+                result = run_build(bool(body.get('noProbe', True)))
+                invalidate_caches()
+                self._json(200, result)
                 return
             if parsed.path == '/api/publish':
-                self._json(200, {'ok': True, 'message': publish(str(body.get('message', '')))})
+                message = publish(str(body.get('message', '')))
+                invalidate_caches()
+                self._json(200, {'ok': True, 'message': message})
                 return
             if parsed.path == '/api/undo':
-                self._json(200, {'ok': True, 'message': undo_last()})
+                message = undo_last()
+                invalidate_caches()
+                self._json(200, {'ok': True, 'message': message})
                 return
             if parsed.path == '/api/restore':
                 name = str(body.get('name', ''))
+                if not name or Path(name).name != name:
+                    raise ValueError('Неверное имя бэкапа')
                 backup = BACKUP_DIR / name
-                if not backup.exists():
+                if not backup.is_file():
                     raise ValueError('Бэкап не найден')
                 target = backup_target(name)
                 backup_file(target, 'restore')
                 shutil.copy2(backup, target)
                 append_journal('restore', {'backup': name}, '')
+                invalidate_caches()
+                mark_pending(['restore'])
                 self._json(200, {'ok': True, 'message': f'Восстановлено: {name}'})
                 return
             if parsed.path == '/api/probe':
