@@ -9,6 +9,7 @@ const state = {
     probeResults: {},
     streamOrigin: '',
     dragRow: null,
+    draft: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -33,17 +34,62 @@ function toast(message, kind = 'info') {
     toast.timer = setTimeout(() => node.classList.add('hidden'), 4000);
 }
 
-async function act(type, payload = {}) {
+const ACTION_LABELS = {
+    exclude: 'исключение', include: 'возврат', merge: 'слияние', rename: 'переименование',
+    category: 'категория', prefer: 'поток первым', 'block-url': 'блокировка',
+    'unblock-url': 'снятие блокировки', 'force-include': 'возврат URL',
+    'exclude-url': 'исключение URL', 'soft-exclude-url': 'скрыть поток',
+    'soft-include-url': 'вернуть поток', 'reorder-streams': 'порядок потоков',
+    'logo-override': 'логотип', 'source-toggle': 'источник',
+    'category-create': 'новая категория', 'category-rename': 'переименование категории',
+    'category-order': 'порядок категорий', 'settings-update': 'расписание',
+    'settings-update-epg': 'EPG', 'settings-update-logos': 'логотипы',
+};
+
+function queueAction(type, payload = {}) {
+    state.draft.push({ type, payload, label: ACTION_LABELS[type] || type });
+    updateDraftBar();
+    toast(`В черновик: ${ACTION_LABELS[type] || type}`, 'info');
+}
+
+function act(type, payload = {}) {
+    queueAction(type, payload);
+}
+
+function updateDraftBar() {
+    const bar = $('draft-bar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', state.draft.length === 0);
+    $('draft-summary').textContent = `${state.draft.length} ${plural(state.draft.length, ['действие', 'действия', 'действий'])} в черновике`;
+    $('draft-labels').textContent = state.draft.slice(-4).map((item) => item.label).join(' · ');
+}
+
+async function applyDraft() {
+    if (!state.draft.length) return;
+    if (!confirmAction(`Сохранить ${state.draft.length} действий?`)) return;
     try {
         const result = await api('/api/action', {
             method: 'POST',
-            body: JSON.stringify({ type, ...payload }),
+            body: JSON.stringify({
+                type: 'apply-batch',
+                actions: state.draft.map(({ type, payload }) => ({ type, ...payload })),
+            }),
         });
         toast(result.message, 'ok');
+        state.draft = [];
+        updateDraftBar();
         await refresh();
     } catch (error) {
         toast(error.message, 'error');
     }
+}
+
+function cancelDraft() {
+    if (!state.draft.length) return;
+    if (!confirmAction('Отменить все изменения черновика?')) return;
+    state.draft = [];
+    updateDraftBar();
+    refresh();
 }
 
 function confirmAction(text) {
@@ -51,13 +97,18 @@ function confirmAction(text) {
 }
 
 async function refresh() {
+    if (state.draft.length) {
+        if (!confirmAction('Есть несохранённый черновик. Отменить его и обновить?')) return;
+        state.draft = [];
+        updateDraftBar();
+    }
     try {
         state.overview = await api('/api/overview');
         renderOverview();
     } catch (error) {
         toast(`Обзор: ${error.message}`, 'error');
     }
-    await Promise.all([loadChannels(), ]);
+    await Promise.all([loadChannels()]);
 }
 
 function renderOverview() {
@@ -262,6 +313,7 @@ function menuButton(items) {
 }
 
 function toggleMenu(event, button) {
+    event.preventDefault();
     event.stopPropagation();
     const list = button.nextElementSibling;
     const wasHidden = list.classList.contains('hidden');
@@ -271,8 +323,8 @@ function toggleMenu(event, button) {
 
 function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls = []) {
     const soft = softUrls.includes(url);
-    return `<div class="stream-row" data-url="${escapeAttr(url)}">
-        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
+    return `<div class="stream-row" draggable="true" data-url="${escapeAttr(url)}">
+        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
         <label class="switch" data-tip="${soft ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${soft ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
         </label>
@@ -323,7 +375,7 @@ function logoOverride(name) {
 function channelActions(channel, gid) {
     const multi = channel.streams.length > 1;
     return `<span class="row-actions">
-        ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(this, '${gid}')`) : ''}
+        ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`) : ''}
         ${multi ? iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
         ${channelMenu(channel)}
     </span>`;
@@ -390,7 +442,7 @@ function renderChannels(total) {
 }
 
 function updateBulk() {
-    $('bulk-bar').classList.toggle('hidden', state.channels.length === 0);
+    $('bulk-bar').classList.toggle('hidden', state.selected.size === 0);
     $('selected-count').textContent = `${state.selected.size} выбрано`;
 }
 
@@ -479,7 +531,7 @@ function renderStreams() {
         : state.streamItems.map(renderStreamRow).join('');
     $('stream-list').innerHTML = rows || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('stream-list');
-    $('stream-bulk').classList.toggle('hidden', !visibleStreamUrls().length);
+    $('stream-bulk').classList.toggle('hidden', state.streamSelected.size === 0);
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
     paintStreamFilterBadge();
 }
@@ -495,12 +547,14 @@ function groupMeta(group) {
 
 function groupActions() {
     return `<span class="summary-actions">
-        ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(this)')}
+        ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)')}
         ${iconButton('Проверить все потоки', ICON_CHECK, 'probeGroup(event, this)')}
     </span>`;
 }
 
-function toggleGroupView(button, gid) {
+function toggleGroupView(event, button, gid) {
+    event?.preventDefault();
+    event?.stopPropagation();
     const group = gid
         ? document.querySelector(`[data-group-id="${gid}"]`)
         : button.closest('[data-group-id]');
@@ -550,8 +604,8 @@ function renderStreamRow(stream) {
     const probeLine = probe
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
-    return `<div class="stream-row" data-url="${escapeAttr(stream.url)}">
-        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
+    return `<div class="stream-row" draggable="true" data-url="${escapeAttr(stream.url)}">
+        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
         <label class="switch" data-tip="${stream.softExcluded ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.softExcluded ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
         </label>
@@ -599,17 +653,23 @@ function fillLazyBody(body) {
 }
 
 function toggleStreamInclude(checkbox) {
-    streamAct(checkbox.checked ? 'soft-include-url' : 'soft-exclude-url', {
+    act(checkbox.checked ? 'soft-include-url' : 'soft-exclude-url', {
         urls: [checkbox.dataset.url],
     });
+    checkbox.closest('.switch')?.setAttribute(
+        'data-tip', checkbox.checked ? 'Будет включён после сохранения' : 'Будет выключен после сохранения'
+    );
 }
 
 function bindStreamDrag() {
     document.addEventListener('dragstart', (event) => {
-        const handle = event.target.closest('.drag-handle');
-        if (!handle) return;
-        const item = handle.closest('.stream-row, .compare-cell');
+        const item = event.target.closest('.stream-row, .compare-cell');
         if (!item) return;
+        // Тянем за строку целиком, но не за кнопки, ползунки, ссылки и видео.
+        if (event.target.closest('button, input, a, select, label, video, .menu-list')) {
+            event.preventDefault();
+            return;
+        }
         if (item.classList.contains('stream-row') && !item.closest('.stream-group, .channel-row')) {
             event.preventDefault();
             return;
@@ -641,16 +701,10 @@ function bindStreamDrag() {
     });
 }
 
-async function streamAct(type, payload) {
-    try {
-        const result = await api('/api/action', {
-            method: 'POST',
-            body: JSON.stringify({ type, ...payload }),
-        });
-        toast(result.message, 'ok');
-        await Promise.all([refresh(), loadStreams()]);
-    } catch (error) {
-        toast(error.message, 'error');
+function streamAct(type, payload) {
+    act(type, payload);
+    if (type === 'reorder-streams') {
+        toast('Порядок потоков добавлен в черновик', 'info');
     }
 }
 
@@ -737,6 +791,7 @@ function closeCompare(slot) {
 }
 
 function groupEntry(event, target) {
+    event?.preventDefault();
     event?.stopPropagation();
     if (typeof target === 'string') {
         return {
@@ -786,7 +841,7 @@ function renderCompare(slot, urls, meta) {
             ${urls.map((url, index) => {
                 const info = meta[url] || {};
                 return `
-                <div class="compare-cell" data-url="${escapeAttr(url)}" data-state="loading">
+                <div class="compare-cell" draggable="true" data-url="${escapeAttr(url)}" data-state="loading">
                     <div class="compare-meta">
                         <span class="pill">#${index + 1}</span>
                         ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
@@ -794,7 +849,7 @@ function renderCompare(slot, urls, meta) {
                         ${!info.inPlaylist && info.reasonLabel ? `<span class="pill muted-pill">${escapeHtml(info.reasonLabel)}</span>` : ''}
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
-                        <span class="drag-handle" draggable="true" data-tip="Перетащите, чтобы изменить порядок потока">⋮⋮</span>
+                        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
                     </div>
                     <video controls playsinline muted autoplay></video>
                     <div class="compare-status-line">
@@ -991,6 +1046,10 @@ function bindStreams() {
         }
     });
     $('stream-bulk-probe').addEventListener('click', probeSelected);
+    $('stream-bulk-clear').addEventListener('click', () => {
+        state.streamSelected.clear();
+        renderStreams();
+    });
 }
 
 function includeChannel(name) {
@@ -1029,8 +1088,18 @@ function toggleSource(source, enable) {
     act('source-toggle', { source, enabled: enable });
 }
 
-function restoreBackup(name) {
-    if (confirmAction(`Восстановить бэкап ${name}?`)) act('restore', { name });
+async function restoreBackup(name) {
+    if (!confirmAction(`Восстановить бэкап ${name}?`)) return;
+    try {
+        const result = await api('/api/restore', {
+            method: 'POST',
+            body: JSON.stringify({ name }),
+        });
+        toast(result.message, 'ok');
+        await refresh();
+    } catch (error) {
+        toast(error.message, 'error');
+    }
 }
 
 function probe(url) {
@@ -1140,6 +1209,8 @@ function bindSettings() {
 }
 
 function bind() {
+    $('draft-save').addEventListener('click', applyDraft);
+    $('draft-cancel').addEventListener('click', cancelDraft);
     bindSettings();
     document.querySelectorAll('.tabs button').forEach((button) => {
         button.addEventListener('click', () => {
@@ -1185,7 +1256,23 @@ function bind() {
     $('group-filter').addEventListener('change', () => loadChannels());
     $('load-more').addEventListener('click', () => { state.limit += 150; loadChannels(false); });
     $('btn-refresh').addEventListener('click', refresh);
-    $('btn-undo').addEventListener('click', () => act('undo'));
+    $('btn-undo').addEventListener('click', async () => {
+        if (state.draft.length) {
+            if (!confirmAction('В черновике есть изменения. Отменить черновик?')) return;
+            state.draft = [];
+            updateDraftBar();
+        }
+        try {
+            const result = await api('/api/action', {
+                method: 'POST',
+                body: JSON.stringify({ type: 'undo' }),
+            });
+            toast(result.message, 'ok');
+            await refresh();
+        } catch (error) {
+            toast(error.message, 'error');
+        }
+    });
     $('select-all').addEventListener('change', (event) => {
         state.channels.forEach((channel) => event.target.checked
             ? state.selected.add(channel.name)
@@ -1205,13 +1292,23 @@ function bind() {
             act('exclude', { names: [...state.selected] });
         }
     });
+    $('bulk-clear').addEventListener('click', () => {
+        state.selected.clear();
+        renderChannels(state.channelsTotal ?? state.channels.length);
+    });
     $('create-category').addEventListener('click', () => {
         const name = $('new-category').value.trim();
-        if (name) act('category-create', { name }).then(() => { $('new-category').value = ''; });
+        if (name) {
+            act('category-create', { name });
+            $('new-category').value = '';
+        }
     });
     $('block-url').addEventListener('click', () => {
         const pattern = $('block-pattern').value.trim();
-        if (pattern) act('block-url', { pattern }).then(() => { $('block-pattern').value = ''; });
+        if (pattern) {
+            act('block-url', { pattern });
+            $('block-pattern').value = '';
+        }
     });
     $('export-mode').addEventListener('change', updateExportLink);
     $('export-category').addEventListener('change', updateExportLink);

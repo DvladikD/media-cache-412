@@ -72,7 +72,12 @@ def log(message: str) -> None:
     print(f'[panel {datetime.now():%H:%M:%S}] {message}', flush=True)
 
 
+_batch: dict | None = None
+
+
 def load_settings() -> dict:
+    if _batch is not None and _batch.get('settings') is not None:
+        return _batch['settings']
     return json.loads(SETTINGS_PATH.read_text(encoding='utf-8'))
 
 
@@ -385,7 +390,9 @@ def backup_target(name: str) -> Path:
     return ROOT / 'config' / 'disabled_sources.txt'
 
 
-def append_journal(action: str, payload: dict, backup: str) -> None:
+def append_journal(
+    action: str, payload: dict, backup: str, extra_backups: list[str] | None = None
+) -> None:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     entry = {
         'time': datetime.now(timezone.utc).isoformat(),
@@ -393,6 +400,8 @@ def append_journal(action: str, payload: dict, backup: str) -> None:
         'payload': payload,
         'backup': backup,
     }
+    if extra_backups:
+        entry['extraBackups'] = extra_backups
     with JOURNAL_PATH.open('a', encoding='utf-8') as handle:
         handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
 
@@ -419,12 +428,13 @@ def undo_last() -> str:
     )
     if entry is None:
         raise ValueError('Нет правок для отмены')
-    backup = BACKUP_DIR / entry['backup']
-    if not backup.exists():
-        raise ValueError('Бэкап не найден')
-    target = backup_target(entry['backup'])
-    backup_file(target, 'undo')
-    shutil.copy2(backup, target)
+    for name in [entry['backup'], *entry.get('extraBackups', [])]:
+        backup = BACKUP_DIR / name
+        if not backup.exists():
+            raise ValueError(f'Бэкап не найден: {name}')
+        target = backup_target(name)
+        backup_file(target, 'undo')
+        shutil.copy2(backup, target)
     entry['undone'] = True
     JOURNAL_PATH.write_text(
         '\n'.join(json.dumps(item, ensure_ascii=False) for item in entries) + '\n',
@@ -444,6 +454,9 @@ def run_selftest() -> tuple[bool, str]:
 
 
 def save_settings(settings: dict, action: str, payload: dict) -> str:
+    if _batch is not None:
+        _batch['entries'].append({'action': action, 'payload': payload})
+        return ''
     backup = backup_file(SETTINGS_PATH, action)
     text = json.dumps(settings, ensure_ascii=False, indent=2) + '\n'
     SETTINGS_PATH.write_text(text, encoding='utf-8')
@@ -456,6 +469,11 @@ def save_settings(settings: dict, action: str, payload: dict) -> str:
 
 
 def save_text(path: Path, text: str, action: str, payload: dict) -> str:
+    if _batch is not None:
+        if path.name == 'disabled_sources.txt':
+            _batch['disabled'] = text
+        _batch['entries'].append({'action': action, 'payload': payload})
+        return ''
     backup = backup_file(path, action)
     path.write_text(text, encoding='utf-8')
     append_journal(action, payload, backup)
@@ -548,7 +566,13 @@ def apply_action(body: dict) -> str:
         name = str(body.get('name', '')).strip()
         if not name:
             raise ValueError('Нужно имя категории')
-        unique_append(settings.setdefault('category_order', []), name)
+        order = settings.setdefault('category_order', [])
+        if name not in order:
+            # «Разное» должна оставаться последней категорией.
+            if 'Разное' in order:
+                order.insert(order.index('Разное'), name)
+            else:
+                order.append(name)
         save_settings(settings, action, {'name': name})
         return f'Категория создана: {name}'
 
@@ -867,9 +891,69 @@ def write_schedule(times: list[str]) -> None:
     pattern = re.compile(
         re.escape(SCHEDULE_START) + r'.*?' + re.escape(SCHEDULE_END), re.S
     )
+    if _batch is not None:
+        _batch['schedule'] = times
+        _batch['entries'].append({'action': 'schedule', 'payload': {'times': times}})
+        return
     backup = backup_file(UPDATE_WORKFLOW, 'schedule')
     UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
     append_journal('schedule', {'times': times}, backup)
+
+
+def apply_batch(actions: list[dict]) -> str:
+    """Применяет все действия к одной копии настроек и сохраняет один раз."""
+    global _batch
+    actions = [item for item in actions if isinstance(item, dict) and item.get('type')]
+    if not actions:
+        raise ValueError('Пустой черновик')
+    _batch = {
+        'settings': json.loads(SETTINGS_PATH.read_text(encoding='utf-8')),
+        'entries': [],
+        'schedule': None,
+        'disabled': None,
+        'messages': [],
+    }
+    try:
+        for item in actions:
+            _batch['messages'].append(apply_action(dict(item)))
+        entries = _batch['entries']
+        settings = _batch['settings']
+        backup = backup_file(SETTINGS_PATH, 'batch')
+        SETTINGS_PATH.write_text(
+            json.dumps(settings, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
+        )
+        ok, summary = run_selftest()
+        if not ok:
+            shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+            raise ValueError(f'selftest не прошёл, изменения отменены: {summary}')
+        extras: list[str] = []
+        if _batch['schedule'] is not None:
+            times = _batch['schedule']
+            text = UPDATE_WORKFLOW.read_text(encoding='utf-8')
+            block = '\n'.join([
+                SCHEDULE_START,
+                f'    # {", ".join(times)} МСК (UTC+3)',
+                *[f'    {line}' for line in cron_lines(times)],
+                f'    {SCHEDULE_END}',
+            ])
+            pattern = re.compile(
+                re.escape(SCHEDULE_START) + r'.*?' + re.escape(SCHEDULE_END), re.S
+            )
+            extras.append(backup_file(UPDATE_WORKFLOW, 'batch-schedule'))
+            UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
+        if _batch['disabled'] is not None:
+            disabled_path = ROOT / 'config' / 'disabled_sources.txt'
+            extras.append(backup_file(disabled_path, 'batch-source'))
+            disabled_path.write_text(_batch['disabled'], encoding='utf-8')
+        append_journal(
+            'batch',
+            {'actions': entries, 'messages': _batch['messages']},
+            backup,
+            extras,
+        )
+        return f'Сохранено действий: {len(entries)}'
+    finally:
+        _batch = None
 
 
 def settings_payload(settings: dict) -> dict:
@@ -1242,7 +1326,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             if parsed.path == '/api/action':
-                message = apply_action(body)
+                if body.get('type') == 'apply-batch':
+                    message = apply_batch(body.get('actions') or [])
+                else:
+                    message = apply_action(body)
                 self._json(200, {'ok': True, 'message': message})
                 return
             if parsed.path == '/api/build':

@@ -334,10 +334,33 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     letter-spacing: -2px;
     user-select: none;
     cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    width: 20px;
+    min-height: 26px;
 }
 .drag-handle:active { cursor: grabbing; }
-.stream-row .drag-handle { margin-top: 5px; }
-.compare-cell .drag-handle { margin-top: 0; }
+.stream-row[draggable="true"],
+.compare-cell[draggable="true"] { cursor: grab; }
+.stream-row[draggable="true"]:active,
+.compare-cell[draggable="true"]:active { cursor: grabbing; }
+
+.draft-bar {
+    position: sticky;
+    top: 49px;
+    z-index: 30;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    background: #182235;
+    border-bottom: 1px solid var(--accent);
+    font-size: 12.5px;
+}
+.draft-actions { margin-left: auto; display: flex; gap: 6px; }
 
 /* ── Shell ──────────────────────────────────────────────── */
 .app { display: flex; min-height: 100vh; }

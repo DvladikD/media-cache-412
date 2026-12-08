@@ -51,6 +51,15 @@
             </div>
         </header>
 
+        <div id="draft-bar" class="draft-bar hidden">
+            <span id="draft-summary">0 действий в черновике</span>
+            <span id="draft-labels" class="muted"></span>
+            <span class="draft-actions">
+                <button id="draft-save" class="primary" data-tip="Применить все действия одним сохранением">Сохранить</button>
+                <button id="draft-cancel" class="secondary" data-tip="Отменить весь черновик">Отменить</button>
+            </span>
+        </div>
+
         <main>
             <section id="tab-channels" class="tab active">
                 <div class="list-toolbar">
@@ -69,6 +78,7 @@
                     <label><input type="checkbox" id="select-all" data-tip="Отметить все видимые каналы"> Выбрать все видимые</label>
                     <span id="selected-count">0 выбрано</span>
                     <button id="bulk-exclude" class="danger" data-tip="Исключить отмеченные каналы">Исключить</button>
+                    <button id="bulk-clear" class="secondary" data-tip="Снять выбор">Снять</button>
                 </div>
                 <div id="channel-list" class="channel-list"><div class="empty-state">Загрузка каналов…</div></div>
                 <button id="load-more" class="secondary wide hidden" data-tip="Догрузить ещё каналы">Показать ещё</button>
@@ -162,6 +172,7 @@
                     <button id="stream-bulk-exclude" class="danger" data-tip="Добавить выбранные URL в исключения">Исключить</button>
                     <button id="stream-bulk-probe" class="secondary" data-tip="Проверить до 20 выбранных потоков параллельно">Проверить</button>
                     <button id="stream-bulk-force" class="secondary" data-tip="Вернуть выбранные потоки в плейлист">Вернуть</button>
+                    <button id="stream-bulk-clear" class="secondary" data-tip="Снять выбор">Снять</button>
                 </div>
                 <div id="stream-list" class="channel-list"><div class="empty-state">Загрузка потоков…</div></div>
             </section>
