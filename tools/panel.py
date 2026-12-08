@@ -11,6 +11,7 @@ config/settings.json и config/favorites.m3u с бэкапами и журнал
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -944,11 +945,17 @@ class PanelHandler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, status: int, body: bytes, content_type: str, extra: dict | None = None) -> None:
+        headers = dict(extra or {})
+        accepts_gzip = 'gzip' in (self.headers.get('Accept-Encoding') or '').lower()
+        if body and len(body) > 1024 and accepts_gzip:
+            body = gzip.compress(body, 6)
+            headers['Content-Encoding'] = 'gzip'
+            headers['Vary'] = 'Accept-Encoding'
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
-        for key, value in (extra or {}).items():
+        for key, value in headers.items():
             self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
