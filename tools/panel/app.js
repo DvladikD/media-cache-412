@@ -914,6 +914,10 @@ function hostOf(url) {
     try { return new URL(url).hostname; } catch { return ''; }
 }
 
+function proxied(url) {
+    return `/api/proxy?url=${encodeURIComponent(url)}`;
+}
+
 function updateProbeLine(url, result) {
     document.querySelectorAll('.probe-line').forEach((node) => {
         if (node.dataset.url !== url) return;
@@ -1079,7 +1083,7 @@ function startComparePlayer(cell, slot) {
     video.addEventListener('playing', () => {
         clearTimeout(timer);
         cell.dataset.state = 'playing';
-        status.textContent = 'играет';
+        status.textContent = cell.dataset.proxy === '1' ? 'играет (прокси)' : 'играет';
         status.className = 'compare-status ok';
         const size = video.videoWidth ? `${video.videoWidth}×${video.videoHeight} · ` : '';
         resolution.textContent = `${size}${Math.round(performance.now() - started)} мс`;
@@ -1101,15 +1105,29 @@ function startComparePlayer(cell, slot) {
         video.play()?.catch(() => {});
     };
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({ enableWorker: false });
-        hls.loadSource(url);
-        hls.attachMedia(video);
-        hls.on(window.Hls.Events.MANIFEST_PARSED, attemptPlay);
-        hls.on(window.Hls.Events.ERROR, (_event, data) => {
-            if (data.fatal) fail(`HLS: ${data.type}`);
-        });
-        cell._hls = hls;
-        slot._hls.push(hls);
+        const startHls = (source, viaProxy) => {
+            const hls = new window.Hls({ enableWorker: false });
+            hls.loadSource(source);
+            hls.attachMedia(video);
+            hls.on(window.Hls.Events.MANIFEST_PARSED, attemptPlay);
+            hls.on(window.Hls.Events.ERROR, (_event, data) => {
+                if (!data.fatal) return;
+                if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !viaProxy) {
+                    // CORS/CDN-ограничение: браузер не может открыть поток напрямую,
+                    // повторяем через прокси панели.
+                    hls.destroy();
+                    slot._hls = slot._hls.filter((item) => item !== hls);
+                    cell.dataset.proxy = '1';
+                    status.textContent = 'через прокси…';
+                    startHls(proxied(url), true);
+                    return;
+                }
+                fail(`HLS: ${data.type}`);
+            });
+            cell._hls = hls;
+            slot._hls.push(hls);
+        };
+        startHls(cell.dataset.proxy === '1' ? proxied(url) : url, cell.dataset.proxy === '1');
     } else {
         video.addEventListener('loadedmetadata', attemptPlay, { once: true });
         video.src = url;
@@ -1343,13 +1361,26 @@ function inlinePlay(button, url) {
         note.querySelector('button').onclick = () => openVlc(url);
     };
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({ enableWorker: false });
-        hls.loadSource(url);
-        hls.attachMedia(video);
-        hls.on(window.Hls.Events.ERROR, (_event, data) => {
-            if (data.fatal) fail(`Ошибка HLS (${data.type})`);
-        });
-        box.hls = hls;
+        const startHls = (source, viaProxy) => {
+            if (box.hls) {
+                box.hls.destroy();
+                box.hls = null;
+            }
+            const hls = new window.Hls({ enableWorker: false });
+            hls.loadSource(source);
+            hls.attachMedia(video);
+            hls.on(window.Hls.Events.ERROR, (_event, data) => {
+                if (!data.fatal) return;
+                if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !viaProxy) {
+                    note.textContent = 'Через прокси…';
+                    startHls(proxied(url), true);
+                    return;
+                }
+                fail(`Ошибка HLS (${data.type})`);
+            });
+            box.hls = hls;
+        };
+        startHls(url, false);
         note.textContent = 'Загрузка HLS…';
     } else {
         video.src = url;

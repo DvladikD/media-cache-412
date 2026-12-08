@@ -25,7 +25,8 @@ import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1034,6 +1035,29 @@ def settings_payload(settings: dict) -> dict:
     }
 
 
+def proxy_url(url: str) -> str:
+    return '/api/proxy?url=' + quote(url, safe='')
+
+
+def rewrite_manifest(text: str, base_url: str) -> str:
+    """Переписывает все ссылки манифеста на локальный прокси."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            lines.append(line)
+            continue
+        if stripped.startswith('#'):
+            lines.append(re.sub(
+                r'(URI=")([^"]+)(")',
+                lambda m: m.group(1) + proxy_url(urljoin(base_url, m.group(2))) + m.group(3),
+                line,
+            ))
+        else:
+            lines.append(proxy_url(urljoin(base_url, stripped)))
+    return '\n'.join(lines) + '\n'
+
+
 def probe_url(url: str) -> dict:
     started = time.time()
     last_error: Exception | None = None
@@ -1121,6 +1145,63 @@ class PanelHandler(BaseHTTPRequestHandler):
         if length > 10_000_000:
             raise ValueError('Слишком большой запрос')
         return json.loads(self.rfile.read(length).decode('utf-8'))
+
+    def _serve_proxy(self, url: str) -> None:
+        """Отдаёт поток с чужого сервера через панель: обходит CORS и проверку Referer."""
+        parsed = urlparse(url)
+        if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+            raise ValueError('Недопустимый URL для прокси')
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+            'Accept': '*/*',
+            'Referer': f'{parsed.scheme}://{parsed.netloc}/',
+        }
+        range_header = self.headers.get('Range')
+        if range_header:
+            headers['Range'] = range_header
+        try:
+            response = urlopen(Request(url, headers=headers), timeout=30)
+        except HTTPError as error:
+            body = f'Upstream: HTTP {error.code}'.encode()
+            self.send_response(error.code)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionAbortedError):
+                return
+            return
+        with response:
+            content_type = response.headers.get('Content-Type', 'application/octet-stream')
+            first = response.read(1024)
+            if first.lstrip().startswith(b'#EXTM3U') or 'mpegurl' in content_type.lower():
+                text = (first + response.read(5_000_000)).decode('utf-8', 'replace')
+                body = rewrite_manifest(text, url).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/vnd.apple.mpegurl')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionAbortedError):
+                    return
+                return
+            self.send_response(response.status)
+            self.send_header('Content-Type', content_type)
+            for key in ('Content-Range', 'Accept-Ranges', 'Content-Length'):
+                value = response.headers.get(key)
+                if value:
+                    self.send_header(key, value)
+            self.end_headers()
+            chunk = first
+            try:
+                while chunk:
+                    self.wfile.write(chunk)
+                    chunk = response.read(65536)
+            except (BrokenPipeError, ConnectionAbortedError):
+                return
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
@@ -1368,6 +1449,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                     {'Content-Disposition': 'attachment; filename="playlist-export.m3u"'},
                 )
                 return
+            if parsed.path == '/api/proxy':
+                self._serve_proxy(query.get('url', ''))
+                return
             static = UI_DIR / (parsed.path.lstrip('/') or 'index.html')
             if static.is_file() and UI_DIR in static.parents:
                 types = {
@@ -1382,6 +1466,8 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._send(200, static.read_bytes(), types.get(static.suffix, 'application/octet-stream'))
                 return
             self._send(404, b'Not found', 'text/plain')
+        except (BrokenPipeError, ConnectionAbortedError):
+            return
         except Exception as error:  # noqa: BLE001
             import traceback
             traceback.print_exc()
