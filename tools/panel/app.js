@@ -76,7 +76,7 @@ async function applyDraft() {
                 actions: state.draft.map(({ type, payload }) => ({ type, ...payload })),
             }),
         });
-        toast(result.message, 'ok');
+        toast(`${result.message}. Нажмите «Собрать», чтобы применить к плейлисту`, 'ok');
         state.draft = [];
         updateDraftBar();
         await refresh();
