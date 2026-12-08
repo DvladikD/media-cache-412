@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-08T19:55:21.166141+00:00",
-  "channels": 1197,
-  "streams": 2489,
-  "live_streams": 2489,
+  "generated_at": "2026-12-08T23:45:57.724048+00:00",
+  "channels": 1211,
+  "streams": 2442,
+  "live_streams": 2442,
   "backup_streams": 0,
-  "tracked_streams": 9746,
-  "static_rejected": 80,
-  "monitor_trusted": 91,
+  "tracked_streams": 10029,
+  "static_rejected": 109,
+  "monitor_trusted": 92,
   "trusted_sources": 401,
   "whitelisted": 12,
-  "tracked_dead": 4974,
+  "tracked_dead": 5148,
   "with_epg": 106,
   "categories": [
     "ДНР",
@@ -32,13 +32,13 @@
   "build_warnings": [
     "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 198",
     "Исключено вручную потоков: 871",
-    "Отсеяно по языку эфира: 44766",
+    "Отсеяно по языку эфира: 44765",
     "Отсеяно потоков с заглушкой провайдера: 2520",
     "n-tv: разные EPG-id у потоков (2)"
   ],
-  "all_rejected_channels": 1377,
-  "language_rejected": 44766,
-  "region_rejected": 133,
+  "all_rejected_channels": 1358,
+  "language_rejected": 44765,
+  "region_rejected": 132,
   "geoblock_rejected": 2520,
   "soft_rejected": 0
 }
