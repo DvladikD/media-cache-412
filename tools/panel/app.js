@@ -298,6 +298,7 @@ async function loadChannels(reset = true) {
 }
 
 const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></svg>';
+const ICON_UP = '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ICON_MENU = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>';
 const ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
@@ -332,7 +333,7 @@ function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls 
     const soft = softUrls.includes(url);
     return `<div class="stream-row" draggable="true" data-url="${escapeAttr(url)}">
         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
-        <label class="switch" data-tip="${soft ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
+        <label class="switch" data-tip="${soft ? 'Не в плейлисте' : 'В плейлисте'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${soft ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
         </label>
         <div class="stream-body">
@@ -341,6 +342,7 @@ function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls 
                 <div class="stream-actions">
                     ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(url)}')`)}
                     <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${escapeAttr(url)}')">${ICON_PLAY}</button>
+                    ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                     ${menuButton([
                         ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(url)}')`],
                         ['Проверить', `probe('${escapeAttr(url)}')`],
@@ -613,8 +615,8 @@ function renderStreamRow(stream) {
         : '';
     return `<div class="stream-row" draggable="true" data-url="${escapeAttr(stream.url)}">
         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
-        <label class="switch" data-tip="${stream.softExcluded ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
-            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.softExcluded ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
+        <label class="switch" data-tip="${stream.inPlaylist && !stream.softExcluded ? 'В плейлисте' : 'Не в плейлисте'}">
+            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.inPlaylist && !stream.softExcluded ? 'checked' : ''} onchange="toggleStreamInclude(this)"><span></span>
         </label>
         <input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" data-tip="Отметить поток" ${state.streamSelected.has(stream.url) ? 'checked' : ''}>
         <span class="status-dot s-${escapeAttr(stream.status)}" data-tip="${escapeAttr(stream.statusLabel)}"></span>
@@ -631,6 +633,7 @@ function renderStreamRow(stream) {
                 <div class="stream-actions">
                     ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${escapeAttr(stream.url)}')`)}
                     <button class="icon-btn" type="button" data-tip="Открыть поток в VLC" onclick="openVlc('${escapeAttr(stream.url)}')">${ICON_PLAY}</button>
+                    ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                     ${menuButton([
                         ['▶ Встроенный', `inlinePlay(this, '${escapeAttr(stream.url)}')`],
                         ['Проверить', `probeOne('${escapeAttr(stream.url)}')`],
@@ -660,11 +663,12 @@ function fillLazyBody(body) {
 }
 
 function toggleStreamInclude(checkbox) {
-    act(checkbox.checked ? 'soft-include-url' : 'soft-exclude-url', {
+    // «Включено» = поток входит в плейлист. Вкл. возвращает его, выкл. скрывает.
+    act(checkbox.checked ? 'force-include' : 'soft-exclude-url', {
         urls: [checkbox.dataset.url],
     });
     checkbox.closest('.switch')?.setAttribute(
-        'data-tip', checkbox.checked ? 'Будет включён после сохранения' : 'Будет выключен после сохранения'
+        'data-tip', checkbox.checked ? 'Будет добавлен в плейлист' : 'Будет скрыт из плейлиста'
     );
 }
 
@@ -689,12 +693,22 @@ function bindStreamDrag() {
     });
     document.addEventListener('dragover', (event) => {
         if (!state.dragRow) return;
+        const container = state.dragRow.parentElement;
         const target = event.target.closest('.stream-row, .compare-cell');
-        if (!target || target === state.dragRow || target.parentElement !== state.dragRow.parentElement) return;
+        if (!target || target === state.dragRow || target.parentElement !== container) return;
         event.preventDefault();
         const rect = target.getBoundingClientRect();
         const after = (event.clientY - rect.top) > rect.height / 2;
-        target.parentElement.insertBefore(state.dragRow, after ? target.nextSibling : target);
+        // Считаем итоговый порядок целиком и переставляем только при реальном изменении:
+        // так элемент не «прыгает» и его можно утащить в самое начало.
+        const current = [...container.children]
+            .filter((child) => child.dataset && child.dataset.url);
+        const order = current.filter((child) => child !== state.dragRow);
+        const targetIndex = order.indexOf(target);
+        if (targetIndex < 0) return;
+        order.splice(targetIndex + (after ? 1 : 0), 0, state.dragRow);
+        if (order.every((child, index) => child === current[index])) return;
+        order.forEach((child) => container.appendChild(child));
         const hint = state.dragRow.closest('.compare-slot')?.querySelector('.order-hint');
         if (hint) hint.classList.remove('hidden');
     });
@@ -723,6 +737,20 @@ function saveCompareOrder(button) {
     const grid = button.closest('.compare-slot')?.querySelector('.compare-grid');
     if (!grid) return;
     const urls = [...grid.querySelectorAll('.compare-cell')].map((cell) => cell.dataset.url);
+    if (urls.length > 1) streamAct('reorder-streams', { urls });
+}
+
+function moveStreamTop(button) {
+    const item = button.closest('.stream-row, .compare-cell');
+    const container = item?.parentElement;
+    if (!item || !container || container.firstElementChild === item) return;
+    const urls = [
+        item.dataset.url,
+        ...[...container.children]
+            .filter((child) => child !== item && child.dataset && child.dataset.url)
+            .map((child) => child.dataset.url),
+    ];
+    container.insertBefore(item, container.firstElementChild);
     if (urls.length > 1) streamAct('reorder-streams', { urls });
 }
 
@@ -885,12 +913,13 @@ function renderCompare(slot, urls, meta) {
                     </div>
                     <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
                     <div class="stream-actions">
-                        <label class="switch" data-tip="${info.softExcluded ? 'Выключен из плейлиста' : 'Включён в плейлист'}">
-                            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${info.softExcluded ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
+                        <label class="switch" data-tip="${info.inPlaylist && !info.softExcluded ? 'В плейлисте' : 'Не в плейлисте'}">
+                            <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${info.inPlaylist && !info.softExcluded ? 'checked' : ''} onchange="toggleStreamInclude(this)"><span></span>
                         </label>
                         <button class="small secondary sound-btn" type="button" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
                         <button class="small secondary" type="button" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Заново</button>
                         <button class="small secondary" type="button" data-tip="Открыть в VLC" onclick="openVlc('${escapeAttr(url)}')">▶ VLC</button>
+                        ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                         ${menuButton([
                             ['Проверить', `probeOne('${escapeAttr(url)}')`],
                             ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${escapeAttr(url)}']})`]]),
