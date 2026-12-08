@@ -1038,6 +1038,11 @@ def settings_payload(settings: dict) -> dict:
     }
 
 
+_proxy_manifests: dict[str, tuple[float, bytes]] = {}
+_proxy_manifests_lock = threading.Lock()
+_PROXY_MANIFEST_TTL = 4.0
+
+
 def proxy_url(url: str) -> str:
     return '/api/proxy?url=' + quote(url, safe='')
 
@@ -1154,6 +1159,11 @@ class PanelHandler(BaseHTTPRequestHandler):
         parsed = urlparse(url)
         if parsed.scheme not in ('http', 'https') or not parsed.netloc:
             raise ValueError('Недопустимый URL для прокси')
+        with _proxy_manifests_lock:
+            cached = _proxy_manifests.get(url)
+        if cached and time.time() - cached[0] < _PROXY_MANIFEST_TTL:
+            self._send(200, cached[1], 'application/vnd.apple.mpegurl', {'Cache-Control': 'no-store'})
+            return
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
             'Accept': '*/*',
@@ -1181,6 +1191,12 @@ class PanelHandler(BaseHTTPRequestHandler):
             if first.lstrip().startswith(b'#EXTM3U') or 'mpegurl' in content_type.lower():
                 text = (first + response.read(5_000_000)).decode('utf-8', 'replace')
                 body = rewrite_manifest(text, url).encode('utf-8')
+                with _proxy_manifests_lock:
+                    _proxy_manifests[url] = (time.time(), body)
+                    if len(_proxy_manifests) > 500:
+                        oldest = sorted(_proxy_manifests.items(), key=lambda pair: pair[1][0])[:200]
+                        for key, _value in oldest:
+                            _proxy_manifests.pop(key, None)
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/vnd.apple.mpegurl')
                 self.send_header('Content-Length', str(len(body)))

@@ -1080,15 +1080,17 @@ function startComparePlayer(cell, slot) {
     const resolution = cell.querySelector('.compare-res');
     const started = performance.now();
     cell.dataset.state = 'loading';
-    const timer = setTimeout(() => {
-        if (cell.dataset.state === 'loading') fail('нет ответа');
-    }, 12000);
+    let timer = null;
     const fail = (reason) => {
         clearTimeout(timer);
         cell.dataset.state = 'error';
         status.textContent = reason;
         status.className = 'compare-status bad';
         updateCompareStats(slot);
+    };
+    const arm = (ms, action) => {
+        clearTimeout(timer);
+        timer = setTimeout(action, ms);
     };
     video.addEventListener('playing', () => {
         clearTimeout(timer);
@@ -1116,26 +1118,51 @@ function startComparePlayer(cell, slot) {
     };
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
         const startHls = (source, viaProxy) => {
-            const hls = new window.Hls({ enableWorker: false });
+            const hls = new window.Hls({
+                enableWorker: false,
+                ...(viaProxy ? {
+                    manifestLoadingTimeOut: 60000,
+                    levelLoadingTimeOut: 60000,
+                    fragLoadingTimeOut: 90000,
+                } : {}),
+            });
             hls.loadSource(source);
             hls.attachMedia(video);
             hls.on(window.Hls.Events.MANIFEST_PARSED, attemptPlay);
             hls.on(window.Hls.Events.ERROR, (_event, data) => {
                 if (!data.fatal) return;
                 if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !viaProxy) {
-                    // CORS/CDN-ограничение: браузер не может открыть поток напрямую,
-                    // повторяем через прокси панели.
-                    hls.destroy();
-                    slot._hls = slot._hls.filter((item) => item !== hls);
-                    cell.dataset.proxy = '1';
-                    status.textContent = 'через прокси…';
-                    startHls(proxied(url), true);
+                    switchToProxy();
                     return;
                 }
                 fail(`HLS: ${data.type}`);
             });
             cell._hls = hls;
             slot._hls.push(hls);
+            if (viaProxy) {
+                arm(120000, () => {
+                    if (cell.dataset.state === 'loading') fail('нет ответа (прокси)');
+                });
+            } else {
+                // Медленный CDN может не прислать ошибку CORS дольше таймаута:
+                // переключаемся на прокси и по времени, а не только по событию.
+                arm(12000, () => {
+                    if (cell.dataset.state !== 'playing') switchToProxy();
+                });
+            }
+        };
+        const switchToProxy = () => {
+            if (cell.dataset.proxy === '1') return;
+            if (cell._hls) {
+                cell._hls.destroy();
+                slot._hls = slot._hls.filter((item) => item !== cell._hls);
+                cell._hls = null;
+            }
+            cell.dataset.proxy = '1';
+            cell.dataset.state = 'loading';
+            status.textContent = 'через прокси…';
+            status.className = 'compare-status';
+            startHls(proxied(url), true);
         };
         startHls(cell.dataset.proxy === '1' ? proxied(url) : url, cell.dataset.proxy === '1');
     } else {
@@ -1376,7 +1403,14 @@ function inlinePlay(button, url) {
                 box.hls.destroy();
                 box.hls = null;
             }
-            const hls = new window.Hls({ enableWorker: false });
+            const hls = new window.Hls({
+                enableWorker: false,
+                ...(viaProxy ? {
+                    manifestLoadingTimeOut: 60000,
+                    levelLoadingTimeOut: 60000,
+                    fragLoadingTimeOut: 90000,
+                } : {}),
+            });
             hls.loadSource(source);
             hls.attachMedia(video);
             hls.on(window.Hls.Events.ERROR, (_event, data) => {
