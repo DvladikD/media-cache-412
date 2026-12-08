@@ -49,6 +49,7 @@ SCHEDULE_END = '# PANEL-SCHEDULE-END'
 STATE_DIR = ROOT / 'state'
 BACKUP_DIR = STATE_DIR / 'backups'
 JOURNAL_PATH = STATE_DIR / 'panel_journal.jsonl'
+PENDING_PATH = STATE_DIR / 'panel_pending.json'
 UI_DIR = Path(__file__).resolve().parent / 'panel'
 MAX_BACKUPS = 80
 PLAYLIST_CACHE_SECONDS = 300
@@ -406,6 +407,30 @@ def append_journal(
         handle.write(json.dumps(entry, ensure_ascii=False) + '\n')
 
 
+def mark_pending(actions: list[str]) -> None:
+    """Запоминает, что настройки изменены, но плейлист ещё не пересобран."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    previous = read_pending() or {}
+    merged = list(dict.fromkeys([*(previous.get('actions') or []), *actions]))
+    PENDING_PATH.write_text(
+        json.dumps({'time': datetime.now(timezone.utc).isoformat(), 'actions': merged}, ensure_ascii=False),
+        encoding='utf-8',
+    )
+
+
+def read_pending() -> dict | None:
+    if not PENDING_PATH.exists():
+        return None
+    try:
+        return json.loads(PENDING_PATH.read_text(encoding='utf-8'))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def clear_pending() -> None:
+    PENDING_PATH.unlink(missing_ok=True)
+
+
 def read_journal_entries() -> list[dict]:
     if not JOURNAL_PATH.exists():
         return []
@@ -440,6 +465,7 @@ def undo_last() -> str:
         '\n'.join(json.dumps(item, ensure_ascii=False) for item in entries) + '\n',
         encoding='utf-8',
     )
+    mark_pending(['undo'])
     return f'Отменено: {entry["action"]}'
 
 
@@ -465,6 +491,8 @@ def save_settings(settings: dict, action: str, payload: dict) -> str:
         shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
         raise ValueError(f'selftest не прошёл, изменения отменены: {summary}')
     append_journal(action, payload, backup)
+    if action != 'settings-update':
+        mark_pending([action])
     return backup
 
 
@@ -477,6 +505,7 @@ def save_text(path: Path, text: str, action: str, payload: dict) -> str:
     backup = backup_file(path, action)
     path.write_text(text, encoding='utf-8')
     append_journal(action, payload, backup)
+    mark_pending([action])
     return backup
 
 
@@ -799,6 +828,7 @@ def publish(message: str) -> str:
     git(['add', '-A'])
     staged = git(['diff', '--cached', '--quiet'])
     if staged.returncode == 0:
+        clear_pending()
         return 'Нет изменений для публикации'
     commit = git(['commit', '-m', message])
     if commit.returncode != 0:
@@ -814,6 +844,7 @@ def publish(message: str) -> str:
     )
     if push.returncode != 0:
         raise ValueError(push.stderr.strip() or 'push не удался')
+    clear_pending()
     return 'Опубликовано'
 
 
@@ -961,6 +992,9 @@ def _apply_batch(actions: list[dict]) -> str:
             backup,
             extras,
         )
+        changed = [entry['action'] for entry in entries if entry['action'] != 'settings-update']
+        if changed:
+            mark_pending(changed)
         return f'Сохранено действий: {len(entries)}'
     finally:
         _batch = None
@@ -1106,6 +1140,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         if line.strip() and not line.startswith('#')
                     ],
                     'git': git_summary(),
+                    'pendingBuild': read_pending(),
                     'backups': [
                         {'name': item.name, 'time': datetime.fromtimestamp(item.stat().st_mtime).isoformat(timespec='minutes')}
                         for item in backups

@@ -5,3 +5,4 @@ output/
 state/backups/
 state/panel-log.txt
 state/panel_journal.jsonl
+state/panel_pending.json

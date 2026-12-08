@@ -57,12 +57,55 @@ function act(type, payload = {}) {
     queueAction(type, payload);
 }
 
+const DRAFT_STORAGE = 'iptv.draft';
+
+function saveDraftToStorage() {
+    try {
+        if (state.draft.length) {
+            localStorage.setItem(DRAFT_STORAGE, JSON.stringify(state.draft));
+        } else {
+            localStorage.removeItem(DRAFT_STORAGE);
+        }
+    } catch (error) { /* приватный режим и т.п. */ }
+}
+
+function loadDraftFromStorage() {
+    try {
+        const items = JSON.parse(localStorage.getItem(DRAFT_STORAGE) || 'null');
+        if (Array.isArray(items)) state.draft = items.filter((item) => item && item.type);
+    } catch (error) {
+        state.draft = [];
+    }
+}
+
 function updateDraftBar() {
     const bar = $('draft-bar');
     if (!bar) return;
     bar.classList.toggle('hidden', state.draft.length === 0);
     $('draft-summary').textContent = `${state.draft.length} ${plural(state.draft.length, ['действие', 'действия', 'действий'])} в черновике`;
     $('draft-labels').textContent = state.draft.slice(-4).map((item) => item.label).join(' · ');
+    renderDraftList();
+    saveDraftToStorage();
+}
+
+function renderDraftList() {
+    const list = $('draft-list');
+    if (!list) return;
+    list.innerHTML = state.draft.map((item, index) => `
+        <div class="draft-item">
+            <span class="muted">${index + 1}.</span>
+            <span>${escapeHtml(item.label)}</span>
+            <button class="small danger-ghost" data-tip="Убрать это действие из черновика" onclick="removeDraftItem(${index})">×</button>
+        </div>`).join('') || '<div class="muted">Черновик пуст</div>';
+}
+
+function removeDraftItem(index) {
+    state.draft.splice(index, 1);
+    updateDraftBar();
+}
+
+function toggleDraftList() {
+    $('draft-list').classList.toggle('hidden');
 }
 
 async function applyDraft() {
@@ -76,7 +119,7 @@ async function applyDraft() {
                 actions: state.draft.map(({ type, payload }) => ({ type, ...payload })),
             }),
         });
-        toast(`${result.message}. Нажмите «Собрать», чтобы применить к плейлисту`, 'ok');
+        toast(`${result.message}. Опубликуйте, чтобы плейлист обновился`, 'ok');
         state.draft = [];
         updateDraftBar();
         await refresh();
@@ -125,6 +168,19 @@ function renderOverview() {
     const badge = $('git-badge');
     badge.textContent = o.git.dirty ? 'есть неопубликованные изменения' : 'всё опубликовано';
     badge.className = `badge ${o.git.dirty ? 'warn' : 'ok'}`;
+
+    const pending = o.pendingBuild;
+    const pendingBar = $('pending-bar');
+    if (pendingBar) {
+        pendingBar.classList.toggle('hidden', !pending);
+        if (pending) {
+            const when = pending.time
+                ? new Date(pending.time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+                : '';
+            $('pending-text').textContent =
+                `Сохранено, но не опубликовано: ${pending.actions.length} правок${when ? ` (${when})` : ''} — плейлист их ещё не видит`;
+        }
+    }
 
     const filter = $('group-filter');
     const current = filter.value;
@@ -1310,6 +1366,10 @@ function bindSettings() {
 function bind() {
     $('draft-save').addEventListener('click', applyDraft);
     $('draft-cancel').addEventListener('click', cancelDraft);
+    $('draft-toggle').addEventListener('click', toggleDraftList);
+    $('pending-build').addEventListener('click', () => $('btn-publish').click());
+    loadDraftFromStorage();
+    updateDraftBar();
     bindSettings();
     document.querySelectorAll('.tabs button').forEach((button) => {
         button.addEventListener('click', () => {
@@ -1428,6 +1488,10 @@ function bind() {
                         `${result.ok ? 'Сборка завершена' : 'Сборка с ошибкой'} за ${result.seconds} с\n` +
                         `Итог: ${last}\n\n` + result.tail.join('\n');
                     toast(result.ok ? 'Сборка завершена' : 'Сборка с ошибкой', result.ok ? 'ok' : 'error');
+                    if (result.ok) {
+                        refresh();
+                        if (streamsVisible()) loadStreams(true);
+                    }
                 })
                 .catch((error) => { $('output-text').textContent = error.message; })
                 .finally(() => { $('btn-build').disabled = false; });

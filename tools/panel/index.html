@@ -55,8 +55,17 @@
             <span id="draft-summary">0 действий в черновике</span>
             <span id="draft-labels" class="muted"></span>
             <span class="draft-actions">
+                <button id="draft-toggle" class="secondary" data-tip="Показать все действия черновика">Список</button>
                 <button id="draft-save" class="primary" data-tip="Применить все действия одним сохранением">Сохранить</button>
                 <button id="draft-cancel" class="secondary" data-tip="Отменить весь черновик">Отменить</button>
+            </span>
+            <div id="draft-list" class="draft-list hidden"></div>
+        </div>
+
+        <div id="pending-bar" class="pending-bar hidden">
+            <span id="pending-text"></span>
+            <span class="draft-actions">
+                <button id="pending-build" class="primary" data-tip="Пересобрать плейлист с сохранёнными правками">Собрать</button>
             </span>
         </div>
 

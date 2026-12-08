@@ -362,6 +362,38 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 .draft-actions { margin-left: auto; display: flex; gap: 6px; }
 
+.draft-list {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 180px;
+    overflow: auto;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+}
+
+.draft-item {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 2px 0;
+}
+
+.draft-item button { margin-left: auto; }
+
+.pending-bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    background: #2b2416;
+    border-bottom: 1px solid var(--warn);
+    color: #e8be6a;
+    font-size: 12.5px;
+}
+
 /* ── Shell ──────────────────────────────────────────────── */
 .app { display: flex; min-height: 100vh; }
 
