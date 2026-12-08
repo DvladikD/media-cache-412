@@ -384,7 +384,7 @@ function logoOverride(name) {
 function channelActions(channel, gid) {
     const multi = channel.streams.length > 1;
     return `<span class="row-actions">
-        ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`) : ''}
+        ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"') : ''}
         ${multi ? iconButton('Проверить все потоки', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
         ${channelMenu(channel)}
     </span>`;
@@ -534,6 +534,7 @@ function paintStreamFilterBadge() {
 
 function renderStreams() {
     state.groupRegistry = new Map();
+    state.streamNames = new Set(state.streamGroups.map((group) => group.name));
     const grouped = $('stream-grouped').checked;
     const rows = grouped
         ? state.streamGroups.map(renderStreamGroup).join('')
@@ -554,10 +555,15 @@ function groupMeta(group) {
     return `<span class="group-meta">${items.join('')}</span>`;
 }
 
-function groupActions() {
+function groupActions(groupName) {
     return `<span class="summary-actions">
-        ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)')}
+        ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
         ${iconButton('Проверить все потоки', ICON_CHECK, 'probeGroup(event, this)')}
+        ${menuButton([
+            ['Переименовать', `renameChannel('${escapeAttr(groupName)}')`],
+            ['Слить с каналом…', `mergeChannel('${escapeAttr(groupName)}')`],
+            ['Добавить псевдоним…', `aliasChannel('${escapeAttr(groupName)}')`],
+        ])}
     </span>`;
 }
 
@@ -599,10 +605,15 @@ function renderStreamGroup(group, index) {
         }])),
         render: () => group.streams.map(renderStreamRow).join(''),
     });
+    const base = variantBase(group.name, state.streamNames || new Set());
+    const hint = base
+        ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${escapeAttr(group.name)}', '${escapeAttr(base)}')">→ ${escapeHtml(base)}</button>`
+        : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
+        ${hint}
         ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
-        <summary>${CHEVRON}${head}${groupActions()}</summary>
+        <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
     </details>`;
@@ -841,6 +852,21 @@ function closeCompare(slot) {
     slot._audioOwner = null;
     slot.innerHTML = '';
     slot.dataset.open = '0';
+}
+
+function cleanupGroup(group) {
+    const slot = group.querySelector('.compare-slot');
+    if (slot && slot.dataset.open === '1') closeCompare(slot);
+    group.querySelectorAll('.inline-player').forEach((box) => {
+        if (box.hls) box.hls.destroy();
+        box.remove();
+    });
+    group.classList.remove('grid-mode');
+    const toggle = group.querySelector('[data-view-toggle]');
+    if (toggle) {
+        toggle.innerHTML = ICON_GRID;
+        toggle.dataset.tip = 'Показать сетку плееров';
+    }
 }
 
 function groupEntry(event, target) {
@@ -1117,6 +1143,22 @@ function mergeChannel(name) {
     if (into && into.trim() && into !== name) act('merge', { from: name, into: into.trim() });
 }
 
+function mergeInto(from, into) {
+    act('merge', { from, into });
+}
+
+function aliasChannel(name) {
+    const alias = prompt(`Какое ещё название слить с «${name}»?`, '');
+    if (alias && alias.trim()) act('merge', { from: alias.trim(), into: name });
+}
+
+const VARIANT_SUFFIX = /\s+(?:fd|hd|fhd|uhd|4k|sd|h265|hevc)$/i;
+
+function variantBase(name, names) {
+    const stripped = name.replace(VARIANT_SUFFIX, '').trim();
+    return stripped !== name && names.has(stripped) ? stripped : '';
+}
+
 function renameChannel(name) {
     const to = prompt(`Новое название для «${name}»:`, name);
     if (to && to.trim() && to !== name) act('rename', { from: name, to: to.trim() });
@@ -1283,8 +1325,12 @@ function bind() {
     bindExpand('stream-expand', 'stream-list');
     ['channel-list', 'stream-list'].forEach((listId) => {
         $(listId).addEventListener('toggle', (event) => {
-            if (!event.target.open) return;
-            const body = event.target.querySelector('.group-body[data-lazy="1"]');
+            const details = event.target;
+            if (!details.open) {
+                cleanupGroup(details);
+                return;
+            }
+            const body = details.querySelector('.group-body[data-lazy="1"]');
             if (body) fillLazyBody(body);
         }, true);
     });
