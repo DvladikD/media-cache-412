@@ -10,6 +10,7 @@ const state = {
     streamOrigin: '',
     dragRow: null,
     draft: [],
+    settingsDraft: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -182,7 +183,7 @@ function renderOverview() {
 
 function renderSettings(o) {
     const panel = o.panelSettings || {};
-    state.draft = {
+    state.settingsDraft = {
         schedule: [...(panel.schedule || [])],
         epgExtras: [...(panel.extraEpgUrls || [])],
         logoOverrides: { ...(panel.logoOverrides || {}) },
@@ -203,44 +204,44 @@ function renderSettings(o) {
 }
 
 function paintLogoOverrides() {
-    $('logo-override-list').innerHTML = Object.entries(state.draft.logoOverrides).map(([name, url]) => `
+    $('logo-override-list').innerHTML = Object.entries(state.settingsDraft.logoOverrides).map(([name, url]) => `
         <div class="edit-row"><span><strong>${escapeHtml(name)}</strong> → <span class="url">${escapeHtml(url)}</span></span>
         <button class="small danger-ghost" onclick="removeLogoOverride('${escapeAttr(name)}')">Удалить</button></div>`).join('')
         || '<div class="muted">Переопределений нет</div>';
 }
 
 function removeLogoOverride(name) {
-    delete state.draft.logoOverrides[name];
+    delete state.settingsDraft.logoOverrides[name];
     paintLogoOverrides();
 }
 
 function paintSchedule() {
-    $('schedule-list').innerHTML = state.draft.schedule.map((time) => `
+    $('schedule-list').innerHTML = state.settingsDraft.schedule.map((time) => `
         <div class="edit-row"><span>${escapeHtml(time)} МСК</span>
         <button class="small danger-ghost" onclick="removeSchedule('${escapeAttr(time)}')">Удалить</button></div>`).join('')
         || '<div class="muted">Пока нет времён</div>';
 }
 
 function paintEpgExtras() {
-    $('epg-extra-list').innerHTML = state.draft.epgExtras.map((url) => `
+    $('epg-extra-list').innerHTML = state.settingsDraft.epgExtras.map((url) => `
         <div class="edit-row"><span class="url">${escapeHtml(url)}</span>
         <button class="small danger-ghost" onclick="removeEpgExtra('${escapeAttr(url)}')">Удалить</button></div>`).join('')
         || '<div class="muted">Дополнительных источников нет</div>';
 }
 
 function removeSchedule(time) {
-    state.draft.schedule = state.draft.schedule.filter((item) => item !== time);
+    state.settingsDraft.schedule = state.settingsDraft.schedule.filter((item) => item !== time);
     paintSchedule();
 }
 
 function removeEpgExtra(url) {
-    state.draft.epgExtras = state.draft.epgExtras.filter((item) => item !== url);
+    state.settingsDraft.epgExtras = state.settingsDraft.epgExtras.filter((item) => item !== url);
     paintEpgExtras();
 }
 
 function saveSchedule() {
     act('settings-update', {
-        schedule: state.draft.schedule,
+        schedule: state.settingsDraft.schedule,
         refreshHours: Number($('refresh-hours').value) || 3,
     });
 }
@@ -248,7 +249,7 @@ function saveSchedule() {
 function saveEpg() {
     act('settings-update-epg', {
         epgUrl: $('epg-main').value.trim(),
-        extraEpgUrls: state.draft.epgExtras,
+        extraEpgUrls: state.settingsDraft.epgExtras,
         includeEpgInHeader: $('epg-in-header').checked,
         epgOffsetMinutes: Number($('epg-offset').value) || 0,
         epgUseForNames: $('epg-use-names').checked,
@@ -261,7 +262,7 @@ function saveLogos() {
         logoSource: selected ? selected.value : 'auto',
         logoEnabled: $('logo-enabled').checked,
         logoPreview: $('logo-preview').checked,
-        logoOverrides: state.draft.logoOverrides,
+        logoOverrides: state.settingsDraft.logoOverrides,
     });
 }
 
@@ -1278,8 +1279,8 @@ function bindSettings() {
     $('add-time').addEventListener('click', () => {
         const value = $('new-time').value;
         if (!value) return toast('Выберите время', 'error');
-        if (state.draft.schedule.includes(value)) return toast('Такое время уже есть', 'error');
-        state.draft.schedule = [...state.draft.schedule, value].sort();
+        if (state.settingsDraft.schedule.includes(value)) return toast('Такое время уже есть', 'error');
+        state.settingsDraft.schedule = [...state.settingsDraft.schedule, value].sort();
         $('new-time').value = '';
         paintSchedule();
     });
@@ -1287,8 +1288,8 @@ function bindSettings() {
         const value = $('new-epg-extra').value.trim();
         if (!value) return toast('Вставьте URL', 'error');
         if (!/^https?:\/\//.test(value)) return toast('URL должен начинаться с http(s)://', 'error');
-        if (state.draft.epgExtras.includes(value)) return toast('Такой URL уже есть', 'error');
-        state.draft.epgExtras = [...state.draft.epgExtras, value];
+        if (state.settingsDraft.epgExtras.includes(value)) return toast('Такой URL уже есть', 'error');
+        state.settingsDraft.epgExtras = [...state.settingsDraft.epgExtras, value];
         $('new-epg-extra').value = '';
         paintEpgExtras();
     });
@@ -1299,7 +1300,7 @@ function bindSettings() {
         const name = $('logo-override-name').value.trim();
         const url = $('logo-override-url').value.trim();
         if (!name || !url) return toast('Нужны канал и URL', 'error');
-        state.draft.logoOverrides[name] = url;
+        state.settingsDraft.logoOverrides[name] = url;
         $('logo-override-name').value = '';
         $('logo-override-url').value = '';
         paintLogoOverrides();
