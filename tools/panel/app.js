@@ -79,9 +79,15 @@ async function applyDraft() {
         state.draft = [];
         updateDraftBar();
         await refresh();
+        if (streamsVisible()) await loadStreams(true);
     } catch (error) {
         toast(error.message, 'error');
     }
+}
+
+function streamsVisible() {
+    return state.streamGroups.length > 0
+        || document.getElementById('tab-streams')?.classList.contains('active');
 }
 
 function cancelDraft() {
@@ -90,6 +96,7 @@ function cancelDraft() {
     state.draft = [];
     updateDraftBar();
     refresh();
+    if (streamsVisible()) loadStreams(true);
 }
 
 function confirmAction(text) {
@@ -675,6 +682,7 @@ function bindStreamDrag() {
             return;
         }
         state.dragRow = item;
+        state.orderQueued = false;
         item.classList.add('dragging');
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', item.dataset.url || '');
@@ -687,18 +695,35 @@ function bindStreamDrag() {
         const rect = target.getBoundingClientRect();
         const after = (event.clientY - rect.top) > rect.height / 2;
         target.parentElement.insertBefore(state.dragRow, after ? target.nextSibling : target);
+        const hint = state.dragRow.closest('.compare-slot')?.querySelector('.order-hint');
+        if (hint) hint.classList.remove('hidden');
     });
-    document.addEventListener('drop', (event) => event.preventDefault());
-    document.addEventListener('dragend', () => {
-        const item = state.dragRow;
-        if (!item) return;
-        state.dragRow = null;
-        item.classList.remove('dragging');
-        const urls = [...item.parentElement.children]
-            .filter((child) => child.dataset && child.dataset.url)
-            .map((child) => child.dataset.url);
-        if (urls.length > 1) streamAct('reorder-streams', { urls });
+    document.addEventListener('drop', (event) => {
+        event.preventDefault();
+        queueRowOrder();
     });
+    document.addEventListener('dragend', () => queueRowOrder());
+}
+
+function queueRowOrder() {
+    const item = state.dragRow;
+    if (!item || state.orderQueued) return;
+    state.orderQueued = true;
+    state.dragRow = null;
+    item.classList.remove('dragging');
+    const urls = [...item.parentElement.children]
+        .filter((child) => child.dataset && child.dataset.url)
+        .map((child) => child.dataset.url);
+    if (urls.length > 1) {
+        streamAct('reorder-streams', { urls });
+    }
+}
+
+function saveCompareOrder(button) {
+    const grid = button.closest('.compare-slot')?.querySelector('.compare-grid');
+    if (!grid) return;
+    const urls = [...grid.querySelectorAll('.compare-cell')].map((cell) => cell.dataset.url);
+    if (urls.length > 1) streamAct('reorder-streams', { urls });
 }
 
 function streamAct(type, payload) {
@@ -825,6 +850,8 @@ function renderCompare(slot, urls, meta) {
         <div class="compare-head">
             <strong>Все потоки: ${urls.length}</strong>
             <span class="compare-stats"></span>
+            <span class="order-hint muted hidden">Порядок изменён</span>
+            <button class="small secondary" data-tip="Сохранить текущий порядок плееров" onclick="saveCompareOrder(this)">Сохранить порядок</button>
             <span class="compare-head-actions">
                 <button class="small secondary" type="button" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
                 <select class="compare-columns" data-tip="Сколько плееров в ряд">

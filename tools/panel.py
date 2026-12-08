@@ -664,6 +664,8 @@ def apply_action(body: dict) -> str:
         return f'Исключено URL: {len(urls)}'
 
     if action == 'undo':
+        if _batch is not None:
+            raise ValueError('Отмену нельзя добавить в черновик')
         return undo_last()
 
     if action == 'settings-update':
@@ -900,7 +902,15 @@ def write_schedule(times: list[str]) -> None:
     append_journal('schedule', {'times': times}, backup)
 
 
+_batch_lock = threading.Lock()
+
+
 def apply_batch(actions: list[dict]) -> str:
+    with _batch_lock:
+        return _apply_batch(actions)
+
+
+def _apply_batch(actions: list[dict]) -> str:
     """Применяет все действия к одной копии настроек и сохраняет один раз."""
     global _batch
     actions = [item for item in actions if isinstance(item, dict) and item.get('type')]
