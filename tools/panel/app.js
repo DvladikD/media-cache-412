@@ -362,11 +362,16 @@ async function loadChannels(reset = true) {
     const seq = (state.channelsSeq = (state.channelsSeq || 0) + 1);
     try {
         const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${CHANNELS_LIMIT}`);
-        if (seq !== state.channelsSeq) return;
+        if (seq < (state.channelsRenderedSeq || 0)) return;
+        state.channelsRenderedSeq = seq;
         state.channels = result.channels;
         state.channelsTotal = result.total;
         renderChannels(result.total);
     } catch (error) {
+        if (seq === state.channelsSeq) {
+            $('channel-list').innerHTML = `<div class="empty-state">Не удалось загрузить каналы: ${escapeHtml(error.message)}
+                <button class="small secondary" onclick="loadChannels()">Повторить</button></div>`;
+        }
         toast(`Каналы: ${error.message}`, 'error');
     }
 }
@@ -568,10 +573,11 @@ async function loadStreams(force = false) {
             'stream-group', 'stream-epg', 'stream-shift', 'stream-ext']
             .some((id) => $(id).value)
     );
+    const seq = (state.streamsSeq = (state.streamsSeq || 0) + 1);
     try {
-        const seq = (state.streamsSeq = (state.streamsSeq || 0) + 1);
         const result = await api(`/api/streams?${streamQuery(force).toString()}`);
-        if (seq !== state.streamsSeq) return;
+        if (seq < (state.streamsRenderedSeq || 0)) return;
+        state.streamsRenderedSeq = seq;
         state.streamGroups = result.groups || [];
         state.streamItems = result.items || [];
         state.streamOrigin = result.origin;
@@ -585,6 +591,10 @@ async function loadStreams(force = false) {
             `${result.total} потоков · ${result.totalGroups || 0} каналов · данные: ${result.origin === 'github' ? 'GitHub' : 'локальные'}`;
         renderStreams();
     } catch (error) {
+        if (seq === state.streamsSeq) {
+            $('stream-list').innerHTML = `<div class="empty-state">Не удалось загрузить потоки: ${escapeHtml(error.message)}
+                <button class="small secondary" onclick="loadStreams(true)">Повторить</button></div>`;
+        }
         toast(`Все потоки: ${error.message}`, 'error');
     }
 }
