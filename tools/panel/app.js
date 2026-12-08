@@ -10,6 +10,7 @@ const state = {
     dragRow: null,
     draft: [],
     settingsDraft: null,
+    groupRegistry: new Map(),
 };
 
 const $ = (id) => document.getElementById(id);
@@ -504,7 +505,7 @@ function renderChannelGroup(channel, index) {
 }
 
 function renderChannels(total) {
-    state.groupRegistry = new Map();
+    resetRegistry('c');
     const byCategory = new Map();
     state.channels.forEach((channel, index) => {
         const key = channel.group || 'Без категории';
@@ -618,7 +619,7 @@ function paintStreamFilterBadge() {
 }
 
 function renderStreams() {
-    state.groupRegistry = new Map();
+    resetRegistry('s');
     state.streamNames = new Set(state.streamGroups.map((group) => group.name));
     const grouped = $('stream-grouped').checked;
     const rows = grouped
@@ -752,6 +753,18 @@ function renderStreamRow(stream) {
 
 function fillLazyBodies(listId) {
     $(listId).querySelectorAll('details[open] .group-body[data-lazy="1"]').forEach(fillLazyBody);
+}
+
+function resetRegistry(prefix) {
+    // У каналов и потоков общий реестр групп: чистим только свою половину,
+    // иначе раскрытые каналы теряют данные после отрисовки потоков.
+    if (!state.groupRegistry) {
+        state.groupRegistry = new Map();
+        return;
+    }
+    for (const key of [...state.groupRegistry.keys()]) {
+        if (key.startsWith(prefix)) state.groupRegistry.delete(key);
+    }
 }
 
 function fillLazyBody(body) {
