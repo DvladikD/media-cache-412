@@ -741,9 +741,11 @@ function renderStreamGroup(group, index) {
         render: () => group.streams.map(renderStreamRow).join(''),
     });
     const base = variantBase(group.name, state.streamNames || new Set());
-    const hint = base
-        ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
-        : '';
+    const hint = group.mergedInto
+        ? `<span class="chip ok" data-tip="При сборке потоки этого канала попадут в «${escapeAttr(group.mergedInto)}»">слито → ${escapeHtml(group.mergedInto)}</span>`
+        : base
+            ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
+            : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${hint}
         ${groupMeta(group)}`;

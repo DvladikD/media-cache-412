@@ -1543,6 +1543,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 page: list = []
                 total_groups = 0
                 if grouped:
+                    name_overrides = {
+                        canonical_key(key): str(value)
+                        for key, value in load_settings().get('name_overrides', {}).items()
+                    }
                     by_channel: dict[str, dict] = {}
                     for item in all_items:
                         entry = by_channel.setdefault(
@@ -1562,12 +1566,16 @@ class PanelHandler(BaseHTTPRequestHandler):
                                 not s['inPlaylist'], not s['alive'], s['url'],
                             ),
                         )[:60]
+                        merged_into = name_overrides.get(canonical_key(entry['name']), '')
+                        if canonical_key(merged_into) == canonical_key(entry['name']):
+                            merged_into = ''
                         groups.append({
                             'name': entry['name'], 'streams': streams,
                             'matched': len(hits), 'total': len(entry['streams']),
                             'inPlaylist': sum(1 for s in entry['streams'] if s['inPlaylist']),
                             'alive': sum(1 for s in entry['streams'] if s['alive']),
                             'dead': sum(1 for s in entry['streams'] if not s['alive']),
+                            'mergedInto': merged_into,
                         })
                     groups.sort(key=lambda item: stream_sort(item['streams'][0]))
                     total_groups = len(groups)
