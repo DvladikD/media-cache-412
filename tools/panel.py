@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 import webbrowser
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -301,6 +301,10 @@ def fetch_streams(force: bool = False) -> dict:
             str(url): index
             for index, url in enumerate(settings.get('preferred_stream_urls', []))
         }
+        stream_names = {
+            str(url): str(name)
+            for url, name in (settings.get('stream_name_overrides') or {}).items()
+        }
         by_url: dict[str, dict] = {}
         for item in raw if isinstance(raw, list) else []:
             url = str(item.get('url', '')).strip()
@@ -370,12 +374,122 @@ def fetch_streams(force: bool = False) -> dict:
                 'monitorScore': float(item.get('monitor_score', 0) or 0),
                 'softExcluded': url in soft_urls,
                 'preferredRank': preferred_rank.get(url),
+                'customName': stream_names.get(url, ''),
             })
         items.sort(key=lambda entry: (
             entry['name'].lower(), not entry['inPlaylist'], not entry['alive'], entry['url'],
         ))
         _streams_cache.update({'at': time.time(), 'items': items, 'origin': origin})
         return _streams_cache
+
+
+_epg_cache: dict = {'at': 0.0, 'programs': {}}
+_epg_lock = threading.Lock()
+_EPG_TTL = 600
+EPG_CACHE_DIR = ROOT / '.epg-cache'
+
+
+def xmltv_time(value: str) -> datetime | None:
+    value = (value or '').strip()
+    for fmt in ('%Y%m%d%H%M%S %z', '%Y%m%d%H%M%S'):
+        try:
+            parsed = datetime.strptime(value, fmt)
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def epg_file(force: bool = False) -> Path:
+    """Скачивает EPG в кэш на диске (на 6 часов) и возвращает путь."""
+    EPG_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path = EPG_CACHE_DIR / 'panel-epg.xml.gz'
+    if path.exists() and not force and time.time() - path.stat().st_mtime < 6 * 3600:
+        return path
+    settings = load_settings()
+    sources = [
+        str(item) for item in [
+            settings.get('epg_url', ''), *settings.get('extra_epg_urls', []),
+        ] if item
+    ]
+    error: Exception | None = None
+    for source in sources:
+        try:
+            request = Request(source, headers={'User-Agent': 'Mozilla/5.0'})
+            with urlopen(request, timeout=120) as response, path.open('wb') as out:
+                shutil.copyfileobj(response, out)
+            return path
+        except Exception as exc:  # noqa: BLE001
+            error = exc
+    if path.exists():
+        return path
+    raise ValueError(f'EPG недоступен: {error}')
+
+
+def load_epg_programs(force: bool = False) -> dict[str, list[tuple]]:
+    """Программы передач около текущего времени по каждому channel id."""
+    with _epg_lock:
+        if not force and _epg_cache['programs'] and time.time() - _epg_cache['at'] < _EPG_TTL:
+            return _epg_cache['programs']
+        import xml.etree.ElementTree as ET
+
+        path = epg_file(force)
+        now = datetime.now(timezone.utc)
+        window_start = now - timedelta(hours=3)
+        window_end = now + timedelta(hours=12)
+        programs: dict[str, list[tuple]] = {}
+        with gzip.open(path, 'rb') as source:
+            for _event, element in ET.iterparse(source, events=('end',)):
+                if element.tag == 'channel':
+                    element.clear()
+                    continue
+                if element.tag != 'programme':
+                    continue
+                channel = element.get('channel', '')
+                start = xmltv_time(element.get('start', ''))
+                stop = xmltv_time(element.get('stop', ''))
+                title_node = element.find('title')
+                title = (title_node.text or '').strip() if title_node is not None else ''
+                element.clear()
+                if not channel or not start or not stop or not title:
+                    continue
+                if stop < window_start or start > window_end:
+                    continue
+                programs.setdefault(channel, []).append((start, stop, title))
+        for entries in programs.values():
+            entries.sort()
+        _epg_cache.update({'at': time.time(), 'programs': programs})
+        log(f'EPG панели: программы для {len(programs)} каналов')
+        return programs
+
+
+def epg_now(ids: list[str], force: bool = False) -> dict:
+    """Текущая (или ближайшая) передача для запрошенных channel id."""
+    settings = load_settings()
+    offset = timedelta(minutes=int(settings.get('epg_offset_minutes', 0) or 0))
+    programs = load_epg_programs(force)
+    now = datetime.now(timezone.utc)
+    items: dict[str, dict] = {}
+    for channel_id in ids[:300]:
+        entries = programs.get(channel_id) or []
+        if not entries:
+            continue
+        shifted = [(start + offset, stop + offset, title) for start, stop, title in entries]
+        current = next(((s, e, t) for s, e, t in shifted if s <= now <= e), None)
+        upcoming = next(((s, e, t) for s, e, t in shifted if s > now), None)
+        chosen = current or upcoming
+        if not chosen:
+            continue
+        start, stop, title = chosen
+        items[channel_id] = {
+            'title': title,
+            'start': start.isoformat(),
+            'stop': stop.isoformat(),
+            'startLocal': start.astimezone().strftime('%H:%M'),
+            'stopLocal': stop.astimezone().strftime('%H:%M'),
+            'covering': current is not None,
+        }
+    return {'items': items, 'offsetMinutes': int(offset.total_seconds() // 60)}
 
 
 def backup_file(path: Path, reason: str) -> str:
@@ -823,6 +937,20 @@ def apply_action(body: dict) -> str:
         save_settings(settings, action, {'name': name, 'logo': logo})
         return f'Логотип {"сохранён" if logo else "сброшен"}: {name}'
 
+    if action == 'rename-stream':
+        url = str(body.get('url', '')).strip()
+        name = str(body.get('name', '')).strip()
+        if not url:
+            raise ValueError('Нужен URL потока')
+        overrides = dict(settings.get('stream_name_overrides') or {})
+        if name:
+            overrides[url] = name
+        else:
+            overrides.pop(url, None)
+        settings['stream_name_overrides'] = overrides
+        save_settings(settings, action, {'url': url, 'name': name})
+        return f'Поток переименован: {name}' if name else 'Переименование потока снято'
+
     raise ValueError(f'Неизвестное действие: {action}')
 
 
@@ -1241,6 +1369,10 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path == '/api/players':
                 self._json(200, available_players())
                 return
+            if parsed.path == '/api/epg-now':
+                ids = [item for item in query.get('ids', '').split(',') if item]
+                self._json(200, epg_now(ids, force=query.get('force') == '1'))
+                return
             if parsed.path in ('/api/overview', '/api/state'):
                 settings = load_settings()
                 cached = fetch_playlist()
@@ -1293,8 +1425,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                     key = canonical_key(display)
                     entry = grouped.setdefault(key, {
                         'name': display, 'group': channel['group'],
-                        'logo': channel.get('logo', ''), 'streams': [],
+                        'logo': channel.get('logo', ''), 'streams': [], 'tvgId': '',
                     })
+                    if not entry['tvgId'] and channel.get('tvgId'):
+                        entry['tvgId'] = channel['tvgId']
                     entry['streams'].extend(channel['streams'])
                     if not entry['group'] and channel['group']:
                         entry['group'] = channel['group']

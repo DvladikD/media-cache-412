@@ -498,6 +498,7 @@ function renderChannelGroup(channel, index) {
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
+            ${channel.tvgId ? `<span class="epg-now" data-epg-id="${escapeAttr(channel.tvgId)}"></span>` : ''}
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
         </summary>
@@ -945,6 +946,31 @@ function proxied(url) {
 
 function nativeVideoLike(url) {
     return /\.(mp4|m4v|webm|ogg|ogv|mov)(\?|$)/i.test(url);
+}
+
+// Догружает «сейчас в эфире» для отрисованных строк и помечает сдвиг времени.
+async function decorateEpg(container) {
+    if (!container) return;
+    const nodes = [...container.querySelectorAll('.epg-now[data-epg-id]')]
+        .filter((node) => !node.dataset.done && node.dataset.epgId);
+    if (!nodes.length) return;
+    const ids = [...new Set(nodes.map((node) => node.dataset.epgId))].slice(0, 300);
+    nodes.forEach((node) => { node.dataset.done = '1'; });
+    try {
+        const result = await api(`/api/epg-now?ids=${encodeURIComponent(ids.join(','))}`);
+        const map = result.items || {};
+        nodes.forEach((node) => {
+            const info = map[node.dataset.epgId];
+            if (!info) return;
+            const pill = document.createElement('span');
+            pill.className = `pill ${info.covering ? 'muted-pill' : 'warn-pill'}`;
+            pill.textContent = `${info.covering ? '' : '⚠ '}${info.title} ${info.startLocal}–${info.stopLocal}`;
+            pill.dataset.tip = info.covering
+                ? 'Сейчас в эфире'
+                : 'Передача не покрывает текущее время: возможен сдвиг или другой часовой пояс';
+            node.appendChild(pill);
+        });
+    } catch (error) { /* EPG необязателен */ }
 }
 
 // Сырые TS/неизвестные потоки: mpegts.js через прокси, иначе пробуем нативно.

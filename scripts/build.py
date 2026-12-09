@@ -1142,7 +1142,11 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
         return value.replace('"', "'")
 
     for channel in streams:
-        name = channel.official_name or clean_official(channel.name)
+        name = (
+            (settings.get('stream_name_overrides') or {}).get(channel.url)
+            or channel.official_name
+            or clean_official(channel.name)
+        )
         attrs = [f'ch-number="{channel.ch_number}"']
         if channel.epg_id:
             attrs.append(f'tvg-id="{safe(channel.epg_id)}"')
