@@ -443,11 +443,11 @@ def epg_file(force: bool = False) -> Path:
     raise ValueError(f'EPG недоступен: {error}')
 
 
-def load_epg_programs(force: bool = False) -> dict[str, list[tuple]]:
-    """Программы передач около текущего времени по каждому channel id."""
+def load_epg_programs(force: bool = False) -> dict:
+    """Программы передач и индекс имён EPG-каналов."""
     with _epg_lock:
         if not force and _epg_cache['programs'] and time.time() - _epg_cache['at'] < _EPG_TTL:
-            return _epg_cache['programs']
+            return _epg_cache
         import xml.etree.ElementTree as ET
 
         path = epg_file(force)
@@ -455,9 +455,15 @@ def load_epg_programs(force: bool = False) -> dict[str, list[tuple]]:
         window_start = now - timedelta(hours=3)
         window_end = now + timedelta(hours=12)
         programs: dict[str, list[tuple]] = {}
+        names_by_id: dict[str, list[str]] = {}
         with gzip.open(path, 'rb') as source:
             for _event, element in ET.iterparse(source, events=('end',)):
                 if element.tag == 'channel':
+                    channel_id = element.get('id', '')
+                    for node in element.findall('display-name'):
+                        norm = normalize((node.text or '').strip())
+                        if channel_id and norm:
+                            names_by_id.setdefault(channel_id, []).append(norm)
                     element.clear()
                     continue
                 if element.tag != 'programme':
@@ -475,30 +481,81 @@ def load_epg_programs(force: bool = False) -> dict[str, list[tuple]]:
                 programs.setdefault(channel, []).append((start, stop, title))
         for entries in programs.values():
             entries.sort()
-        _epg_cache.update({'at': time.time(), 'programs': programs})
-        log(f'EPG панели: программы для {len(programs)} каналов')
-        return programs
+        name_index: dict[str, list[str]] = {}
+        token_index: dict[str, set[str]] = {}
+        for channel_id, names in names_by_id.items():
+            for norm in names:
+                name_index.setdefault(norm, []).append(channel_id)
+                for token in norm.split():
+                    if len(token) >= 3:
+                        token_index.setdefault(token, set()).add(channel_id)
+        _epg_cache.update({
+            'at': time.time(),
+            'programs': programs,
+            'names': name_index,
+            'tokens': {key: sorted(value) for key, value in token_index.items()},
+            'namesById': names_by_id,
+        })
+        log(f'EPG панели: программы для {len(programs)} каналов, имён {len(name_index)}')
+        return _epg_cache
 
 
-def epg_now(ids: list[str], force: bool = False) -> dict:
-    """Текущая (или ближайшая) передача для запрошенных channel id."""
+def resolve_epg_name(name: str, cache: dict) -> str:
+    """Ищет channel id по имени канала: точное совпадение, затем все слова."""
+    norm = normalize(name)
+    if not norm:
+        return ''
+    exact = (cache.get('names') or {}).get(norm)
+    if exact:
+        return exact[0]
+    tokens = [token for token in norm.split() if len(token) >= 3]
+    if not tokens:
+        return ''
+    tokens_index = cache.get('tokens') or {}
+    candidates: set[str] | None = None
+    for token in tokens:
+        ids = set(tokens_index.get(token) or [])
+        if not ids:
+            return ''
+        candidates = ids if candidates is None else candidates & ids
+        if not candidates:
+            return ''
+    names_by_id = cache.get('namesById') or {}
+    best: dict[str, int] = {}
+    for channel_id in candidates or ():
+        for candidate in names_by_id.get(channel_id, []):
+            candidate_tokens = candidate.split()
+            if all(token in candidate_tokens for token in tokens):
+                extra = len(candidate_tokens) - len(tokens)
+                best[channel_id] = min(best.get(channel_id, extra), extra)
+    ranked = sorted((extra, channel_id) for channel_id, extra in best.items())
+    if not ranked:
+        return ''
+    if len(ranked) > 1 and ranked[0][0] == ranked[1][0]:
+        return ''  # неоднозначно — лучше не угадывать
+    return ranked[0][1]
+
+
+def epg_now(ids: list[str], names: list[str] | None = None, force: bool = False) -> dict:
+    """Текущая (или ближайшая) передача для запрошенных channel id и имён."""
     settings = load_settings()
     offset = timedelta(minutes=int(settings.get('epg_offset_minutes', 0) or 0))
-    programs = load_epg_programs(force)
+    cache = load_epg_programs(force)
+    programs = cache['programs']
     now = datetime.now(timezone.utc)
-    items: dict[str, dict] = {}
-    for channel_id in ids[:300]:
+
+    def info(channel_id: str) -> dict | None:
         entries = programs.get(channel_id) or []
         if not entries:
-            continue
+            return None
         shifted = [(start + offset, stop + offset, title) for start, stop, title in entries]
         current = next(((s, e, t) for s, e, t in shifted if s <= now <= e), None)
         upcoming = next(((s, e, t) for s, e, t in shifted if s > now), None)
         chosen = current or upcoming
         if not chosen:
-            continue
+            return None
         start, stop, title = chosen
-        items[channel_id] = {
+        return {
             'title': title,
             'start': start.isoformat(),
             'stop': stop.isoformat(),
@@ -506,7 +563,25 @@ def epg_now(ids: list[str], force: bool = False) -> dict:
             'stopLocal': stop.astimezone().strftime('%H:%M'),
             'covering': current is not None,
         }
-    return {'items': items, 'offsetMinutes': int(offset.total_seconds() // 60)}
+
+    items: dict[str, dict] = {}
+    for channel_id in ids[:300]:
+        value = info(channel_id)
+        if value:
+            items[channel_id] = value
+    name_items: dict[str, dict] = {}
+    for name in (names or [])[:100]:
+        channel_id = resolve_epg_name(name, cache)
+        if not channel_id:
+            continue
+        value = info(channel_id)
+        if value:
+            name_items[name] = value
+    return {
+        'items': items,
+        'nameItems': name_items,
+        'offsetMinutes': int(offset.total_seconds() // 60),
+    }
 
 
 def resolve_name(name: str, overrides: dict[str, str]) -> str:
@@ -1400,7 +1475,11 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == '/api/epg-now':
                 ids = [item for item in query.get('ids', '').split(',') if item]
-                self._json(200, epg_now(ids, force=query.get('force') == '1'))
+                raw_names = query.get('names', '')
+                names = json.loads(raw_names) if raw_names.startswith('[') else [
+                    item for item in raw_names.split(',') if item
+                ]
+                self._json(200, epg_now(ids, names, force=query.get('force') == '1'))
                 return
             if parsed.path in ('/api/overview', '/api/state'):
                 settings = load_settings()

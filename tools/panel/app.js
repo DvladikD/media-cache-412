@@ -552,6 +552,7 @@ function renderChannelGroup(channel, index) {
             inPlaylist: true,
             softExcluded: (channel.softUrls || []).includes(url),
             epgId: channel.tvgId || '',
+            epgName: channel.name,
         }])),
         render: () => channel.streams
             .map((url, streamIndex) => channelStreamRow(
@@ -568,7 +569,9 @@ function renderChannelGroup(channel, index) {
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
-            ${channel.tvgId ? `<span class="epg-now" data-epg-id="${escapeAttr(channel.tvgId)}"></span>` : ''}
+            ${channel.tvgId
+                ? `<span class="epg-now" data-epg-id="${escapeAttr(channel.tvgId)}"></span>`
+                : `<span class="epg-now" data-epg-name="${escapeAttr(channel.name)}"></span>`}
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
         </summary>
@@ -776,10 +779,11 @@ function renderStreamGroup(group, index) {
             shift: stream.shift,
             ext: stream.ext,
             epgId: stream.epgId || groupEpg,
+            epgName: group.name,
             customName: stream.customName,
         }])),
         render: () => group.streams
-            .map((stream) => renderStreamRow({ ...stream, epgId: stream.epgId || groupEpg }))
+            .map((stream) => renderStreamRow({ ...stream, epgId: stream.epgId || groupEpg }, group.name))
             .join(''),
     });
     const base = variantBase(group.name, state.streamNames || new Set());
@@ -790,7 +794,9 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
-        ${groupEpg ? `<span class="epg-now" data-epg-id="${escapeAttr(groupEpg)}"></span>` : ''}
+        ${groupEpg
+            ? `<span class="epg-now" data-epg-id="${escapeAttr(groupEpg)}"></span>`
+            : `<span class="epg-now" data-epg-name="${escapeAttr(group.name)}"></span>`}
         ${hint}
         ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
@@ -800,7 +806,7 @@ function renderStreamGroup(group, index) {
     </details>`;
 }
 
-function renderStreamRow(stream) {
+function renderStreamRow(stream, fallbackName = '') {
     const probe = state.probeResults[stream.url];
     const vlcAvailable = Boolean(state.overview?.players?.vlc);
     const probeLine = probe
@@ -821,7 +827,11 @@ function renderStreamRow(stream) {
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                 <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
                 <span class="muted stream-meta">${escapeHtml(stream.host)}${stream.lastSeen ? ` · ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}` : ''}</span>
-                ${stream.epgId ? `<span class="epg-now" data-epg-id="${escapeAttr(stream.epgId)}"></span>` : ''}
+                ${stream.epgId
+                    ? `<span class="epg-now" data-epg-id="${escapeAttr(stream.epgId)}"></span>`
+                    : fallbackName
+                        ? `<span class="epg-now" data-epg-name="${escapeAttr(fallbackName)}"></span>`
+                        : ''}
             </div>
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
@@ -1040,28 +1050,37 @@ function nativeVideoLike(url) {
     return /\.(mp4|m4v|webm|ogg|ogv|mov)(\?|$)/i.test(url);
 }
 
+function paintEpgPill(node, info) {
+    if (!info || node.querySelector('.pill')) return;
+    const pill = document.createElement('span');
+    pill.className = `pill ${info.covering ? 'muted-pill' : 'warn-pill'}`;
+    pill.textContent = `${info.covering ? '' : '⚠ '}${info.title} ${info.startLocal}–${info.stopLocal}`;
+    pill.dataset.tip = info.covering
+        ? 'Сейчас в эфире'
+        : 'Передача не покрывает текущее время: возможен сдвиг или другой часовой пояс';
+    node.appendChild(pill);
+}
+
 // Догружает «сейчас в эфире» для отрисованных строк и помечает сдвиг времени.
 async function decorateEpg(container) {
     if (!container) return;
-    const nodes = [...container.querySelectorAll('.epg-now[data-epg-id]')]
-        .filter((node) => !node.dataset.done && node.dataset.epgId);
+    const nodes = [...container.querySelectorAll('.epg-now')]
+        .filter((node) => !node.dataset.done && (node.dataset.epgId || node.dataset.epgName));
     if (!nodes.length) return;
-    const ids = [...new Set(nodes.map((node) => node.dataset.epgId))].slice(0, 300);
+    const idNodes = nodes.filter((node) => node.dataset.epgId);
+    const nameNodes = nodes.filter((node) => !node.dataset.epgId && node.dataset.epgName);
+    const ids = [...new Set(idNodes.map((node) => node.dataset.epgId))].slice(0, 300);
+    const names = [...new Set(nameNodes.map((node) => node.dataset.epgName))].slice(0, 100);
     nodes.forEach((node) => { node.dataset.done = '1'; });
     try {
-        const result = await api(`/api/epg-now?ids=${encodeURIComponent(ids.join(','))}`);
+        const params = new URLSearchParams();
+        if (ids.length) params.set('ids', ids.join(','));
+        if (names.length) params.set('names', JSON.stringify(names));
+        const result = await api(`/api/epg-now?${params.toString()}`);
         const map = result.items || {};
-        nodes.forEach((node) => {
-            const info = map[node.dataset.epgId];
-            if (!info) return;
-            const pill = document.createElement('span');
-            pill.className = `pill ${info.covering ? 'muted-pill' : 'warn-pill'}`;
-            pill.textContent = `${info.covering ? '' : '⚠ '}${info.title} ${info.startLocal}–${info.stopLocal}`;
-            pill.dataset.tip = info.covering
-                ? 'Сейчас в эфире'
-                : 'Передача не покрывает текущее время: возможен сдвиг или другой часовой пояс';
-            node.appendChild(pill);
-        });
+        const byName = result.nameItems || {};
+        idNodes.forEach((node) => paintEpgPill(node, map[node.dataset.epgId]));
+        nameNodes.forEach((node) => paintEpgPill(node, byName[node.dataset.epgName]));
     } catch (error) { /* EPG необязателен */ }
 }
 
@@ -1238,7 +1257,11 @@ function renderCompare(slot, urls, meta) {
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
                         ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
-                        ${info.epgId ? `<span class="epg-now" data-epg-id="${escapeAttr(info.epgId)}"></span>` : ''}
+                        ${info.epgId
+                            ? `<span class="epg-now" data-epg-id="${escapeAttr(info.epgId)}"></span>`
+                            : info.epgName
+                                ? `<span class="epg-now" data-epg-name="${escapeAttr(info.epgName)}"></span>`
+                                : ''}
                         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
                     </div>
                     <video controls playsinline muted autoplay></video>
