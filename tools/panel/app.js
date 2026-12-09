@@ -966,22 +966,27 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
         if (stopped) return;
         attempts += 1;
         status(attempts === 1 ? 'через mpegts (прокси)…' : `повтор ${attempts}…`);
-        player = window.mpegts.createPlayer(
+        const current = window.mpegts.createPlayer(
             { type: 'mpegts', isLive: true, url: proxied(url) },
             { enableWorker: false, lazyLoad: false }
         );
-        player.attachMediaElement(video);
-        player.on(window.mpegts.Events.ERROR, () => {
-            player?.destroy();
-            player = null;
-            if (stopped) return;
+        player = current;
+        current.attachMediaElement(video);
+        let handled = false;
+        current.on(window.mpegts.Events.ERROR, () => {
+            // mpegts шлёт несколько ERROR на один плеер: реагируем только один раз.
+            if (handled || stopped) return;
+            handled = true;
+            current.destroy();
+            if (player === current) player = null;
+            clearTimeout(retry);
             if (attempts < 2) {
                 retry = setTimeout(create, 2000);
             } else {
                 fallback();
             }
         });
-        player.load();
+        current.load();
         attemptPlay?.();
     };
     if (!window.mpegts || !window.mpegts.isSupported()) {
