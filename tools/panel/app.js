@@ -60,6 +60,28 @@ function act(type, payload = {}) {
 }
 
 const DRAFT_STORAGE = 'iptv.draft';
+const STREAM_VIEW_STORAGE = 'iptv.streamView';
+
+function saveStreamView() {
+    const view = { grouped: $('stream-grouped').checked };
+    [
+        'stream-search', 'stream-host', 'stream-score', 'stream-status', 'stream-reason',
+        'stream-alive', 'stream-source', 'stream-group', 'stream-epg', 'stream-shift',
+        'stream-ext', 'stream-sort',
+    ].forEach((id) => { view[id] = $(id).value; });
+    try { localStorage.setItem(STREAM_VIEW_STORAGE, JSON.stringify(view)); } catch (error) { /* ignore */ }
+}
+
+function loadStreamView() {
+    try {
+        const view = JSON.parse(localStorage.getItem(STREAM_VIEW_STORAGE) || 'null');
+        if (!view) return;
+        $('stream-grouped').checked = view.grouped !== false;
+        for (const [id, value] of Object.entries(view)) {
+            if (id !== 'grouped' && typeof value === 'string' && $(id)) $(id).value = value;
+        }
+    } catch (error) { /* ignore */ }
+}
 
 function saveDraftToStorage() {
     try {
@@ -1413,6 +1435,9 @@ function restartCompare(slot) {
 }
 
 function bindStreams() {
+    loadStreamView();
+    $('tab-streams').addEventListener('input', saveStreamView);
+    $('tab-streams').addEventListener('change', saveStreamView);
     ['stream-search', 'stream-host'].forEach((id) =>
         $(id).addEventListener('input', debounce(() => loadStreams(), 350)));
     ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
@@ -1425,6 +1450,7 @@ function bindStreams() {
         ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
             'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
         $('stream-sort').value = 'name';
+        saveStreamView();
         loadStreams();
     });
     $('stream-select-all').addEventListener('change', (event) => {
