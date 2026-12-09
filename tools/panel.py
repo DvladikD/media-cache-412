@@ -305,6 +305,10 @@ def fetch_streams(force: bool = False) -> dict:
             str(url): str(name)
             for url, name in (settings.get('stream_name_overrides') or {}).items()
         }
+        name_overrides = {
+            canonical_key(key): str(value)
+            for key, value in (settings.get('name_overrides') or {}).items()
+        }
         by_url: dict[str, dict] = {}
         for item in raw if isinstance(raw, list) else []:
             url = str(item.get('url', '')).strip()
@@ -349,11 +353,15 @@ def fetch_streams(force: bool = False) -> dict:
             else:
                 status = 'dead'
             base_name = group_display_name(name) or name
+            resolved_name = resolve_name(base_name, name_overrides)
+            merged_from = base_name if canonical_key(resolved_name) != canonical_key(base_name) else ''
+            base_name = resolved_name
             items.append({
                 'url': url,
                 'name': name,
                 'groupName': base_name,
                 'groupKey': canonical_key(base_name),
+                'mergedFrom': merged_from,
                 'group': published[url]['group'] if in_playlist else '',
                 'tvgId': item.get('tvg_id') or rejected_info.get('tvgId') or '',
                 'source': item.get('source') or rejected_info.get('source') or '',
@@ -494,6 +502,18 @@ def epg_now(ids: list[str], force: bool = False) -> dict:
             'covering': current is not None,
         }
     return {'items': items, 'offsetMinutes': int(offset.total_seconds() // 60)}
+
+
+def resolve_name(name: str, overrides: dict[str, str]) -> str:
+    """Проводит имя по цепочке слияний/переименований без зацикливания."""
+    seen: set[str] = set()
+    current = name
+    while True:
+        key = canonical_key(current)
+        if key in seen or key not in overrides:
+            return current
+        seen.add(key)
+        current = str(overrides[key])
 
 
 def backup_file(path: Path, reason: str) -> str:
@@ -1543,10 +1563,6 @@ class PanelHandler(BaseHTTPRequestHandler):
                 page: list = []
                 total_groups = 0
                 if grouped:
-                    name_overrides = {
-                        canonical_key(key): str(value)
-                        for key, value in load_settings().get('name_overrides', {}).items()
-                    }
                     by_channel: dict[str, dict] = {}
                     for item in all_items:
                         entry = by_channel.setdefault(
@@ -1566,16 +1582,16 @@ class PanelHandler(BaseHTTPRequestHandler):
                                 not s['inPlaylist'], not s['alive'], s['url'],
                             ),
                         )[:60]
-                        merged_into = name_overrides.get(canonical_key(entry['name']), '')
-                        if canonical_key(merged_into) == canonical_key(entry['name']):
-                            merged_into = ''
+                        merged_from = sorted({
+                            s['mergedFrom'] for s in entry['streams'] if s.get('mergedFrom')
+                        })
                         groups.append({
                             'name': entry['name'], 'streams': streams,
                             'matched': len(hits), 'total': len(entry['streams']),
                             'inPlaylist': sum(1 for s in entry['streams'] if s['inPlaylist']),
                             'alive': sum(1 for s in entry['streams'] if s['alive']),
                             'dead': sum(1 for s in entry['streams'] if not s['alive']),
-                            'mergedInto': merged_into,
+                            'mergedFrom': merged_from,
                         })
                     groups.sort(key=lambda item: stream_sort(item['streams'][0]))
                     total_groups = len(groups)
