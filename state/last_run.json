@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-09T07:46:58.821170+00:00",
-  "channels": 1183,
-  "streams": 2408,
-  "live_streams": 2408,
+  "generated_at": "2026-12-09T08:02:05.649037+00:00",
+  "channels": 1214,
+  "streams": 2522,
+  "live_streams": 2522,
   "backup_streams": 0,
-  "tracked_streams": 10031,
-  "static_rejected": 72,
+  "tracked_streams": 10314,
+  "static_rejected": 78,
   "monitor_trusted": 92,
   "trusted_sources": 397,
   "whitelisted": 16,
-  "tracked_dead": 5132,
-  "with_epg": 101,
+  "tracked_dead": 5033,
+  "with_epg": 104,
   "categories": [
     "ДНР",
     "Детям",
@@ -32,13 +32,13 @@
   "build_warnings": [
     "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 201",
     "Исключено вручную потоков: 872",
-    "Отсеяно по языку эфира: 44774",
+    "Отсеяно по языку эфира: 44775",
     "Отсеяно потоков с заглушкой провайдера: 2512",
-    "Скрыто вручную потоков: 3"
+    "Скрыто вручную потоков: 2"
   ],
-  "all_rejected_channels": 1388,
-  "language_rejected": 44774,
+  "all_rejected_channels": 1356,
+  "language_rejected": 44775,
   "region_rejected": 133,
   "geoblock_rejected": 2512,
-  "soft_rejected": 3
+  "soft_rejected": 2
 }
