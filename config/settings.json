@@ -1114,7 +1114,16 @@
     "http://31.148.48.15/",
     "http://31.148.5.241/",
     "http://31.131.",
-    "http://arbiter.bolshoe.tv/"
+    "http://arbiter.bolshoe.tv/",
+    "http://185.76.10.53:8080/",
+    "http://91.205.196.7:8000/",
+    "http://5.188.221.43:8080/",
+    "http://185.46.16.239:8000/",
+    "http://31.131.141.195:8000/",
+    "http://dmi3y-tv.online/",
+    "https://live.smotrim.ru/",
+    "https://hls-mirtv.cdnvideo.ru/",
+    "http://cdn.ntv.ru/"
   ],
   "static_check": true,
   "static_frame_first_second": 3,
