@@ -154,19 +154,56 @@ function confirmAction(text) {
     return window.confirm(text);
 }
 
-async function refresh(force = false) {
-    if (!force && state.draft.length) {
+async function refresh(force = false, keepDraft = false) {
+    if (!keepDraft && state.draft.length) {
         if (!confirmAction('Есть несохранённый черновик. Отменить его и обновить?')) return;
         state.draft = [];
         updateDraftBar();
     }
     try {
-        state.overview = await api('/api/overview');
+        state.overview = await api(`/api/overview${force ? '?force=1' : ''}`);
         renderOverview();
     } catch (error) {
         toast(`Обзор: ${error.message}`, 'error');
     }
-    await Promise.all([loadChannels()]);
+    await Promise.all([loadChannels(true, force)]);
+}
+
+async function waitForRebuild(before) {
+    // Ждём, пока GitHub пересоберёт плейлист, и сами обновляем панель.
+    if (state.rebuildTimer) clearTimeout(state.rebuildTimer);
+    if (!before) return;
+    state.rebuilding = true;
+    const started = Date.now();
+    const limit = 20 * 60 * 1000;
+    const bar = $('pending-bar');
+    const text = $('pending-text');
+    const button = $('pending-build');
+    bar.classList.remove('hidden');
+    button.classList.add('hidden');
+    const tick = async () => {
+        try {
+            const overview = await api('/api/overview?force=1');
+            if (overview.published && overview.published !== before) {
+                state.rebuilding = false;
+                button.classList.remove('hidden');
+                await refresh(true, true);
+                if (streamsVisible()) loadStreams(true);
+                toast('Плейлист обновлён на GitHub', 'ok');
+                return;
+            }
+        } catch (error) { /* повторим */ }
+        if (Date.now() - started > limit) {
+            state.rebuilding = false;
+            button.classList.remove('hidden');
+            text.textContent = 'Пересборка на GitHub ещё не видна — нажмите «Обновить» позже';
+            return;
+        }
+        text.textContent = `Ожидаю пересборку на GitHub… ${Math.round((Date.now() - started) / 60000)} мин`;
+        state.rebuildTimer = setTimeout(tick, 20000);
+    };
+    text.textContent = 'Ожидаю пересборку на GitHub…';
+    state.rebuildTimer = setTimeout(tick, 20000);
 }
 
 function renderOverview() {
@@ -178,7 +215,7 @@ function renderOverview() {
 
     const pending = o.pendingBuild;
     const pendingBar = $('pending-bar');
-    if (pendingBar) {
+    if (pendingBar && !state.rebuilding) {
         pendingBar.classList.toggle('hidden', !pending);
         if (pending) {
             const when = pending.time
@@ -354,7 +391,7 @@ function jsArg(value) {
         .replace(/\n/g, '\\n'));
 }
 
-async function loadChannels(reset = true) {
+async function loadChannels(reset = true, force = false) {
     if (reset) {
         state.channels = [];
         state.selected.clear();
@@ -363,7 +400,7 @@ async function loadChannels(reset = true) {
     const group = $('group-filter').value;
     const seq = (state.channelsSeq = (state.channelsSeq || 0) + 1);
     try {
-        const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${CHANNELS_LIMIT}`);
+        const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${CHANNELS_LIMIT}${force ? '&force=1' : ''}`);
         if (seq < (state.channelsRenderedSeq || 0)) return;
         state.channelsRenderedSeq = seq;
         state.channels = result.channels;
@@ -1687,7 +1724,7 @@ function bind() {
     });
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
-    $('btn-refresh').addEventListener('click', () => refresh());
+    $('btn-refresh').addEventListener('click', () => refresh(true));
     $('btn-undo').addEventListener('click', async () => {
         if (state.draft.length) {
             if (!confirmAction('В черновике есть изменения. Отменить черновик?')) return;
@@ -1758,7 +1795,7 @@ function bind() {
                         `Итог: ${last}\n\n` + result.tail.join('\n');
                     toast(result.ok ? 'Сборка завершена' : 'Сборка с ошибкой', result.ok ? 'ok' : 'error');
                     if (result.ok) {
-                        refresh(true);
+                        refresh(true, true);
                         if (streamsVisible()) loadStreams(true);
                     }
                 })
@@ -1769,14 +1806,14 @@ function bind() {
     $('btn-publish').addEventListener('click', () => {
         const message = prompt('Сообщение коммита:', 'chore: panel update');
         if (message === null) return;
-        if (confirmAction('Опубликовать изменения на GitHub?')) {
-            api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) })
-                .then((result) => {
-                    toast(`${result.message}. Плейлист на GitHub пересоберётся за несколько минут`, 'ok');
-                    refresh(true);
-                })
-                .catch((error) => toast(error.message, 'error'));
-        }
+        if (!confirmAction('Опубликовать изменения на GitHub?')) return;
+        api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) })
+            .then(async (result) => {
+                toast(`${result.message}. Жду пересборку на GitHub…`, 'ok');
+                await refresh(true, true);
+                waitForRebuild(state.overview?.published || '');
+            })
+            .catch((error) => toast(error.message, 'error'));
     });
     $('close-output').addEventListener('click', () => $('output').classList.add('hidden'));
 }

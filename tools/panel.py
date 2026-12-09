@@ -1379,7 +1379,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path in ('/api/overview', '/api/state'):
                 settings = load_settings()
-                cached = fetch_playlist()
+                cached = fetch_playlist(force=query.get('force') == '1')
                 backups = sorted(BACKUP_DIR.glob('*'), reverse=True)[:30] if BACKUP_DIR.exists() else []
                 self._json(200, {
                     'published': cached['header'],
@@ -1416,7 +1416,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                 })
                 return
             if parsed.path == '/api/channels':
-                cached = fetch_playlist()
+                cached = fetch_playlist(force=query.get('force') == '1')
                 limit = min(int(query.get('limit', 150)), 5000)
                 query_text = query.get('q', '')
                 group = query.get('group', '')
