@@ -375,7 +375,12 @@ def fetch_streams(force: bool = False) -> dict:
                 'blocked': blocked,
                 'inPlaylist': in_playlist,
                 'epg': bool(item.get('epg_id')),
-                'epgId': item.get('epg_id', ''),
+                'epgId': (
+                    item.get('epg_id')
+                    or rejected_info.get('tvgId')
+                    or (published[url].get('tvgId') if in_playlist else '')
+                    or ''
+                ),
                 'shift': stream_has_shift(url, name, int(item.get('tvg_shift', 0) or 0)),
                 'ext': stream_extension(url),
                 'lastSeen': item.get('last_seen') or rejected_info.get('lastSeen') or '',

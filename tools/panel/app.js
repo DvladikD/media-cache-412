@@ -755,8 +755,15 @@ function toggleGroupView(event, button, gid) {
     }
 }
 
+function mostCommon(values) {
+    const counts = new Map();
+    values.filter(Boolean).forEach((value) => counts.set(value, (counts.get(value) || 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
 function renderStreamGroup(group, index) {
     const gid = `s${index}`;
+    const groupEpg = mostCommon(group.streams.map((stream) => stream.epgId));
     state.groupRegistry.set(gid, {
         urls: group.streams.map((stream) => stream.url),
         meta: Object.fromEntries(group.streams.map((stream) => [stream.url, {
@@ -768,7 +775,7 @@ function renderStreamGroup(group, index) {
             excluded: stream.excluded,
             shift: stream.shift,
             ext: stream.ext,
-            epgId: stream.epgId,
+            epgId: stream.epgId || groupEpg,
             customName: stream.customName,
         }])),
         render: () => group.streams.map(renderStreamRow).join(''),
@@ -781,6 +788,7 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
+        ${groupEpg ? `<span class="epg-now" data-epg-id="${escapeAttr(groupEpg)}"></span>` : ''}
         ${hint}
         ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
