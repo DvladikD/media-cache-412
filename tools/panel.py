@@ -570,7 +570,7 @@ def epg_now(ids: list[str], names: list[str] | None = None, force: bool = False)
         if value:
             items[channel_id] = value
     name_items: dict[str, dict] = {}
-    for name in (names or [])[:100]:
+    for name in (names or [])[:300]:
         channel_id = resolve_epg_name(name, cache)
         if not channel_id:
             continue

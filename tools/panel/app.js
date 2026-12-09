@@ -602,6 +602,7 @@ function renderChannels(total) {
             ${byCategory.get(key).map(([channel, index]) => renderChannelGroup(channel, index)).join('')}
         </section>`).join('') || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('channel-list');
+    decorateEpg($('channel-list'));
     updateBulk();
 }
 
@@ -1054,7 +1055,7 @@ function paintEpgPill(node, info) {
     if (!info || node.querySelector('.pill')) return;
     const pill = document.createElement('span');
     pill.className = `pill ${info.covering ? 'muted-pill' : 'warn-pill'}`;
-    pill.textContent = `${info.covering ? '' : '⚠ '}${info.title} ${info.startLocal}–${info.stopLocal}`;
+    pill.textContent = `${info.covering ? '' : '⚠ '}${info.title} (${info.startLocal}–${info.stopLocal})`;
     pill.dataset.tip = info.covering
         ? 'Сейчас в эфире'
         : 'Передача не покрывает текущее время: возможен сдвиг или другой часовой пояс';
@@ -1070,7 +1071,7 @@ async function decorateEpg(container) {
     const idNodes = nodes.filter((node) => node.dataset.epgId);
     const nameNodes = nodes.filter((node) => !node.dataset.epgId && node.dataset.epgName);
     const ids = [...new Set(idNodes.map((node) => node.dataset.epgId))].slice(0, 300);
-    const names = [...new Set(nameNodes.map((node) => node.dataset.epgName))].slice(0, 100);
+    const names = [...new Set(nameNodes.map((node) => node.dataset.epgName))].slice(0, 300);
     nodes.forEach((node) => { node.dataset.done = '1'; });
     try {
         const params = new URLSearchParams();
