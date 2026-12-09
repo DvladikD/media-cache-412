@@ -1164,27 +1164,33 @@ class PanelHandler(BaseHTTPRequestHandler):
         if cached and time.time() - cached[0] < _PROXY_MANIFEST_TTL:
             self._send(200, cached[1], 'application/vnd.apple.mpegurl', {'Cache-Control': 'no-store'})
             return
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-            'Accept': '*/*',
-            'Referer': f'{parsed.scheme}://{parsed.netloc}/',
-        }
         range_header = self.headers.get('Range')
-        if range_header:
-            headers['Range'] = range_header
+
+        def upstream(user_agent: str, referer: bool):
+            request_headers = {'User-Agent': user_agent, 'Accept': '*/*'}
+            if referer:
+                request_headers['Referer'] = f'{parsed.scheme}://{parsed.netloc}/'
+            if range_header:
+                request_headers['Range'] = range_header
+            return urlopen(Request(url, headers=request_headers), timeout=30)
+
         try:
-            response = urlopen(Request(url, headers=headers), timeout=30)
+            response = upstream('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', True)
         except HTTPError as error:
-            body = f'Upstream: HTTP {error.code}'.encode()
-            self.send_response(error.code)
-            self.send_header('Content-Type', 'text/plain; charset=utf-8')
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
             try:
-                self.wfile.write(body)
-            except (BrokenPipeError, ConnectionAbortedError):
+                # Часть провайдеров отдаёт 500 браузерному агенту, но пускает VLC.
+                response = upstream('VLC/3.0.20 LibVLC/3.0.20', False)
+            except HTTPError as second:
+                body = f'Upstream: HTTP {second.code}'.encode()
+                self.send_response(second.code)
+                self.send_header('Content-Type', 'text/plain; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionAbortedError):
+                    return
                 return
-            return
         with response:
             content_type = response.headers.get('Content-Type', 'application/octet-stream')
             first = response.read(1024)
