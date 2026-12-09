@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-09T15:26:31.943075+00:00",
-  "channels": 1181,
-  "streams": 2404,
-  "live_streams": 2404,
+  "generated_at": "2026-12-09T15:35:52.182897+00:00",
+  "channels": 1185,
+  "streams": 2410,
+  "live_streams": 2410,
   "backup_streams": 0,
   "tracked_streams": 10314,
-  "static_rejected": 88,
+  "static_rejected": 72,
   "monitor_trusted": 88,
   "trusted_sources": 381,
   "whitelisted": 34,
-  "tracked_dead": 5320,
-  "with_epg": 97,
+  "tracked_dead": 5342,
+  "with_epg": 100,
   "categories": [
     "ДНР",
     "Детям",
@@ -34,11 +34,12 @@
     "Исключено вручную потоков: 872",
     "Отсеяно по языку эфира: 44802",
     "Отсеяно потоков с заглушкой провайдера: 2512",
-    "Скрыто вручную потоков: 2"
+    "Скрыто вручную потоков: 2",
+    "n-tv: разные EPG-id у потоков (2)"
   ],
-  "all_rejected_channels": 1403,
+  "all_rejected_channels": 1400,
   "language_rejected": 44802,
-  "region_rejected": 133,
+  "region_rejected": 130,
   "geoblock_rejected": 2512,
   "soft_rejected": 2
 }
