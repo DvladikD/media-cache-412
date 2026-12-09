@@ -46,6 +46,7 @@ const ACTION_LABELS = {
     'category-create': 'новая категория', 'category-rename': 'переименование категории',
     'category-order': 'порядок категорий', 'settings-update': 'расписание',
     'settings-update-epg': 'EPG', 'settings-update-logos': 'логотипы',
+    'rename-stream': 'переименование потока',
 };
 
 function queueAction(type, payload = {}) {

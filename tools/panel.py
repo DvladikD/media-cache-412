@@ -414,13 +414,17 @@ def epg_file(force: bool = False) -> Path:
     ]
     error: Exception | None = None
     for source in sources:
-        try:
-            request = Request(source, headers={'User-Agent': 'Mozilla/5.0'})
-            with urlopen(request, timeout=120) as response, path.open('wb') as out:
-                shutil.copyfileobj(response, out)
-            return path
-        except Exception as exc:  # noqa: BLE001
-            error = exc
+        for _attempt in range(2):
+            temp = path.with_suffix('.part')
+            try:
+                request = Request(source, headers={'User-Agent': 'Mozilla/5.0'})
+                with urlopen(request, timeout=120) as response, temp.open('wb') as out:
+                    shutil.copyfileobj(response, out)
+                temp.replace(path)
+                return path
+            except Exception as exc:  # noqa: BLE001
+                error = exc
+                temp.unlink(missing_ok=True)
     if path.exists():
         return path
     raise ValueError(f'EPG недоступен: {error}')
