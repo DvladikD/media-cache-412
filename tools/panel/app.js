@@ -630,6 +630,7 @@ function renderStreams() {
         : state.streamItems.map(renderStreamRow).join('');
     $('stream-list').innerHTML = rows || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('stream-list');
+    decorateEpg($('stream-list'));
     $('stream-bulk').classList.toggle('hidden', state.streamSelected.size === 0);
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
     const visible = visibleStreamUrls();
@@ -695,6 +696,8 @@ function renderStreamGroup(group, index) {
             excluded: stream.excluded,
             shift: stream.shift,
             ext: stream.ext,
+            epgId: stream.epgId,
+            customName: stream.customName,
         }])),
         render: () => group.streams.map(renderStreamRow).join(''),
     });
@@ -727,11 +730,13 @@ function renderStreamRow(stream) {
         <span class="status-dot s-${escapeAttr(stream.status)}" data-tip="${escapeAttr(stream.statusLabel)}"></span>
         <div class="stream-body">
             <div class="stream-line">
+                ${stream.customName ? `<span class="pill warn-pill" data-tip="Своё имя этого потока">→ ${escapeHtml(stream.customName)}</span>` : ''}
                 ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
                 ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                 <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
                 <span class="muted stream-meta">${escapeHtml(stream.host)}${stream.lastSeen ? ` · ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}` : ''}</span>
+                ${stream.epgId ? `<span class="epg-now" data-epg-id="${escapeAttr(stream.epgId)}"></span>` : ''}
             </div>
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
@@ -742,6 +747,7 @@ function renderStreamRow(stream) {
                     ${menuButton([
                         ['▶ Встроенный', `inlinePlay(this, '${jsArg(stream.url)}')`],
                         ['Проверить', `probeOne('${jsArg(stream.url)}')`],
+                        ['Переименовать поток…', `renameStream('${jsArg(stream.url)}', '${jsArg(stream.customName || stream.name)}')`],
                         ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(stream.url)}'], name: '${jsArg(stream.name)}'})`]]),
                         ['Сделать первым', `streamAct('prefer', {url: '${jsArg(stream.url)}', name: '${jsArg(stream.name)}'})`],
                         ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(stream.url)}']})`]]),
@@ -777,6 +783,7 @@ function fillLazyBody(body) {
     if (!entry) return;
     body.innerHTML = entry.render();
     body.dataset.rendered = '1';
+    decorateEpg(body);
 }
 
 function toggleStreamInclude(checkbox) {
@@ -1145,6 +1152,8 @@ function renderCompare(slot, urls, meta) {
                         ${!info.inPlaylist && info.reasonLabel ? `<span class="pill muted-pill">${escapeHtml(info.reasonLabel)}</span>` : ''}
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
+                        ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
+                        ${info.epgId ? `<span class="epg-now" data-epg-id="${escapeAttr(info.epgId)}"></span>` : ''}
                         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
                     </div>
                     <video controls playsinline muted autoplay></video>
@@ -1163,6 +1172,7 @@ function renderCompare(slot, urls, meta) {
                         ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                         ${menuButton([
                             ['Проверить', `probeOne('${jsArg(url)}')`],
+                            ['Переименовать поток…', `renameStream('${jsArg(url)}', '${jsArg(info.customName || '')}')`],
                             ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(url)}']})`]]),
                             ['Сделать первым', `streamAct('prefer', {url: '${jsArg(url)}'})`],
                             ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(url)}']})`]]),
@@ -1178,6 +1188,7 @@ function renderCompare(slot, urls, meta) {
         slot.querySelector('.compare-grid').className = `compare-grid columns-${changeEvent.target.value}`;
     });
     updateCompareStats(slot);
+    decorateEpg(slot);
 }
 
 function startComparePlayer(cell, slot) {
@@ -1436,6 +1447,12 @@ function renameChannel(name) {
     if (to && to.trim() && to !== name) act('rename', { from: name, to: to.trim() });
 }
 
+function renameStream(url, current) {
+    const name = prompt('Новое имя потока (пусто — вернуть исходное):', current || '');
+    if (name === null) return;
+    act('rename-stream', { url, name: name.trim() });
+}
+
 function setCategory(name) {
     const group = prompt(`Категория для «${name}»:`, '');
     if (group && group.trim()) act('category', { name, group: group.trim() });
@@ -1643,6 +1660,7 @@ function bind() {
             }
             const body = details.querySelector('.group-body[data-lazy="1"]');
             if (body) fillLazyBody(body);
+            decorateEpg(details);
         }, true);
     });
     document.addEventListener('click', () => {

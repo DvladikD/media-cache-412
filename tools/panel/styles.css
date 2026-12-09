@@ -245,6 +245,8 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     border-color: rgba(215, 162, 63, 0.3);
     color: #e8be6a;
 }
+.epg-now { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.epg-now .pill { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 .chip.ok, .status.s-in_playlist {
     background: var(--ok-soft);
     border-color: rgba(70, 192, 108, 0.3);
