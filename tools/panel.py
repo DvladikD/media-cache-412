@@ -1457,6 +1457,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         'streams': entry['streams'][:8],
                         'softUrls': [url for url in entry['streams'][:8] if url in soft_urls],
                         'count': len(entry['streams']),
+                        'tvgId': entry.get('tvgId', ''),
                     }
                     for _score, entry in scored[:limit]
                 ]

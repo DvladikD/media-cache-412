@@ -483,6 +483,7 @@ function renderChannelGroup(channel, index) {
         meta: Object.fromEntries(channel.streams.map((url) => [url, {
             inPlaylist: true,
             softExcluded: (channel.softUrls || []).includes(url),
+            epgId: channel.tvgId || '',
         }])),
         render: () => channel.streams
             .map((url, streamIndex) => channelStreamRow(
@@ -1770,7 +1771,10 @@ function bind() {
         if (message === null) return;
         if (confirmAction('Опубликовать изменения на GitHub?')) {
             api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) })
-                .then((result) => { toast(result.message, 'ok'); refresh(true); })
+                .then((result) => {
+                    toast(`${result.message}. Плейлист на GitHub пересоберётся за несколько минут`, 'ok');
+                    refresh(true);
+                })
                 .catch((error) => toast(error.message, 'error'));
         }
     });
