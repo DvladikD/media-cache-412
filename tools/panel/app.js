@@ -490,8 +490,10 @@ function renderChannelGroup(channel, index) {
             .join(''),
     });
     const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
-    const logo = state.overview?.panelSettings?.logoPreview !== false && channel.logo
-        ? `<img class="channel-logo" src="${escapeAttr(channel.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+    // Логотип из данных может быть file:// или чем-то небезопасным — пускаем только http(s) и data:image.
+    const logoSrc = /^(https?:|data:image\/)/i.test(String(channel.logo || '')) ? channel.logo : '';
+    const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
+        ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
@@ -941,6 +943,40 @@ function proxied(url) {
     return `/api/proxy?url=${encodeURIComponent(url)}`;
 }
 
+function nativeVideoLike(url) {
+    return /\.(mp4|m4v|webm|ogg|ogv|mov)(\?|$)/i.test(url);
+}
+
+// Сырые TS/неизвестные потоки: mpegts.js через прокси, иначе пробуем нативно.
+function startRawPlayer(video, url, { status, fail, attemptPlay }) {
+    const fallback = () => {
+        if (nativeVideoLike(url)) {
+            status('прямое воспроизведение…');
+            video.src = url;
+            attemptPlay?.();
+        } else {
+            fail('браузер не умеет этот формат — откройте в VLC');
+        }
+    };
+    if (!window.mpegts || !window.mpegts.isSupported()) {
+        fallback();
+        return null;
+    }
+    status('через mpegts (прокси)…');
+    const player = window.mpegts.createPlayer(
+        { type: 'mpegts', isLive: true, url: proxied(url) },
+        { enableWorker: false, lazyLoad: false }
+    );
+    player.attachMediaElement(video);
+    player.on(window.mpegts.Events.ERROR, () => {
+        player.destroy();
+        fallback();
+    });
+    player.load();
+    attemptPlay?.();
+    return player;
+}
+
 function updateProbeLine(url, result) {
     document.querySelectorAll('.probe-line').forEach((node) => {
         if (node.dataset.url !== url) return;
@@ -970,6 +1006,10 @@ async function probeGroup(event, button) {
 function closeCompare(slot) {
     (slot._hls || []).forEach((hls) => hls.destroy());
     slot._hls = [];
+    slot.querySelectorAll('.compare-cell').forEach((cell) => {
+        cell._mpegts?.destroy();
+        cell._mpegts = null;
+    });
     slot._audioOwner = null;
     slot.innerHTML = '';
     slot.dataset.open = '0';
@@ -980,6 +1020,7 @@ function cleanupGroup(group) {
     if (slot && slot.dataset.open === '1') closeCompare(slot);
     group.querySelectorAll('.inline-player').forEach((box) => {
         if (box.hls) box.hls.destroy();
+        if (box.mpegts) box.mpegts.destroy();
         box.remove();
     });
     group.classList.remove('grid-mode');
@@ -1178,10 +1219,18 @@ function startComparePlayer(cell, slot) {
             startHls(proxied(url), true);
         };
         startHls(cell.dataset.proxy === '1' ? proxied(url) : url, cell.dataset.proxy === '1');
-    } else {
+    } else if (nativeVideoLike(url)) {
         video.addEventListener('loadedmetadata', attemptPlay, { once: true });
         video.src = url;
         attemptPlay();
+        arm(45000, () => { if (cell.dataset.state === 'loading') fail('нет ответа'); });
+    } else {
+        cell._mpegts = startRawPlayer(video, url, {
+            status: (text) => { status.textContent = text; },
+            fail,
+            attemptPlay,
+        });
+        arm(90000, () => { if (cell.dataset.state === 'loading') fail('нет ответа (TS)'); });
     }
 }
 
@@ -1231,6 +1280,10 @@ function retryCell(button) {
         cell._hls.destroy();
         slot._hls = slot._hls.filter((item) => item !== cell._hls);
         cell._hls = null;
+    }
+    if (cell._mpegts) {
+        cell._mpegts.destroy();
+        cell._mpegts = null;
     }
     const video = cell.querySelector('video');
     video.pause();
@@ -1390,6 +1443,10 @@ function inlinePlay(button, url) {
         box.hls.destroy();
         box.hls = null;
     }
+    if (box.mpegts) {
+        box.mpegts.destroy();
+        box.mpegts = null;
+    }
     box.innerHTML = '';
     const video = document.createElement('video');
     video.controls = true;
@@ -1402,6 +1459,7 @@ function inlinePlay(button, url) {
     close.textContent = 'Закрыть';
     close.onclick = () => {
         if (box.hls) box.hls.destroy();
+        if (box.mpegts) box.mpegts.destroy();
         box.remove();
     };
     box.append(video, note, close);
@@ -1439,9 +1497,15 @@ function inlinePlay(button, url) {
         };
         startHls(url, false);
         note.textContent = 'Загрузка HLS…';
-    } else {
+    } else if (nativeVideoLike(url)) {
         video.src = url;
         note.textContent = 'Пробую открыть напрямую…';
+    } else {
+        box.mpegts = startRawPlayer(video, url, {
+            status: (text) => { note.textContent = text; },
+            fail,
+            attemptPlay: () => { video.muted = true; video.play()?.catch(() => {}); },
+        });
     }
     video.addEventListener('playing', () => { note.textContent = 'Играет'; });
     video.addEventListener('error', () => fail('Браузер не смог воспроизвести поток (формат или CORS)'));
