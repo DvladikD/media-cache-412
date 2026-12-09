@@ -949,6 +949,10 @@ function nativeVideoLike(url) {
 
 // Сырые TS/неизвестные потоки: mpegts.js через прокси, иначе пробуем нативно.
 function startRawPlayer(video, url, { status, fail, attemptPlay }) {
+    let player = null;
+    let attempts = 0;
+    let retry = null;
+    let stopped = false;
     const fallback = () => {
         if (nativeVideoLike(url)) {
             status('прямое воспроизведение…');
@@ -958,23 +962,41 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
             fail('браузер не умеет этот формат — откройте в VLC');
         }
     };
+    const create = () => {
+        if (stopped) return;
+        attempts += 1;
+        status(attempts === 1 ? 'через mpegts (прокси)…' : `повтор ${attempts}…`);
+        player = window.mpegts.createPlayer(
+            { type: 'mpegts', isLive: true, url: proxied(url) },
+            { enableWorker: false, lazyLoad: false }
+        );
+        player.attachMediaElement(video);
+        player.on(window.mpegts.Events.ERROR, () => {
+            player?.destroy();
+            player = null;
+            if (stopped) return;
+            if (attempts < 2) {
+                retry = setTimeout(create, 2000);
+            } else {
+                fallback();
+            }
+        });
+        player.load();
+        attemptPlay?.();
+    };
     if (!window.mpegts || !window.mpegts.isSupported()) {
         fallback();
         return null;
     }
-    status('через mpegts (прокси)…');
-    const player = window.mpegts.createPlayer(
-        { type: 'mpegts', isLive: true, url: proxied(url) },
-        { enableWorker: false, lazyLoad: false }
-    );
-    player.attachMediaElement(video);
-    player.on(window.mpegts.Events.ERROR, () => {
-        player.destroy();
-        fallback();
-    });
-    player.load();
-    attemptPlay?.();
-    return player;
+    create();
+    return {
+        destroy() {
+            stopped = true;
+            clearTimeout(retry);
+            player?.destroy();
+            player = null;
+        },
+    };
 }
 
 function updateProbeLine(url, result) {
@@ -1170,6 +1192,10 @@ function startComparePlayer(cell, slot) {
         video.muted = true;
         video.play()?.catch(() => {});
     };
+    if (!/^https?:\/\//i.test(url)) {
+        fail('ссылка не http(s) — откройте в VLC');
+        return;
+    }
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
         const startHls = (source, viaProxy) => {
             const hls = new window.Hls({
@@ -1468,6 +1494,10 @@ function inlinePlay(button, url) {
         note.innerHTML = `${escapeHtml(reason)}. <button class="small primary">▶ VLC</button>`;
         note.querySelector('button').onclick = () => openVlc(url);
     };
+    if (!/^https?:\/\//i.test(url)) {
+        fail('ссылка не http(s)');
+        return;
+    }
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
         const startHls = (source, viaProxy) => {
             if (box.hls) {
