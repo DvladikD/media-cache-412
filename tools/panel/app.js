@@ -61,6 +61,15 @@ function act(type, payload = {}) {
 
 const DRAFT_STORAGE = 'iptv.draft';
 const STREAM_VIEW_STORAGE = 'iptv.streamView';
+const GROUP_VIEW_STORAGE = 'iptv.groupView';
+
+function groupViewMode() {
+    try { return localStorage.getItem(GROUP_VIEW_STORAGE) || 'grid'; } catch (error) { return 'grid'; }
+}
+
+function saveGroupView(mode) {
+    try { localStorage.setItem(GROUP_VIEW_STORAGE, mode); } catch (error) { /* ignore */ }
+}
 
 function saveStreamView() {
     const view = { grouped: $('stream-grouped').checked };
@@ -736,11 +745,13 @@ function toggleGroupView(event, button, gid) {
         group.classList.remove('grid-mode');
         if (icon) icon.outerHTML = ICON_GRID;
         button.dataset.tip = 'Показать сетку плееров';
+        saveGroupView('list');
     } else {
         group.classList.add('grid-mode');
         compareAll(null, gid || group.dataset.groupId);
         if (icon) icon.outerHTML = ICON_LIST;
         button.dataset.tip = 'Показать списком';
+        saveGroupView('grid');
     }
 }
 
@@ -1729,6 +1740,16 @@ function bind() {
             const body = details.querySelector('.group-body[data-lazy="1"]');
             if (body) fillLazyBody(body);
             decorateEpg(details);
+            const toggle = details.querySelector('[data-view-toggle]');
+            // По умолчанию раскрываем сеткой плееров, но не при массовом раскрытии.
+            if (
+                toggle
+                && !details.classList.contains('grid-mode')
+                && groupViewMode() === 'grid'
+                && $(listId).querySelectorAll('details[open]').length <= 2
+            ) {
+                toggleGroupView(null, toggle);
+            }
         }, true);
     });
     document.addEventListener('click', () => {
