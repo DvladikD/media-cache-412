@@ -569,9 +569,7 @@ function renderChannelGroup(channel, index) {
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
-            ${channel.tvgId
-                ? `<span class="epg-now" data-epg-id="${escapeAttr(channel.tvgId)}"></span>`
-                : `<span class="epg-now" data-epg-name="${escapeAttr(channel.name)}"></span>`}
+            ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
         </summary>
@@ -795,9 +793,7 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
-        ${groupEpg
-            ? `<span class="epg-now" data-epg-id="${escapeAttr(groupEpg)}"></span>`
-            : `<span class="epg-now" data-epg-name="${escapeAttr(group.name)}"></span>`}
+        ${epgSpan(groupEpg, group.name)}
         ${hint}
         ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
@@ -828,11 +824,7 @@ function renderStreamRow(stream, fallbackName = '') {
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                 <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
                 <span class="muted stream-meta">${escapeHtml(stream.host)}${stream.lastSeen ? ` · ${escapeHtml(stream.lastSeen.replace('T', ' ').slice(0, 16))}` : ''}</span>
-                ${stream.epgId
-                    ? `<span class="epg-now" data-epg-id="${escapeAttr(stream.epgId)}"></span>`
-                    : fallbackName
-                        ? `<span class="epg-now" data-epg-name="${escapeAttr(fallbackName)}"></span>`
-                        : ''}
+                ${epgSpan(stream.epgId, fallbackName)}
             </div>
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
@@ -1051,9 +1043,17 @@ function nativeVideoLike(url) {
     return /\.(mp4|m4v|webm|ogg|ogv|mov)(\?|$)/i.test(url);
 }
 
+function epgSpan(epgId, epgName) {
+    if (!epgId && !epgName) return '';
+    const attrs = [
+        epgId ? `data-epg-id="${escapeAttr(epgId)}"` : '',
+        epgName ? `data-epg-name="${escapeAttr(epgName)}"` : '',
+    ].filter(Boolean).join(' ');
+    return `<span class="epg-now" ${attrs}></span>`;
+}
+
 function paintEpgPill(node, info) {
-    if (!info || node.querySelector('.pill')) return;
-    const pill = document.createElement('span');
+    if (!info || node.querySelector('.pill')) return;    const pill = document.createElement('span');
     pill.className = `pill ${info.covering ? 'muted-pill' : 'warn-pill'}`;
     pill.textContent = `${info.covering ? '' : '⚠ '}${info.title} (${info.startLocal}–${info.stopLocal})`;
     pill.dataset.tip = info.covering
@@ -1069,7 +1069,7 @@ async function decorateEpg(container) {
         .filter((node) => !node.dataset.done && (node.dataset.epgId || node.dataset.epgName));
     if (!nodes.length) return;
     const idNodes = nodes.filter((node) => node.dataset.epgId);
-    const nameNodes = nodes.filter((node) => !node.dataset.epgId && node.dataset.epgName);
+    const nameNodes = nodes.filter((node) => node.dataset.epgName);
     const ids = [...new Set(idNodes.map((node) => node.dataset.epgId))].slice(0, 300);
     const names = [...new Set(nameNodes.map((node) => node.dataset.epgName))].slice(0, 300);
     nodes.forEach((node) => { node.dataset.done = '1'; });
@@ -1081,8 +1081,12 @@ async function decorateEpg(container) {
         const map = result.items || {};
         const byName = result.nameItems || {};
         idNodes.forEach((node) => paintEpgPill(node, map[node.dataset.epgId]));
+        // Если под EPG-id программы нет, пробуем то же имя канала.
         nameNodes.forEach((node) => paintEpgPill(node, byName[node.dataset.epgName]));
-    } catch (error) { /* EPG необязателен */ }
+    } catch (error) {
+        // Не помечаем навсегда: следующий рендер попробует снова.
+        nodes.forEach((node) => { delete node.dataset.done; });
+    }
 }
 
 // Сырые TS/неизвестные потоки: mpegts.js через прокси, иначе пробуем нативно.
@@ -1258,11 +1262,7 @@ function renderCompare(slot, urls, meta) {
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
                         ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
-                        ${info.epgId
-                            ? `<span class="epg-now" data-epg-id="${escapeAttr(info.epgId)}"></span>`
-                            : info.epgName
-                                ? `<span class="epg-now" data-epg-name="${escapeAttr(info.epgName)}"></span>`
-                                : ''}
+                        ${epgSpan(info.epgId, info.epgName)}
                         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
                     </div>
                     <video controls playsinline muted autoplay></video>
