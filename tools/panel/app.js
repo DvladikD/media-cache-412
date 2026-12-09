@@ -778,7 +778,9 @@ function renderStreamGroup(group, index) {
             epgId: stream.epgId || groupEpg,
             customName: stream.customName,
         }])),
-        render: () => group.streams.map(renderStreamRow).join(''),
+        render: () => group.streams
+            .map((stream) => renderStreamRow({ ...stream, epgId: stream.epgId || groupEpg }))
+            .join(''),
     });
     const base = variantBase(group.name, state.streamNames || new Set());
     const merged = group.mergedFrom || [];
