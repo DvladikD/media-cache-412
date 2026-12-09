@@ -461,7 +461,7 @@ def load_epg_programs(force: bool = False) -> dict:
                 if element.tag == 'channel':
                     channel_id = element.get('id', '')
                     for node in element.findall('display-name'):
-                        norm = normalize((node.text or '').strip())
+                        norm = normalize(fold_homoglyphs((node.text or '').strip()))
                         if channel_id and norm:
                             names_by_id.setdefault(channel_id, []).append(norm)
                     element.clear()
@@ -502,7 +502,7 @@ def load_epg_programs(force: bool = False) -> dict:
 
 def resolve_epg_name(name: str, cache: dict) -> str:
     """Ищет channel id по имени канала: точное совпадение, затем все слова."""
-    norm = normalize(name)
+    norm = normalize(fold_homoglyphs(name))
     if not norm:
         return ''
     exact = (cache.get('names') or {}).get(norm)
@@ -1273,6 +1273,21 @@ def settings_payload(settings: dict) -> dict:
 _proxy_manifests: dict[str, tuple[float, bytes]] = {}
 _proxy_manifests_lock = threading.Lock()
 _PROXY_MANIFEST_TTL = 4.0
+
+
+_HOMOGLYPHS = str.maketrans({
+    'а': 'a', 'в': 'b', 'е': 'e', 'к': 'k', 'м': 'm', 'н': 'h', 'о': 'o',
+    'р': 'p', 'с': 'c', 'т': 't', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j',
+    'ѕ': 's', 'ԛ': 'q', 'ԝ': 'w', 'ғ': 'f', 'ӏ': 'l',
+    'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O',
+    'Р': 'P', 'С': 'C', 'Т': 'T', 'У': 'Y', 'Х': 'X', 'І': 'I', 'Ј': 'J',
+    'Ѕ': 'S', 'Ԛ': 'Q', 'Ԝ': 'W', 'Ғ': 'F', 'Ӏ': 'I',
+})
+
+
+def fold_homoglyphs(value: str) -> str:
+    """Приводит похожие кириллические и латинские буквы к одному виду."""
+    return (value or '').translate(_HOMOGLYPHS)
 
 
 def proxy_url(url: str) -> str:
