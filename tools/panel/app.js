@@ -237,9 +237,31 @@ async function waitForRebuild(before) {
     state.rebuildTimer = setTimeout(tick, 20000);
 }
 
+function paintPublished() {
+    const o = state.overview;
+    const el = $('published');
+    if (!o || !el) return;
+    const match = String(o.published || '').match(/Generated (\S+) — (\d+) channels \/ (\d+) streams/);
+    if (!match) {
+        el.textContent = `${o.published} · ${o.channels} кан. / ${o.streams} потов.`;
+        return;
+    }
+    const when = new Date(match[1]);
+    const local = when.toLocaleString('ru-RU', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+    });
+    const mins = Math.max(0, Math.floor((Date.now() - when.getTime()) / 60000));
+    const rel = mins < 60
+        ? 'только что'
+        : mins < 1440
+            ? `${Math.floor(mins / 60)} ч назад`
+            : `${Math.floor(mins / 1440)} дн назад`;
+    el.textContent = `${local} · ${rel} · ${match[2]} кан. / ${match[3]} потов.`;
+}
+
 function renderOverview() {
     const o = state.overview;
-    $('published').textContent = `${o.published} · ${o.channels} каналов / ${o.streams} потоков`;
+    paintPublished();
     const badge = $('git-badge');
     badge.textContent = o.git.dirty ? 'есть неопубликованные изменения' : 'всё опубликовано';
     badge.className = `badge ${o.git.dirty ? 'warn' : 'ok'}`;
@@ -569,8 +591,7 @@ function renderChannelGroup(channel, index) {
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
-            ${epgSpan(channel.tvgId, channel.name)}
-            ${channelMeta(channel)}
+            <span class="row-info">${epgSpan(channel.tvgId, channel.name)}${channelMeta(channel)}</span>
             ${channelActions(channel, gid)}
         </summary>
         <div class="compare-slot"></div>
@@ -841,9 +862,7 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
-        ${epgSpan(groupEpg, group.name)}
-        ${hint}
-        ${groupMeta(group)}`;
+        <span class="row-info">${epgSpan(groupEpg, group.name)}${hint}${groupMeta(group)}</span>`;
     return `<details class="stream-group" data-group-id="${gid}">
         <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
         <div class="compare-slot"></div>
@@ -1844,6 +1863,7 @@ function bindSettings() {
 }
 
 function bind() {
+    setInterval(paintPublished, 60000);
     $('draft-save').addEventListener('click', applyDraft);
     $('draft-cancel').addEventListener('click', cancelDraft);
     $('draft-toggle').addEventListener('click', toggleDraftList);
