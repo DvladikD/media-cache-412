@@ -319,6 +319,9 @@ function renderOverview() {
             </span>
         </li>`;
     }).join('');
+    selectCategory(state.selectedCategory && o.categoryDetails?.[state.selectedCategory]
+        ? state.selectedCategory
+        : (o.categories[0] || ''));
 
     $('journal-list').innerHTML = o.journal.map((entry) => `
         <li><span class="muted">${entry.time.replace('T', ' ').slice(0, 16)}</span>
@@ -1705,6 +1708,38 @@ function renumberCategories() {
     });
 }
 
+function selectCategory(name) {
+    const preview = $('category-preview');
+    if (!preview || !name) return;
+    state.selectedCategory = name;
+    document.querySelectorAll('#category-list .category-row').forEach((row) => {
+        row.classList.toggle('selected', row.dataset.category === name);
+    });
+    const details = state.overview?.categoryDetails || {};
+    const info = details[name];
+    if (!info) {
+        preview.innerHTML = `<h2>${escapeHtml(name)}</h2><p class="muted">Данных пока нет — категория пустая или ещё не опубликована.</p>`;
+        return;
+    }
+    const total = Object.values(details).reduce((sum, item) => sum + (item.channels || 0), 0) || 1;
+    const pct = Math.max(2, Math.round((info.channels / total) * 100));
+    preview.innerHTML = `
+        <h2>${escapeHtml(name)}</h2>
+        <p class="muted">${info.channels} ${plural(info.channels, ['канал', 'канала', 'каналов'])} · ${info.streams} ${plural(info.streams, ['поток', 'потока', 'потоков'])}</p>
+        <div class="category-share" data-tip="Доля плейлиста: ${pct}%"><div style="width:${pct}%"></div></div>
+        ${info.examples?.length
+            ? `<ul class="plain-list category-examples">${info.examples.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+            : '<p class="muted">Каналов пока нет.</p>'}
+        <button class="small primary" data-tip="Открыть каналы этой категории" onclick="openCategoryChannels('${jsArg(name)}')">Открыть в каналах</button>`;
+}
+
+function openCategoryChannels(name) {
+    document.querySelector('.tabs button[data-tab="channels"]')?.click();
+    const filter = $('group-filter');
+    if (filter) filter.value = name;
+    loadChannels();
+}
+
 function queueCategoryOrder() {
     const item = state.dragCategory;
     if (!item || state.categoryOrderQueued) return;
@@ -1723,6 +1758,12 @@ function queueCategoryOrder() {
 }
 
 function bindCategoryDrag() {
+    const list = document.getElementById('category-list');
+    list?.addEventListener('click', (event) => {
+        if (event.target.closest('button, .drag-handle')) return;
+        const row = event.target.closest('.category-row');
+        if (row) selectCategory(row.dataset.category || '');
+    });
     document.addEventListener('dragstart', (event) => {
         // Категории двигаются только за ручку в начале строки.
         const handle = event.target.closest('.category-row .drag-handle');

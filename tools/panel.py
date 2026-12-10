@@ -1533,12 +1533,33 @@ class PanelHandler(BaseHTTPRequestHandler):
                 category_counts = {
                     group: len(names) for group, names in unique_by_group.items() if group
                 }
+                category_details: dict[str, dict] = {}
+                for group_name in settings.get('category_order', []):
+                    seen_names: set[str] = set()
+                    examples: list[str] = []
+                    stream_total = 0
+                    for channel in cached['channels']:
+                        if (channel['group'] or '') != group_name:
+                            continue
+                        stream_total += len(channel['streams'])
+                        display = group_display_name(channel['name']) or channel['name']
+                        key = canonical_key(display)
+                        if key not in seen_names:
+                            seen_names.add(key)
+                            if len(examples) < 12:
+                                examples.append(display)
+                    category_details[group_name] = {
+                        'channels': len(seen_names),
+                        'streams': stream_total,
+                        'examples': examples,
+                    }
                 self._json(200, {
                     'published': cached['header'],
                     'channels': len(cached['channels']),
                     'streams': sum(len(c['streams']) for c in cached['channels']),
                     'categories': settings.get('category_order', []),
                     'categoryCounts': category_counts,
+                    'categoryDetails': category_details,
                     'counts': {
                         'excluded': len(settings.get('exclude_channels', [])),
                         'merges': len(settings.get('name_overrides', {})),

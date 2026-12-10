@@ -99,11 +99,18 @@
             </section>
 
             <section id="tab-categories" class="tab">
-                <div class="filters">
-                    <input id="new-category" aria-label="Новая категория" placeholder="Новая категория…" data-tip="Имя новой категории">
-                    <button id="create-category" class="primary" data-tip="Добавить категорию в конец списка">Создать</button>
+                <div class="category-layout">
+                    <div class="category-main">
+                        <div class="filters">
+                            <input id="new-category" aria-label="Новая категория" placeholder="Новая категория…" data-tip="Имя новой категории">
+                            <button id="create-category" class="primary" data-tip="Добавить категорию перед «Разное»">Создать</button>
+                        </div>
+                        <ol id="category-list" class="category-list"></ol>
+                    </div>
+                    <aside id="category-preview" class="category-preview card">
+                        <p class="muted">Выберите категорию в списке.</p>
+                    </aside>
                 </div>
-                <ol id="category-list" class="category-list"></ol>
             </section>
 
             <section id="tab-sources" class="tab">
