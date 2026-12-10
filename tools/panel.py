@@ -1546,8 +1546,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         key = canonical_key(display)
                         if key not in seen_names:
                             seen_names.add(key)
-                            if len(examples) < 12:
-                                examples.append(display)
+                            examples.append(display)
                     category_details[group_name] = {
                         'channels': len(seen_names),
                         'streams': stream_total,

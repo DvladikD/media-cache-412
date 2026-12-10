@@ -694,22 +694,35 @@ main {
     margin: 0;
 }
 .category-row.selected { border-color: var(--accent-border); background: var(--surface-2); }
+.category-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    margin-bottom: var(--sp-2);
+}
 .category-share {
+    flex: 0 0 130px;
     height: 6px;
     background: var(--surface-3);
     border-radius: 3px;
     overflow: hidden;
-    margin: var(--sp-2) 0 var(--sp-3);
+    margin: 0;
 }
 .category-share > div { height: 100%; background: var(--accent); }
-.category-examples { margin-bottom: var(--sp-3); }
+.category-examples {
+    margin-bottom: var(--sp-3);
+    max-height: min(520px, calc(100vh - 290px));
+    overflow-y: auto;
+    padding-right: var(--sp-1);
+}
 .category-examples li { min-height: 22px; }
 @media (max-width: 900px) {
     .category-layout { flex-direction: column; }
     .category-main { flex: none; width: 100%; }
     .category-preview { position: static; width: 100%; min-width: 0; }
 }
-.category-main .filters input { flex: 1 1 auto; }
+.category-main .filters input { flex: 1 1 auto; max-width: none; }
 
 /* ── Channel list ──────────────────────────────────────── */
 .channel-list { display: flex; flex-direction: column; }

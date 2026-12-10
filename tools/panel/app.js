@@ -1724,9 +1724,13 @@ function selectCategory(name) {
     const total = Object.values(details).reduce((sum, item) => sum + (item.channels || 0), 0) || 1;
     const pct = Math.max(2, Math.round((info.channels / total) * 100));
     preview.innerHTML = `
-        <h2>${escapeHtml(name)}</h2>
-        <p class="muted">${info.channels} ${plural(info.channels, ['канал', 'канала', 'каналов'])} · ${info.streams} ${plural(info.streams, ['поток', 'потока', 'потоков'])}</p>
-        <div class="category-share" data-tip="Доля плейлиста: ${pct}%"><div style="width:${pct}%"></div></div>
+        <div class="category-preview-head">
+            <div>
+                <h2>${escapeHtml(name)}</h2>
+                <p class="muted">${info.channels} ${plural(info.channels, ['канал', 'канала', 'каналов'])} · ${info.streams} ${plural(info.streams, ['поток', 'потока', 'потоков'])}</p>
+            </div>
+            <div class="category-share" data-tip="Доля плейлиста: ${pct}%"><div style="width:${pct}%"></div></div>
+        </div>
         ${info.examples?.length
             ? `<ul class="plain-list category-examples">${info.examples.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
             : '<p class="muted">Каналов пока нет.</p>'}
