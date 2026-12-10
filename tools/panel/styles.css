@@ -653,19 +653,32 @@ main {
     flex-direction: column;
     gap: var(--sp-1);
     margin: 0;
-    padding-left: 18px;
+    padding: 0;
+    list-style: none;
+    max-width: 720px;
 }
 .category-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--sp-2);
-    padding: 5px 10px;
+    padding: 5px 8px 5px 10px;
     background: var(--surface);
     border: 1px solid var(--border-soft);
     border-radius: var(--r);
     font-size: 12.5px;
 }
+.category-index {
+    min-width: 22px;
+    text-align: right;
+    color: var(--muted-2);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+.category-row .category-name { flex: 1 1 auto; }
+.category-row .row-actions { gap: 4px; }
+.category-row .row-actions button { min-width: 26px; padding: 0 7px; }
+#tab-categories .filters { max-width: 720px; }
+#tab-categories .filters input { flex: 1 1 auto; }
 
 /* ── Channel list ──────────────────────────────────────── */
 .channel-list { display: flex; flex-direction: column; }

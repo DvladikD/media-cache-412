@@ -306,15 +306,20 @@ function renderOverview() {
             </button>
         </li>`).join('');
 
-    $('category-list').innerHTML = o.categories.map((category, index) => `
+    $('category-list').innerHTML = o.categories.map((category, index) => {
+        const count = o.categoryCounts?.[category];
+        return `
         <li class="category-row">
-            <span>${escapeHtml(category)}</span>
+            <span class="category-index">${index + 1}</span>
+            <span class="category-name">${escapeHtml(category)}</span>
+            ${count !== undefined ? `<span class="chip" data-tip="Каналов в плейлисте">${count} ${plural(count, ['канал', 'канала', 'каналов'])}</span>` : ''}
             <span class="row-actions">
-                <button class="small secondary" ${index === 0 ? 'disabled' : ''} onclick="moveCategory(${index}, -1)">↑</button>
-                <button class="small secondary" ${index === o.categories.length - 1 ? 'disabled' : ''} onclick="moveCategory(${index}, 1)">↓</button>
-                <button class="small secondary" onclick="renameCategory('${jsArg(category)}')">Переименовать</button>
+                <button class="small secondary" ${index === 0 ? 'disabled' : ''} data-tip="Выше в списке (порядок в плеере)" onclick="moveCategory(${index}, -1)">↑</button>
+                <button class="small secondary" ${index === o.categories.length - 1 ? 'disabled' : ''} data-tip="Ниже в списке (порядок в плеере)" onclick="moveCategory(${index}, 1)">↓</button>
+                <button class="small secondary" data-tip="Новое имя категории" onclick="renameCategory('${jsArg(category)}')">Переименовать</button>
             </span>
-        </li>`).join('');
+        </li>`;
+    }).join('');
 
     $('journal-list').innerHTML = o.journal.map((entry) => `
         <li><span class="muted">${entry.time.replace('T', ' ').slice(0, 16)}</span>

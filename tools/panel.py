@@ -1526,11 +1526,19 @@ class PanelHandler(BaseHTTPRequestHandler):
                 settings = load_settings()
                 cached = fetch_playlist(force=query.get('force') == '1')
                 backups = sorted(BACKUP_DIR.glob('*'), reverse=True)[:30] if BACKUP_DIR.exists() else []
+                unique_by_group: dict[str, set[str]] = {}
+                for channel in cached['channels']:
+                    display = group_display_name(channel['name']) or channel['name']
+                    unique_by_group.setdefault(channel['group'] or '', set()).add(canonical_key(display))
+                category_counts = {
+                    group: len(names) for group, names in unique_by_group.items() if group
+                }
                 self._json(200, {
                     'published': cached['header'],
                     'channels': len(cached['channels']),
                     'streams': sum(len(c['streams']) for c in cached['channels']),
                     'categories': settings.get('category_order', []),
+                    'categoryCounts': category_counts,
                     'counts': {
                         'excluded': len(settings.get('exclude_channels', [])),
                         'merges': len(settings.get('name_overrides', {})),
