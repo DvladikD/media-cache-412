@@ -718,22 +718,6 @@ main {
 .category-block.collapsed .category-toggle .chevron { transform: rotate(0deg); }
 .category-block.collapsed .category-body { display: none; }
 
-/* Инфа строки (EPG, счётчики) живёт только у правого края */
-.channel-row .channel-name,
-.stream-group .group-name { flex: 1 1 auto; }
-.row-info {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-width: 0;
-    margin-left: auto;
-    flex: 0 1 auto;
-}
-.row-info .group-meta { max-width: 360px; }
-.channel-row > summary .row-actions,
-.stream-group > summary .summary-actions { margin-left: 0; }
-.channel-row > summary .row-info .epg-now .pill { max-width: 340px; }
-
 /* Channel group row */
 details.channel-row {
     display: block;

@@ -591,7 +591,8 @@ function renderChannelGroup(channel, index) {
     return `<details class="channel-row" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
-            <span class="row-info">${epgSpan(channel.tvgId, channel.name)}${channelMeta(channel)}</span>
+            ${epgSpan(channel.tvgId, channel.name)}
+            ${channelMeta(channel)}
             ${channelActions(channel, gid)}
         </summary>
         <div class="compare-slot"></div>
@@ -862,7 +863,9 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
-        <span class="row-info">${epgSpan(groupEpg, group.name)}${hint}${groupMeta(group)}</span>`;
+        ${epgSpan(groupEpg, group.name)}
+        ${hint}
+        ${groupMeta(group)}`;
     return `<details class="stream-group" data-group-id="${gid}">
         <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
         <div class="compare-slot"></div>
