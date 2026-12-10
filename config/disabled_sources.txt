@@ -5,3 +5,4 @@ https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_smotrim.m3u
 https://raw.githubusercontent.com/maklarenm-ux/iptv-russia/main/playlist.m3u
 https://raw.githubusercontent.com/vasil133767-afk/my-iptv/main/playlist.m3u
+https://tv-rus.github.io/ru.m3u

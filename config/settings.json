@@ -1202,7 +1202,8 @@
     "http://dmi3y-tv.online/",
     "https://live.smotrim.ru/",
     "https://hls-mirtv.cdnvideo.ru/",
-    "http://cdn.ntv.ru/"
+    "http://cdn.ntv.ru/",
+    "http://85.117.61.84/"
   ],
   "static_check": true,
   "static_frame_first_second": 3,
