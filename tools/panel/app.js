@@ -1732,7 +1732,7 @@ function selectCategory(name) {
             <div class="category-share" data-tip="Доля плейлиста: ${pct}%"><div style="width:${pct}%"></div></div>
         </div>
         ${info.examples?.length
-            ? `<ul class="plain-list category-examples">${info.examples.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+            ? `<ul class="plain-list category-examples">${info.examples.map((item, index) => `<li><span class="category-channel-index">${index + 1}</span><span>${escapeHtml(item)}</span></li>`).join('')}</ul>`
             : '<p class="muted">Каналов пока нет.</p>'}
         <button class="small primary" data-tip="Открыть каналы этой категории" onclick="openCategoryChannels('${jsArg(name)}')">Открыть в каналах</button>`;
 }
