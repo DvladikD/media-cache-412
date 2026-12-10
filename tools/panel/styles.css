@@ -677,6 +677,9 @@ main {
 .category-row .category-name { flex: 1 1 auto; }
 .category-row .row-actions { gap: 4px; }
 .category-row .row-actions button { min-width: 26px; padding: 0 7px; }
+.category-row[draggable="true"] { cursor: grab; }
+.category-row[draggable="true"]:active { cursor: grabbing; }
+.category-row.dragging { opacity: 0.55; }
 #tab-categories .filters { max-width: 720px; }
 #tab-categories .filters input { flex: 1 1 auto; }
 

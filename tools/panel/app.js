@@ -309,13 +309,14 @@ function renderOverview() {
     $('category-list').innerHTML = o.categories.map((category, index) => {
         const count = o.categoryCounts?.[category];
         return `
-        <li class="category-row">
+        <li class="category-row" draggable="true" data-category="${escapeAttr(category)}">
+            <span class="drag-handle" data-tip="Перетащите, чтобы изменить порядок категории">⋮⋮</span>
             <span class="category-index">${index + 1}</span>
             <span class="category-name">${escapeHtml(category)}</span>
             ${count !== undefined ? `<span class="chip" data-tip="Каналов в плейлисте">${count} ${plural(count, ['канал', 'канала', 'каналов'])}</span>` : ''}
             <span class="row-actions">
-                <button class="small secondary" ${index === 0 ? 'disabled' : ''} data-tip="Выше в списке (порядок в плеере)" onclick="moveCategory(${index}, -1)">↑</button>
-                <button class="small secondary" ${index === o.categories.length - 1 ? 'disabled' : ''} data-tip="Ниже в списке (порядок в плеере)" onclick="moveCategory(${index}, 1)">↓</button>
+                <button class="small secondary" ${index === 0 ? 'disabled' : ''} data-tip="Выше в списке (порядок в плеере)" onclick="moveCategoryElement(this, -1)">↑</button>
+                <button class="small secondary" ${index === o.categories.length - 1 ? 'disabled' : ''} data-tip="Ниже в списке (порядок в плеере)" onclick="moveCategoryElement(this, 1)">↓</button>
                 <button class="small secondary" data-tip="Новое имя категории" onclick="renameCategory('${jsArg(category)}')">Переименовать</button>
             </span>
         </li>`;
@@ -1703,7 +1704,83 @@ function moveCategory(index, delta) {
     const target = index + delta;
     if (target < 0 || target >= order.length) return;
     [order[index], order[target]] = [order[target], order[index]];
+    state.overview.categories = order;
     act('category-order', { order });
+}
+
+function moveCategoryElement(button, delta) {
+    const row = button.closest('.category-row');
+    const rows = [...document.querySelectorAll('#category-list .category-row')];
+    const index = row ? rows.indexOf(row) : -1;
+    if (index >= 0) moveCategory(index, delta);
+}
+
+function renumberCategories() {
+    const rows = [...document.querySelectorAll('#category-list .category-row')];
+    rows.forEach((row, index) => {
+        const badge = row.querySelector('.category-index');
+        if (badge) badge.textContent = String(index + 1);
+        const buttons = row.querySelectorAll('.row-actions button');
+        if (buttons[0]) buttons[0].disabled = index === 0;
+        if (buttons[1]) buttons[1].disabled = index === rows.length - 1;
+    });
+}
+
+function queueCategoryOrder() {
+    const item = state.dragCategory;
+    if (!item || state.categoryOrderQueued) return;
+    state.categoryOrderQueued = true;
+    state.dragCategory = null;
+    item.classList.remove('dragging');
+    const order = [...document.querySelectorAll('#category-list .category-row')]
+        .map((row) => row.dataset.category);
+    if (order.length < 2) return;
+    const before = (state.overview?.categories || []).join('\u0001');
+    if (order.join('\u0001') !== before) {
+        state.overview.categories = order;
+        act('category-order', { order });
+    }
+    renumberCategories();
+}
+
+function bindCategoryDrag() {
+    document.addEventListener('dragstart', (event) => {
+        const item = event.target.closest('.category-row');
+        if (!item) return;
+        if (event.target.closest('button, input, a, select, label')) {
+            event.preventDefault();
+            return;
+        }
+        state.dragCategory = item;
+        state.categoryOrderQueued = false;
+        item.classList.add('dragging');
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', item.dataset.category || '');
+    });
+    document.addEventListener('dragover', (event) => {
+        if (!state.dragCategory) return;
+        const container = state.dragCategory.parentElement;
+        const target = event.target.closest('.category-row');
+        if (!target || target === state.dragCategory || target.parentElement !== container) return;
+        event.preventDefault();
+        const rect = target.getBoundingClientRect();
+        const after = (event.clientY - rect.top) > rect.height / 2;
+        const current = [...container.children].filter((child) => child.classList?.contains('category-row'));
+        const order = current.filter((child) => child !== state.dragCategory);
+        const targetIndex = order.indexOf(target);
+        if (targetIndex < 0) return;
+        order.splice(targetIndex + (after ? 1 : 0), 0, state.dragCategory);
+        if (order.every((child, index) => child === current[index])) return;
+        // Двигаем только перетаскиваемую строку, как в сетке потоков.
+        const position = order.indexOf(state.dragCategory);
+        container.insertBefore(state.dragCategory, order[position + 1] || null);
+    });
+    document.addEventListener('drop', (event) => {
+        if (!state.dragCategory) return;
+        event.preventDefault();
+        queueCategoryOrder();
+    });
+    document.addEventListener('dragend', () => queueCategoryOrder());
 }
 
 function renameCategory(oldName) {
@@ -1890,6 +1967,7 @@ function bind() {
     });
     bindStreams();
     bindStreamDrag();
+    bindCategoryDrag();
     bindExpand('channels-expand', 'channel-list');
     bindExpand('stream-expand', 'stream-list');
     ['channel-list', 'stream-list'].forEach((listId) => {
