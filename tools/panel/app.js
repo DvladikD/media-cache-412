@@ -243,7 +243,7 @@ function paintPublished() {
     if (!o || !el) return;
     const match = String(o.published || '').match(/Generated (\S+) — (\d+) channels \/ (\d+) streams/);
     if (!match) {
-        el.textContent = `${o.published} · ${o.channels} кан. / ${o.streams} потов.`;
+        el.innerHTML = `${escapeHtml(o.published)}<br>${o.channels} кан.<br>${o.streams} потов.`;
         return;
     }
     const when = new Date(match[1]);
@@ -256,7 +256,9 @@ function paintPublished() {
         : mins < 1440
             ? `${Math.floor(mins / 60)} ч назад`
             : `${Math.floor(mins / 1440)} дн назад`;
-    el.textContent = `${local} · ${rel} · ${match[2]} кан. / ${match[3]} потов.`;
+    const channels = Number(match[2]).toLocaleString('ru-RU');
+    const streams = Number(match[3]).toLocaleString('ru-RU');
+    el.innerHTML = `${local} · ${rel}<br>${channels} кан.<br>${streams} потов.`;
 }
 
 function renderOverview() {
