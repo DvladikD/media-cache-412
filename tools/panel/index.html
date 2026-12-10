@@ -5,6 +5,54 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b0e13">
     <title>IPTV Панель</title>
+    <style>
+        /* Critical styles: каркас виден оформленным до загрузки styles.css (без FOUC). */
+        * { box-sizing: border-box; }
+        html { background: #0b0e13; color-scheme: dark; }
+        body {
+            margin: 0; min-height: 100vh; background: #0b0e13; color: #e8edf4;
+            font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+            font-size: 13px; line-height: 1.4;
+        }
+        .app { display: flex; min-height: 100vh; }
+        .sidebar {
+            position: sticky; top: 0; display: flex; flex-direction: column;
+            flex: 0 0 208px; width: 208px; height: 100vh; padding: 10px 8px;
+            background: #12161d; border-right: 1px solid #1b212b;
+        }
+        .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 14px; }
+        .brand h1 { font-size: 14px; margin: 0; }
+        .tabs { display: flex; flex-direction: column; gap: 2px; }
+        .tabs button {
+            display: flex; align-items: center; justify-content: flex-start; gap: 9px;
+            height: 32px; padding: 0 9px; border: 1px solid transparent; border-radius: 7px;
+            background: transparent; color: #8a94a4; font: inherit; font-size: 12.5px; cursor: pointer;
+        }
+        .tabs button.active { background: #171c25; color: #e8edf4; }
+        .sidebar-foot { margin-top: auto; padding: 10px 8px 2px; border-top: 1px solid #1b212b; }
+        .main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+        .topbar {
+            position: sticky; top: 0; z-index: 30; display: flex; align-items: center;
+            justify-content: space-between; gap: 12px; height: 46px; padding: 0 16px;
+            background: #0b0e13; border-bottom: 1px solid #1b212b;
+        }
+        .top-actions { display: flex; align-items: center; gap: 6px; }
+        main { width: 100%; max-width: 1480px; padding: 12px 16px 90px; }
+        .tab { display: none; }
+        .tab.active { display: block; }
+        .hidden { display: none !important; }
+        button, .button {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            height: 28px; padding: 0 10px; border: 1px solid #252d3a; border-radius: 7px;
+            background: #171c25; color: #e8edf4; font: inherit; font-size: 12.5px;
+            font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap;
+        }
+        button.primary { background: #6f9bff; border-color: #6f9bff; color: #081020; font-weight: 600; }
+        input, select {
+            height: 28px; min-width: 0; padding: 0 8px; border: 1px solid #252d3a;
+            border-radius: 7px; background: #0d1117; color: #e8edf4; font: inherit; font-size: 12.5px;
+        }
+    </style>
     <link rel="icon" type="image/svg+xml" href="logo.svg">
     <link rel="stylesheet" href="styles.css">
 </head>

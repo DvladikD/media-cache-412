@@ -466,6 +466,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     color: var(--muted-2);
 }
 #published { line-height: 1.45; }
+.status-counts { white-space: nowrap; }
 
 .main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 
