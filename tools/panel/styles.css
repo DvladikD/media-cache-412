@@ -677,8 +677,13 @@ main {
 .category-row .category-name { flex: 1 1 auto; }
 .category-row .row-actions { gap: 4px; }
 .category-row .row-actions button { min-width: 26px; padding: 0 7px; }
-.category-row[draggable="true"] { cursor: grab; }
-.category-row[draggable="true"]:active { cursor: grabbing; }
+.category-row .drag-handle {
+    width: 26px;
+    min-height: 28px;
+    border-radius: var(--r-sm);
+    touch-action: none;
+}
+.category-row .drag-handle:hover { background: var(--surface-3); color: var(--text); }
 .category-row.dragging { opacity: 0.55; }
 #tab-categories .filters { max-width: 720px; }
 #tab-categories .filters input { flex: 1 1 auto; }

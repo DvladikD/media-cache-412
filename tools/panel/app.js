@@ -309,14 +309,12 @@ function renderOverview() {
     $('category-list').innerHTML = o.categories.map((category, index) => {
         const count = o.categoryCounts?.[category];
         return `
-        <li class="category-row" draggable="true" data-category="${escapeAttr(category)}">
-            <span class="drag-handle" data-tip="Перетащите, чтобы изменить порядок категории">⋮⋮</span>
+        <li class="category-row" data-category="${escapeAttr(category)}">
+            <span class="drag-handle" draggable="true" data-tip="Зажмите и перетащите, чтобы изменить порядок категории">⋮⋮</span>
             <span class="category-index">${index + 1}</span>
             <span class="category-name">${escapeHtml(category)}</span>
             ${count !== undefined ? `<span class="chip" data-tip="Каналов в плейлисте">${count} ${plural(count, ['канал', 'канала', 'каналов'])}</span>` : ''}
             <span class="row-actions">
-                <button class="small secondary" ${index === 0 ? 'disabled' : ''} data-tip="Выше в списке (порядок в плеере)" onclick="moveCategoryElement(this, -1)">↑</button>
-                <button class="small secondary" ${index === o.categories.length - 1 ? 'disabled' : ''} data-tip="Ниже в списке (порядок в плеере)" onclick="moveCategoryElement(this, 1)">↓</button>
                 <button class="small secondary" data-tip="Новое имя категории" onclick="renameCategory('${jsArg(category)}')">Переименовать</button>
             </span>
         </li>`;
@@ -1699,30 +1697,11 @@ function setCategory(name) {
     if (group && group.trim()) act('category', { name, group: group.trim() });
 }
 
-function moveCategory(index, delta) {
-    const order = [...state.overview.categories];
-    const target = index + delta;
-    if (target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target], order[index]];
-    state.overview.categories = order;
-    act('category-order', { order });
-}
-
-function moveCategoryElement(button, delta) {
-    const row = button.closest('.category-row');
-    const rows = [...document.querySelectorAll('#category-list .category-row')];
-    const index = row ? rows.indexOf(row) : -1;
-    if (index >= 0) moveCategory(index, delta);
-}
-
 function renumberCategories() {
     const rows = [...document.querySelectorAll('#category-list .category-row')];
     rows.forEach((row, index) => {
         const badge = row.querySelector('.category-index');
         if (badge) badge.textContent = String(index + 1);
-        const buttons = row.querySelectorAll('.row-actions button');
-        if (buttons[0]) buttons[0].disabled = index === 0;
-        if (buttons[1]) buttons[1].disabled = index === rows.length - 1;
     });
 }
 
@@ -1745,12 +1724,11 @@ function queueCategoryOrder() {
 
 function bindCategoryDrag() {
     document.addEventListener('dragstart', (event) => {
-        const item = event.target.closest('.category-row');
+        // Категории двигаются только за ручку в начале строки.
+        const handle = event.target.closest('.category-row .drag-handle');
+        if (!handle) return;
+        const item = handle.closest('.category-row');
         if (!item) return;
-        if (event.target.closest('button, input, a, select, label')) {
-            event.preventDefault();
-            return;
-        }
         state.dragCategory = item;
         state.categoryOrderQueued = false;
         item.classList.add('dragging');
