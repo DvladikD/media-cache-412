@@ -661,6 +661,28 @@ def clear_pending() -> None:
     PENDING_PATH.unlink(missing_ok=True)
 
 
+def settings_match_head() -> bool:
+    """Настройки на диске совпадают с опубликованными (HEAD)?"""
+    try:
+        result = git([
+            'diff', '--quiet', 'HEAD', '--',
+            'config/settings.json', '.github/workflows/update.yml',
+            'config/disabled_sources.txt',
+        ])
+        return result.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def reconcile_pending() -> dict | None:
+    """Снимает устаревшую пометку, если всё уже совпадает с опубликованным."""
+    pending = read_pending()
+    if pending and settings_match_head():
+        clear_pending()
+        return None
+    return pending
+
+
 def invalidate_caches() -> None:
     """Сбрасывает кэш опубликованного плейлиста после изменений файлов.
 
@@ -704,7 +726,11 @@ def undo_last() -> str:
         '\n'.join(json.dumps(item, ensure_ascii=False) for item in entries) + '\n',
         encoding='utf-8',
     )
-    mark_pending(['undo'])
+    # Отмена могла вернуть настройки ровно к опубликованному состоянию.
+    if settings_match_head():
+        clear_pending()
+    else:
+        mark_pending(['undo'])
     return f'Отменено: {entry["action"]}'
 
 
@@ -1526,7 +1552,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         if line.strip() and not line.startswith('#')
                     ],
                     'git': git_summary(),
-                    'pendingBuild': read_pending(),
+                    'pendingBuild': reconcile_pending(),
                     'backups': [
                         {'name': item.name, 'time': datetime.fromtimestamp(item.stat().st_mtime).isoformat(timespec='minutes')}
                         for item in backups
