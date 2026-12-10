@@ -1229,6 +1229,14 @@ function compareAll(event, target) {
 }
 
 function renderCompare(slot, urls, meta) {
+    // Одновременно держим только одну сетку: десятки плееров из разных групп
+    // забивают соединения провайдеров, и тогда не грузится ни один поток.
+    document.querySelectorAll('.compare-slot[data-open="1"]').forEach((other) => {
+        if (other === slot) return;
+        const otherGroup = other.closest('details');
+        if (otherGroup) cleanupGroup(otherGroup);
+        else closeCompare(other);
+    });
     slot.dataset.open = '1';
     slot._rebuild = () => renderCompare(slot, urls, meta);
     slot.innerHTML = `
@@ -1292,7 +1300,18 @@ function renderCompare(slot, urls, meta) {
             }).join('')}
         </div>`;
     slot._hls = [];
-    [...slot.querySelectorAll('.compare-cell')].forEach((cell) => startComparePlayer(cell, slot));
+    // Стартуем плееры по очереди, а не все разом: иначе провайдер не выдерживает
+    // всплеск соединений, и сетка целиком уходит в ошибки/таймауты.
+    [...slot.querySelectorAll('.compare-cell')].forEach((cell, index) => {
+        const delay = Math.min(index * 250, 8000);
+        if (!delay) {
+            startComparePlayer(cell, slot);
+        } else {
+            setTimeout(() => {
+                if (cell.isConnected) startComparePlayer(cell, slot);
+            }, delay);
+        }
+    });
     slot.querySelector('.compare-columns')?.addEventListener('change', (changeEvent) => {
         slot.querySelector('.compare-grid').className = `compare-grid columns-${changeEvent.target.value}`;
     });
@@ -1306,6 +1325,7 @@ function startComparePlayer(cell, slot) {
     const status = cell.querySelector('.compare-status');
     const resolution = cell.querySelector('.compare-res');
     const started = performance.now();
+    let lastProgress = started;
     cell.dataset.state = 'loading';
     let timer = null;
     const fail = (reason) => {
@@ -1321,6 +1341,7 @@ function startComparePlayer(cell, slot) {
     };
     video.addEventListener('playing', () => {
         clearTimeout(timer);
+        lastProgress = performance.now();
         cell.dataset.state = 'playing';
         status.textContent = cell.dataset.proxy === '1' ? 'играет (прокси)' : 'играет';
         status.className = 'compare-status ok';
@@ -1359,7 +1380,12 @@ function startComparePlayer(cell, slot) {
             });
             hls.loadSource(source);
             hls.attachMedia(video);
-            hls.on(window.Hls.Events.MANIFEST_PARSED, attemptPlay);
+            hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+                lastProgress = performance.now();
+                attemptPlay();
+            });
+            hls.on(window.Hls.Events.LEVEL_LOADED, () => { lastProgress = performance.now(); });
+            hls.on(window.Hls.Events.FRAG_LOADED, () => { lastProgress = performance.now(); });
             hls.on(window.Hls.Events.ERROR, (_event, data) => {
                 if (!data.fatal) return;
                 if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && !viaProxy) {
@@ -1371,15 +1397,28 @@ function startComparePlayer(cell, slot) {
             cell._hls = hls;
             slot._hls.push(hls);
             if (viaProxy) {
-                arm(120000, () => {
-                    if (cell.dataset.state === 'loading') fail('нет ответа (прокси)');
-                });
+                const proxyWatchdog = () => {
+                    if (cell.dataset.state !== 'loading') return;
+                    // Есть свежий прогресс — не сдаёмся раньше времени.
+                    if (performance.now() - lastProgress < 45000) {
+                        arm(20000, proxyWatchdog);
+                        return;
+                    }
+                    fail('нет ответа (прокси)');
+                };
+                arm(45000, proxyWatchdog);
             } else {
                 // Медленный CDN может не прислать ошибку CORS дольше таймаута:
-                // переключаемся на прокси и по времени, а не только по событию.
-                arm(12000, () => {
-                    if (cell.dataset.state !== 'playing') switchToProxy();
-                });
+                // переключаемся на прокси только если нет свежего прогресса.
+                const directWatchdog = () => {
+                    if (cell.dataset.state === 'playing') return;
+                    if (performance.now() - lastProgress < 15000) {
+                        arm(8000, directWatchdog);
+                        return;
+                    }
+                    switchToProxy();
+                };
+                arm(12000, directWatchdog);
             }
         };
         const switchToProxy = () => {
@@ -1391,6 +1430,7 @@ function startComparePlayer(cell, slot) {
             }
             cell.dataset.proxy = '1';
             cell.dataset.state = 'loading';
+            lastProgress = performance.now();
             status.textContent = 'через прокси…';
             status.className = 'compare-status';
             startHls(proxied(url), true);
