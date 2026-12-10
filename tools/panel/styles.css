@@ -686,6 +686,27 @@ main {
     letter-spacing: 0;
 }
 .category-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    height: auto;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: var(--r-sm);
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.category-toggle:hover { color: var(--text); background: transparent; border-color: transparent; }
+.category-toggle .chevron { transform: rotate(90deg); }
+.category-block.collapsed .category-toggle .chevron { transform: rotate(0deg); }
+.category-block.collapsed .category-body { display: none; }
 
 /* Channel group row */
 details.channel-row {

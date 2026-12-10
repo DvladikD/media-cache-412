@@ -578,6 +578,47 @@ function renderChannelGroup(channel, index) {
     </details>`;
 }
 
+const CATEGORY_VIEW_STORAGE = 'iptv.collapsedCategories';
+
+function collapsedCategorySet() {
+    if (!state.collapsedCategories) {
+        try {
+            const saved = JSON.parse(localStorage.getItem(CATEGORY_VIEW_STORAGE) || '[]');
+            state.collapsedCategories = new Set(Array.isArray(saved) ? saved : []);
+        } catch (error) {
+            state.collapsedCategories = new Set();
+        }
+    }
+    return state.collapsedCategories;
+}
+
+function saveCollapsedCategories() {
+    try {
+        localStorage.setItem(CATEGORY_VIEW_STORAGE, JSON.stringify([...collapsedCategorySet()]));
+    } catch (error) { /* ignore */ }
+}
+
+function toggleCategory(button) {
+    const block = button.closest('.category-block');
+    if (!block) return;
+    const name = block.dataset.category || '';
+    const collapsed = collapsedCategorySet();
+    const isCollapsed = collapsed.has(name);
+    if (isCollapsed) {
+        collapsed.delete(name);
+    } else {
+        collapsed.add(name);
+        // Свернуть открытое внутри и остановить плееры.
+        block.querySelectorAll('details[open]').forEach((details) => {
+            details.open = false;
+            cleanupGroup(details);
+        });
+    }
+    block.classList.toggle('collapsed', !isCollapsed);
+    button.setAttribute('aria-expanded', isCollapsed ? 'true' : 'false');
+    saveCollapsedCategories();
+}
+
 function renderChannels(total) {
     resetRegistry('c');
     const byCategory = new Map();
@@ -593,12 +634,19 @@ function renderChannels(total) {
         return ((positionA < 0 ? 999 : positionA) - (positionB < 0 ? 999 : positionB))
             || a.localeCompare(b);
     });
-    $('channel-list').innerHTML = keys.map((key) => `
-        <section class="category-block">
-            <h3 class="category-head"><span class="category-name">${escapeHtml(key)}</span>
-                <span class="chip">${byCategory.get(key).length}</span></h3>
+    const searching = Boolean($('search')?.value.trim() || $('group-filter')?.value);
+    const collapsed = collapsedCategorySet();
+    $('channel-list').innerHTML = keys.map((key) => {
+        const isCollapsed = !searching && collapsed.has(key);
+        return `
+        <section class="category-block${isCollapsed ? ' collapsed' : ''}" data-category="${escapeAttr(key)}">
+            <h3 class="category-head"><button type="button" class="category-toggle" aria-expanded="${!isCollapsed}" data-tip="Свернуть или развернуть категорию" onclick="toggleCategory(this)">${CHEVRON}<span class="category-name">${escapeHtml(key)}</span>
+                <span class="chip">${byCategory.get(key).length}</span></button></h3>
+            <div class="category-body">
             ${byCategory.get(key).map(([channel, index]) => renderChannelGroup(channel, index)).join('')}
-        </section>`).join('') || '<div class="empty-state">Ничего не найдено</div>';
+            </div>
+        </section>`;
+    }).join('') || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('channel-list');
     decorateEpg($('channel-list'));
     updateBulk();
@@ -1000,6 +1048,18 @@ function bindExpand(buttonId, listId) {
         const items = [...$(listId).querySelectorAll('details.channel-row, details.stream-group')];
         const expand = items.some((item) => !item.open);
         items.forEach((item) => { item.open = expand; });
+        if (expand) {
+            const blocks = $(listId).querySelectorAll('.category-block.collapsed');
+            if (blocks.length) {
+                const set = collapsedCategorySet();
+                blocks.forEach((block) => {
+                    set.delete(block.dataset.category || '');
+                    block.classList.remove('collapsed');
+                    block.querySelector('.category-toggle')?.setAttribute('aria-expanded', 'true');
+                });
+                saveCollapsedCategories();
+            }
+        }
         $(buttonId).textContent = expand ? 'Свернуть все' : 'Развернуть все';
     });
 }
