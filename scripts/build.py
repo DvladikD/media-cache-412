@@ -420,6 +420,39 @@ def load_ru_monitor(settings: dict) -> dict[str, dict]:
     return result
 
 
+def fresh_local_alive(entries: dict, max_age_days: int = 30, now: datetime | None = None) -> set[str]:
+    """URL из локальной проверки панели, ещё не протухшие."""
+    moment = now or datetime.now(timezone.utc)
+    cutoff = moment - timedelta(days=max_age_days)
+    fresh: set[str] = set()
+    for url, stamp in (entries or {}).items():
+        try:
+            seen = datetime.fromisoformat(str(stamp))
+        except ValueError:
+            continue
+        if seen.tzinfo is None:
+            seen = seen.replace(tzinfo=timezone.utc)
+        if seen >= cutoff:
+            fresh.add(str(url).strip())
+    return fresh
+
+
+def load_local_alive(max_age_days: int = 30) -> set[str]:
+    """Потоки, подтверждённые локальной проверкой из панели (state/local_alive.json)."""
+    path = ROOT / 'state' / 'local_alive.json'
+    if not path.exists():
+        return set()
+    try:
+        payload = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return set()
+    entries = payload.get('urls') if isinstance(payload, dict) else payload
+    result = fresh_local_alive(entries or {}, max_age_days)
+    if result:
+        log(f'Локально подтверждённых потоков: {len(result)}')
+    return result
+
+
 def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
     if not path.exists():
         return []
@@ -913,6 +946,7 @@ def quick_alive(channel: Channel, settings: dict) -> bool:
 
 def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> None:
     monitor = settings.get('_ru_monitor', {})
+    local_alive = settings.get('_local_alive') or set()
     prefixes = tuple(settings.get('trusted_source_prefixes', []))
 
     def mark_trusted(channel: Channel) -> None:
@@ -931,6 +965,11 @@ def check_streams(channels: list[Channel], settings: dict, no_probe: bool) -> No
             channel.score = 1000 + channel.monitor_score
             if entry.get('ua_required') and not channel.user_agent:
                 channel.user_agent = DEFAULT_UA
+            return
+        if channel.url.strip() in local_alive:
+            # Работает с домашнего IP, хотя облачная проверка его не осилила.
+            channel.trust_source = 'local'
+            channel.score = 500
             return
         if prefixes and channel.url.startswith(prefixes):
             channel.trust_source = 'trusted'
@@ -1385,6 +1424,9 @@ def main() -> int:
 
     settings = read_settings(args.config)
     settings['_ru_monitor'] = load_ru_monitor(settings)
+    settings['_local_alive'] = load_local_alive(
+        int(settings.get('local_alive_max_age_days', 30))
+    )
     primary_path = ROOT / 'state' / 'channel_primary_urls.json'
     try:
         settings['_primary_urls'] = json.loads(primary_path.read_text(encoding='utf-8'))

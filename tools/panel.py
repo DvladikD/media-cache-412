@@ -51,6 +51,7 @@ STATE_DIR = ROOT / 'state'
 BACKUP_DIR = STATE_DIR / 'backups'
 JOURNAL_PATH = STATE_DIR / 'panel_journal.jsonl'
 PENDING_PATH = STATE_DIR / 'panel_pending.json'
+LOCAL_ALIVE_PATH = STATE_DIR / 'local_alive.json'
 UI_DIR = Path(__file__).resolve().parent / 'panel'
 MAX_BACKUPS = 80
 PLAYLIST_CACHE_SECONDS = 300
@@ -297,6 +298,7 @@ def fetch_streams(force: bool = False) -> dict:
             canonical_key(item) for item in settings.get('exclude_channels', [])
         }
         soft_urls = {str(item) for item in settings.get('soft_exclude_urls', [])}
+        local_alive_urls = set(read_local_alive())
         preferred_rank = {
             str(url): index
             for index, url in enumerate(settings.get('preferred_stream_urls', []))
@@ -329,7 +331,7 @@ def fetch_streams(force: bool = False) -> dict:
                 item.get('tvg_name') or item.get('name') or rejected_info.get('name') or url
             ) or url
             in_playlist = url in published
-            alive = bool(item.get('alive')) or in_playlist
+            alive = bool(item.get('alive')) or in_playlist or url in local_alive_urls
             code = '' if in_playlist else str(item.get('reject_reason') or '')
             label = '' if in_playlist else (
                 REASON_LABELS.get(code) or rejected_info.get('reason') or code or 'Недоступен'
@@ -386,6 +388,7 @@ def fetch_streams(force: bool = False) -> dict:
                 'lastSeen': item.get('last_seen') or rejected_info.get('lastSeen') or '',
                 'monitorScore': float(item.get('monitor_score', 0) or 0),
                 'softExcluded': url in soft_urls,
+                'localAlive': url in local_alive_urls,
                 'preferredRank': preferred_rank.get(url),
                 'customName': stream_names.get(url, ''),
             })
@@ -659,6 +662,58 @@ def read_pending() -> dict | None:
 
 def clear_pending() -> None:
     PENDING_PATH.unlink(missing_ok=True)
+
+
+def read_local_alive() -> dict[str, datetime]:
+    """Свежие подтверждения локальной проверки: url -> когда проверен."""
+    if not LOCAL_ALIVE_PATH.exists():
+        return {}
+    try:
+        payload = json.loads(LOCAL_ALIVE_PATH.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    entries = payload.get('urls') if isinstance(payload, dict) else payload
+    max_age = int(load_settings().get('local_alive_max_age_days', 30))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age)
+    fresh: dict[str, datetime] = {}
+    for url, stamp in (entries or {}).items():
+        try:
+            seen = datetime.fromisoformat(str(stamp))
+        except ValueError:
+            continue
+        if seen.tzinfo is None:
+            seen = seen.replace(tzinfo=timezone.utc)
+        if seen >= cutoff:
+            fresh[str(url)] = seen
+    return fresh
+
+
+def record_local_probes(results: list[dict]) -> None:
+    """Записывает успешные локальные проверки; неуспешные снимают метку."""
+    try:
+        current = read_local_alive()
+        changed = False
+        now = datetime.now(timezone.utc)
+        for item in results:
+            url = str(item.get('url') or '').strip()
+            if not url:
+                continue
+            if item.get('ok'):
+                if url not in current:
+                    changed = True
+                current[url] = now
+            elif url in current:
+                del current[url]
+                changed = True
+        if not changed:
+            return
+        payload = {'urls': {url: stamp.isoformat() for url, stamp in sorted(current.items())}}
+        LOCAL_ALIVE_PATH.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+        )
+        mark_pending(['local-probe'])
+    except Exception:  # noqa: BLE001 - диагностика не должна падать из-за учёта
+        log('record_local_probes: не удалось записать local_alive')
 
 
 def settings_match_head() -> bool:
@@ -1862,7 +1917,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 self._json(200, {'ok': True, 'message': f'Восстановлено: {name}'})
                 return
             if parsed.path == '/api/probe':
-                self._json(200, probe_url(str(body.get('url', ''))))
+                probe_target = str(body.get('url', ''))
+                probe_result = probe_url(probe_target)
+                record_local_probes([{'url': probe_target, **probe_result}])
+                self._json(200, probe_result)
                 return
             if parsed.path == '/api/probe-batch':
                 urls = [str(item) for item in body.get('urls', [])][:60]
@@ -1870,6 +1928,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                     results = list(pool.map(
                         lambda item: {'url': item, **probe_url(item)}, urls
                     ))
+                record_local_probes(results)
                 self._json(200, {'results': results})
                 return
             if parsed.path == '/api/preview':

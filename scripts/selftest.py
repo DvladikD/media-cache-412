@@ -103,6 +103,23 @@ check(
     {build.canonical_key(name) for name in ('9 канал (Israel)', 'BabyFirst', 'Дождь')}
     <= {build.canonical_key(name) for name in settings.get('exclude_channels', [])},
 )
+from datetime import datetime, timedelta, timezone
+
+now = datetime.now(timezone.utc)
+fresh = build.fresh_local_alive(
+    {
+        'http://example.com/a': now.isoformat(),
+        'http://example.com/b': (now - timedelta(days=1)).isoformat(),
+        'http://example.com/old': (now - timedelta(days=40)).isoformat(),
+        'http://example.com/bad': 'не дата',
+    },
+    max_age_days=30,
+    now=now,
+)
+check(
+    'локально проверенные потоки отсекаются по возрасту',
+    fresh == {'http://example.com/a', 'http://example.com/b'},
+)
 
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:
