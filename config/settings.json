@@ -1709,7 +1709,10 @@
     "vijuтv1000русскоекино": "Viju TV1000 Русское",
     "vijutv1000russkoe": "Viju TV1000 Русское",
     "тv1000русскоекино": "Viju TV1000 Русское",
-    "стсinт": "СТС international"
+    "стсinт": "СТС international",
+    "тнт2": "ТНТ",
+    "тнтinт": "ТНТ International",
+    "тнт42": "ТНТ4"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
