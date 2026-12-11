@@ -1189,6 +1189,8 @@ details.stream-group[open] > summary { background: var(--surface); }
     white-space: normal;
     pointer-events: none;
 }
+/* Вложенные подсказки: показываем только самую внутреннюю, иначе тексты налезают друг на друга. */
+[data-tip]:has([data-tip]:hover)::after { content: none; }
 .top-actions [data-tip]:hover::after,
 .toolbar-row [data-tip]:hover::after,
 .filters [data-tip]:hover::after,

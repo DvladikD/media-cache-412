@@ -357,6 +357,11 @@ def fetch_streams(force: bool = False) -> dict:
             base_name = group_display_name(name) or name
             resolved_name = resolve_name(base_name, name_overrides)
             merged_from = base_name if canonical_key(resolved_name) != canonical_key(base_name) else ''
+            custom_name = stream_names.get(url, '')
+            if custom_name:
+                # Поток перенесён в другой канал вручную (rename-stream).
+                resolved_name = custom_name
+                merged_from = ''
             base_name = resolved_name
             items.append({
                 'url': url,
@@ -1721,12 +1726,13 @@ class PanelHandler(BaseHTTPRequestHandler):
                 min_score = float(query.get('minScore', 0) or 0)
                 sort = query.get('sort', 'name')
                 grouped = query.get('grouped', '1') != '0'
+                included_only = query.get('included') == '1'
                 limit = min(int(query.get('limit', 100)), 1000)
                 offset = max(int(query.get('offset', 0)), 0)
 
                 relevance = {
                     item['url']: (
-                        match_score(query_text, item['name'], item['url'], item['tvgId'])
+                        match_score(query_text, item['name'], item['groupName'], item['url'], item['tvgId'])
                         if query_text.strip() else 0
                     )
                     for item in all_items
@@ -1744,6 +1750,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         and (epg == '' or item['epg'] == (epg == '1'))
                         and (shift == '' or item['shift'] == (shift == '1'))
                         and (not exts or item['ext'] in exts)
+                        and (not included_only or item['inPlaylist'])
                         and item['monitorScore'] >= min_score
                     )
 

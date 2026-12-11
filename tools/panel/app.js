@@ -72,7 +72,10 @@ function saveGroupView(mode) {
 }
 
 function saveStreamView() {
-    const view = { grouped: $('stream-grouped').checked };
+    const view = {
+        grouped: $('stream-grouped').checked,
+        onlyIncluded: $('stream-only-included').checked,
+    };
     [
         'stream-search', 'stream-host', 'stream-score', 'stream-status', 'stream-reason',
         'stream-alive', 'stream-source', 'stream-group', 'stream-epg', 'stream-shift',
@@ -86,6 +89,7 @@ function loadStreamView() {
         const view = JSON.parse(localStorage.getItem(STREAM_VIEW_STORAGE) || 'null');
         if (!view) return;
         $('stream-grouped').checked = view.grouped !== false;
+        if (typeof view.onlyIncluded === 'boolean') $('stream-only-included').checked = view.onlyIncluded;
         for (const [id, value] of Object.entries(view)) {
             if (id !== 'grouped' && typeof value === 'string' && $(id)) $(id).value = value;
         }
@@ -703,6 +707,7 @@ function streamQuery(force = false) {
         minScore: $('stream-score').value,
         sort: $('stream-sort').value,
         grouped: $('stream-grouped').checked ? '1' : '0',
+        included: $('stream-only-included').checked ? '1' : '0',
         limit: '100',
     });
     if (force) params.set('force', '1');
@@ -768,6 +773,7 @@ function paintStreamFilterBadge() {
     ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { if ($(id).value.trim()) count += 1; });
     ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
         'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { if ($(id).value) count += 1; });
+    if ($('stream-only-included').checked) count += 1;
     badge.textContent = String(count);
     badge.classList.toggle('hidden', count === 0);
 }
@@ -778,7 +784,7 @@ function renderStreams() {
     const grouped = $('stream-grouped').checked;
     const rows = grouped
         ? state.streamGroups.map(renderStreamGroup).join('')
-        : state.streamItems.map(renderStreamRow).join('');
+        : state.streamItems.map((stream) => renderStreamRow(stream)).join('');
     $('stream-list').innerHTML = rows || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('stream-list');
     decorateEpg($('stream-list'));
@@ -915,6 +921,7 @@ function renderStreamRow(stream, fallbackName = '') {
                         ['▶ Встроенный', `inlinePlay(this, '${jsArg(stream.url)}')`],
                         ['Проверить', `probeOne('${jsArg(stream.url)}')`],
                         ['Переименовать поток…', `renameStream('${jsArg(stream.url)}', '${jsArg(stream.customName || stream.name)}')`],
+                        ['Перенести в другой канал…', `moveStream('${jsArg(stream.url)}', '${jsArg(stream.customName || '')}', ${stream.inPlaylist ? 'true' : 'false'})`],
                         ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(stream.url)}'], name: '${jsArg(stream.name)}'})`]]),
                         ['Сделать первым', `streamAct('prefer', {url: '${jsArg(stream.url)}', name: '${jsArg(stream.name)}'})`],
                         ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(stream.url)}']})`]]),
@@ -1381,6 +1388,7 @@ function renderCompare(slot, urls, meta) {
                         ${menuButton([
                             ['Проверить', `probeOne('${jsArg(url)}')`],
                             ['Переименовать поток…', `renameStream('${jsArg(url)}', '${jsArg(info.customName || '')}')`],
+                            ['Перенести в другой канал…', `moveStream('${jsArg(url)}', '${jsArg(info.customName || '')}', ${info.inPlaylist ? 'true' : 'false'})`],
                             ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(url)}']})`]]),
                             ['Сделать первым', `streamAct('prefer', {url: '${jsArg(url)}'})`],
                             ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(url)}']})`]]),
@@ -1621,12 +1629,14 @@ function bindStreams() {
         'stream-epg', 'stream-shift', 'stream-ext', 'stream-score', 'stream-sort']
         .forEach((id) => $(id).addEventListener('change', () => loadStreams()));
     $('stream-grouped').addEventListener('change', () => loadStreams());
+    $('stream-only-included').addEventListener('change', () => loadStreams());
     $('stream-refresh').addEventListener('click', () => loadStreams(true));
     $('stream-reset').addEventListener('click', () => {
         ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { $(id).value = ''; });
         ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
             'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
         $('stream-sort').value = 'name';
+        $('stream-only-included').checked = false;
         saveStreamView();
         loadStreams();
     });
@@ -1695,6 +1705,15 @@ function renameStream(url, current) {
     const name = prompt('Новое имя потока (пусто — вернуть исходное):', current || '');
     if (name === null) return;
     act('rename-stream', { url, name: name.trim() });
+}
+
+function moveStream(url, current, inPlaylist) {
+    const name = prompt('В какой канал перенести этот поток? (например, СТС +2):', current || '');
+    if (name === null) return;
+    const target = name.trim();
+    if (!target) return;
+    act('rename-stream', { url, name: target });
+    if (!inPlaylist) act('force-include', { urls: [url] });
 }
 
 function setCategory(name) {
