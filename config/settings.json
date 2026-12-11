@@ -549,7 +549,8 @@
     "http://85.117.61.84/piatnica/index.m3u8",
     "http://185.46.16.239:8000/Pyatnitsa",
     "http://31.131.141.195:8000/play/2060/index.m3u8",
-    "http://85.117.61.84/rusroman/index.m3u8"
+    "http://85.117.61.84/rusroman/index.m3u8",
+    "http://tv.ttk.mx:9012"
   ],
   "preferred_stream_urls": [
     "http://185.121.1.163:8083/TV1000/index.m3u8",
@@ -1707,7 +1708,8 @@
     "oplot2": "Оплот 2",
     "vijuтv1000русскоекино": "Viju TV1000 Русское",
     "vijutv1000russkoe": "Viju TV1000 Русское",
-    "тv1000русскоекино": "Viju TV1000 Русское"
+    "тv1000русскоекино": "Viju TV1000 Русское",
+    "стсinт": "СТС international"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
