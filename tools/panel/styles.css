@@ -1204,6 +1204,42 @@ details.stream-group[open] > summary { background: var(--surface); }
 .compare-meta [data-tip]:hover::after,
 .bulk-bar [data-tip]:hover::after { right: 0; left: auto; }
 
+/* ── Modal dialogs ─────────────────────────────────────── */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(4, 6, 10, 0.62);
+    backdrop-filter: blur(3px);
+}
+.modal-card {
+    width: min(440px, 100%);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    padding: 18px;
+    animation: modal-in 0.16s ease-out;
+}
+@keyframes modal-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+.modal-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.modal-message { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; white-space: pre-line; }
+.modal-input { width: 100%; height: 34px; margin-bottom: 14px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-actions button { min-width: 92px; height: 32px; }
+.modal-actions #modal-ok.danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #fff;
+}
+
 /* ── Toast & build output ─────────────────────────────── */
 .toast {
     position: fixed;

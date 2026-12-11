@@ -144,7 +144,7 @@ function toggleDraftList() {
 
 async function applyDraft() {
     if (!state.draft.length || state.saving) return;
-    if (!confirmAction(`Сохранить ${state.draft.length} действий?`)) return;
+    if (!await confirmAction(`Сохранить ${state.draft.length} действий?`)) return;
     state.saving = true;
     $('draft-save').disabled = true;
     try {
@@ -173,22 +173,76 @@ function streamsVisible() {
         || document.getElementById('tab-streams')?.classList.contains('active');
 }
 
-function cancelDraft() {
+async function cancelDraft() {
     if (!state.draft.length) return;
-    if (!confirmAction('Отменить все изменения черновика?')) return;
+    if (!await confirmAction('Отменить все изменения черновика?', true)) return;
     state.draft = [];
     updateDraftBar();
     refresh();
     if (streamsVisible()) loadStreams(true);
 }
 
-function confirmAction(text) {
-    return window.confirm(text);
+let modalResolve = null;
+
+function closeModal(value) {
+    const resolve = modalResolve;
+    modalResolve = null;
+    $('modal-overlay').classList.add('hidden');
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', modalKeydown, true);
+    resolve?.(value);
+}
+
+function modalKeydown(event) {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeModal(null);
+    } else if (event.key === 'Enter' && !$('modal-input').classList.contains('hidden')) {
+        event.preventDefault();
+        closeModal($('modal-input').value);
+    }
+}
+
+function showModal({ title = '', message = '', input = false, value = '', placeholder = '', okText = 'OK', cancelText = 'Отмена', danger = false } = {}) {
+    if (modalResolve) closeModal(null);
+    $('modal-title').textContent = title;
+    const messageNode = $('modal-message');
+    messageNode.textContent = message;
+    messageNode.classList.toggle('hidden', !message);
+    const inputNode = $('modal-input');
+    inputNode.value = value;
+    inputNode.placeholder = placeholder;
+    inputNode.classList.toggle('hidden', !input);
+    const ok = $('modal-ok');
+    ok.textContent = okText;
+    ok.classList.toggle('danger', danger);
+    ok.classList.toggle('primary', !danger);
+    $('modal-cancel').textContent = cancelText;
+    $('modal-overlay').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', modalKeydown, true);
+    return new Promise((resolve) => {
+        modalResolve = resolve;
+        if (input) {
+            inputNode.focus();
+            inputNode.select();
+        } else {
+            (danger ? $('modal-cancel') : ok).focus();
+        }
+    });
+}
+
+async function confirmAction(text, danger = false) {
+    return Boolean(await showModal({ title: text, okText: 'Подтвердить', danger }));
+}
+
+async function promptAction(title, value = '', placeholder = '') {
+    return showModal({ title, input: true, value, placeholder, okText: 'OK' });
 }
 
 async function refresh(force = false, keepDraft = false) {
     if (!keepDraft && state.draft.length) {
-        if (!confirmAction('Есть несохранённый черновик. Отменить его и обновить?')) return;
+        if (!await confirmAction('Есть несохранённый черновик. Отменить его и обновить?', true)) return;
         state.draft = [];
         updateDraftBar();
     }
@@ -556,8 +610,8 @@ function channelMenu(channel) {
     ]);
 }
 
-function logoOverride(name) {
-    const logo = prompt(`URL логотипа для «${name}» (пусто — сбросить):`, '');
+async function logoOverride(name) {
+    const logo = await promptAction(`URL логотипа для «${name}» (пусто — сбросить):`);
     if (logo === null) return;
     act('logo-override', { name, logo: logo.trim() });
 }
@@ -1666,15 +1720,15 @@ function bindStreams() {
         event.target.checked ? state.streamSelected.add(url) : state.streamSelected.delete(url);
         $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
     });
-    $('stream-bulk-exclude').addEventListener('click', () => {
+    $('stream-bulk-exclude').addEventListener('click', async () => {
         if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
-        if (confirmAction(`Исключить ${state.streamSelected.size} URL?`)) {
+        if (await confirmAction(`Исключить ${state.streamSelected.size} URL?`, true)) {
             streamAct('exclude-url', { urls: [...state.streamSelected] });
         }
     });
-    $('stream-bulk-force').addEventListener('click', () => {
+    $('stream-bulk-force').addEventListener('click', async () => {
         if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
-        if (confirmAction(`Вернуть ${state.streamSelected.size} URL в плейлист?`)) {
+        if (await confirmAction(`Вернуть ${state.streamSelected.size} URL в плейлист?`)) {
             streamAct('force-include', { urls: [...state.streamSelected] });
         }
     });
@@ -1689,8 +1743,8 @@ function includeChannel(name) {
     act('include', { name });
 }
 
-function mergeChannel(name) {
-    const into = prompt(`Слить «${name}» в канал:`, name);
+async function mergeChannel(name) {
+    const into = await promptAction(`Слить «${name}» в канал:`, name);
     if (into && into.trim() && into !== name) act('merge', { from: name, into: into.trim() });
 }
 
@@ -1698,8 +1752,8 @@ function mergeInto(from, into) {
     act('merge', { from, into });
 }
 
-function aliasChannel(name) {
-    const alias = prompt(`Какое ещё название слить с «${name}»?`, '');
+async function aliasChannel(name) {
+    const alias = await promptAction(`Какое ещё название слить с «${name}»?`);
     if (alias && alias.trim()) act('merge', { from: alias.trim(), into: name });
 }
 
@@ -1710,19 +1764,19 @@ function variantBase(name, names) {
     return stripped !== name && names.has(stripped) ? stripped : '';
 }
 
-function renameChannel(name) {
-    const to = prompt(`Новое название для «${name}»:`, name);
+async function renameChannel(name) {
+    const to = await promptAction(`Новое название для «${name}»:`, name);
     if (to && to.trim() && to !== name) act('rename', { from: name, to: to.trim() });
 }
 
-function renameStream(url, current) {
-    const name = prompt('Новое имя потока (пусто — вернуть исходное):', current || '');
+async function renameStream(url, current) {
+    const name = await promptAction('Новое имя потока (пусто — вернуть исходное):', current || '');
     if (name === null) return;
     act('rename-stream', { url, name: name.trim() });
 }
 
-function moveStream(url, current, inPlaylist) {
-    const name = prompt('В какой канал перенести этот поток? (например, СТС +2):', current || '');
+async function moveStream(url, current, inPlaylist) {
+    const name = await promptAction('В какой канал перенести этот поток? (например, СТС +2):', current || '');
     if (name === null) return;
     const target = name.trim();
     if (!target) return;
@@ -1730,8 +1784,8 @@ function moveStream(url, current, inPlaylist) {
     if (!inPlaylist) act('force-include', { urls: [url] });
 }
 
-function setCategory(name) {
-    const group = prompt(`Категория для «${name}»:`, '');
+async function setCategory(name) {
+    const group = await promptAction(`Категория для «${name}»:`);
     if (group && group.trim()) act('category', { name, group: group.trim() });
 }
 
@@ -1841,8 +1895,8 @@ function bindCategoryDrag() {
     document.addEventListener('dragend', () => queueCategoryOrder());
 }
 
-function renameCategory(oldName) {
-    const newName = prompt(`Новое имя категории «${oldName}»:`, oldName);
+async function renameCategory(oldName) {
+    const newName = await promptAction(`Новое имя категории «${oldName}»:`, oldName);
     if (newName && newName.trim() && newName !== oldName) act('category-rename', { from: oldName, to: newName.trim() });
 }
 
@@ -1851,7 +1905,7 @@ function toggleSource(source, enable) {
 }
 
 async function restoreBackup(name) {
-    if (!confirmAction(`Восстановить бэкап ${name}?`)) return;
+    if (!await confirmAction(`Восстановить бэкап ${name}?`, true)) return;
     try {
         const result = await api('/api/restore', {
             method: 'POST',
@@ -1969,7 +2023,7 @@ async function copyUrl(url) {
         await navigator.clipboard.writeText(url);
         toast('URL скопирован', 'ok');
     } catch {
-        prompt('Скопируйте URL:', url);
+        await promptAction('Скопируйте URL:', url);
     }
 }
 
@@ -2007,6 +2061,13 @@ function bindSettings() {
 
 function bind() {
     setInterval(paintPublished, 60000);
+    $('modal-ok').addEventListener('click', () => {
+        closeModal($('modal-input').classList.contains('hidden') ? true : $('modal-input').value);
+    });
+    $('modal-cancel').addEventListener('click', () => closeModal(null));
+    $('modal-overlay').addEventListener('click', (event) => {
+        if (event.target === $('modal-overlay')) closeModal(null);
+    });
     $('draft-save').addEventListener('click', applyDraft);
     $('draft-cancel').addEventListener('click', cancelDraft);
     $('draft-toggle').addEventListener('click', toggleDraftList);
@@ -2075,7 +2136,7 @@ function bind() {
     $('btn-refresh').addEventListener('click', () => refresh(true));
     $('btn-undo').addEventListener('click', async () => {
         if (state.draft.length) {
-            if (!confirmAction('В черновике есть изменения. Отменить черновик?')) return;
+            if (!await confirmAction('В черновике есть изменения. Отменить черновик?', true)) return;
             state.draft = [];
             updateDraftBar();
         }
@@ -2103,9 +2164,9 @@ function bind() {
         event.target.checked ? state.selected.add(channel.name) : state.selected.delete(channel.name);
         updateBulk();
     });
-    $('bulk-exclude').addEventListener('click', () => {
+    $('bulk-exclude').addEventListener('click', async () => {
         if (!state.selected.size) return toast('Ничего не выбрано', 'error');
-        if (confirmAction(`Исключить ${state.selected.size} каналов?`)) {
+        if (await confirmAction(`Исключить ${state.selected.size} каналов?`, true)) {
             act('exclude', { names: [...state.selected] });
         }
     });
@@ -2129,8 +2190,9 @@ function bind() {
     });
     $('export-mode').addEventListener('change', updateExportLink);
     $('export-category').addEventListener('change', updateExportLink);
-    $('btn-build').addEventListener('click', () => {
-        if (confirmAction('Собрать плейлист локально (без проверки потоков)?')) {
+    $('btn-build').addEventListener('click', async () => {
+        if (!await confirmAction('Собрать плейлист локально (без проверки потоков)?')) return;
+        {
             const output = $('output');
             output.classList.remove('hidden');
             $('output-text').textContent = 'Сборка идёт… Окно обновится по завершении.';
@@ -2151,10 +2213,10 @@ function bind() {
                 .finally(() => { $('btn-build').disabled = false; });
         }
     });
-    $('btn-publish').addEventListener('click', () => {
-        const message = prompt('Сообщение коммита:', 'chore: panel update');
+    $('btn-publish').addEventListener('click', async () => {
+        const message = await promptAction('Сообщение коммита:', 'chore: panel update');
         if (message === null) return;
-        if (!confirmAction('Опубликовать изменения на GitHub?')) return;
+        if (!await confirmAction('Опубликовать изменения на GitHub?')) return;
         api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) })
             .then(async (result) => {
                 toast(`${result.message}. Жду пересборку на GitHub…`, 'ok');
