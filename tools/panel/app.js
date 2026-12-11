@@ -10,6 +10,7 @@ const state = {
     dragRow: null,
     draft: [],
     settingsDraft: null,
+    onlyIncludedGroups: new Set(),
     groupRegistry: new Map(),
 };
 
@@ -72,10 +73,7 @@ function saveGroupView(mode) {
 }
 
 function saveStreamView() {
-    const view = {
-        grouped: $('stream-grouped').checked,
-        onlyIncluded: $('stream-only-included').checked,
-    };
+    const view = { grouped: $('stream-grouped').checked };
     [
         'stream-search', 'stream-host', 'stream-score', 'stream-status', 'stream-reason',
         'stream-alive', 'stream-source', 'stream-group', 'stream-epg', 'stream-shift',
@@ -89,7 +87,6 @@ function loadStreamView() {
         const view = JSON.parse(localStorage.getItem(STREAM_VIEW_STORAGE) || 'null');
         if (!view) return;
         $('stream-grouped').checked = view.grouped !== false;
-        if (typeof view.onlyIncluded === 'boolean') $('stream-only-included').checked = view.onlyIncluded;
         for (const [id, value] of Object.entries(view)) {
             if (id !== 'grouped' && typeof value === 'string' && $(id)) $(id).value = value;
         }
@@ -515,7 +512,7 @@ function toggleMenu(event, button) {
 
 function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls = []) {
     const soft = softUrls.includes(url);
-    return `<div class="stream-row" draggable="true" data-url="${escapeAttr(url)}">
+    return `<div class="stream-row${soft ? '' : ' included'}" draggable="true" data-url="${escapeAttr(url)}">
         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
         <label class="switch" data-tip="${soft ? 'Не в плейлисте' : 'В плейлисте'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${soft ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
@@ -589,7 +586,8 @@ function renderChannelGroup(channel, index) {
             epgId: channel.tvgId || '',
             epgName: channel.name,
         }])),
-        render: () => channel.streams
+        render: () => groupFilterBar(state.onlyIncludedGroups?.has(channel.name))
+            + channel.streams
             .map((url, streamIndex) => channelStreamRow(
                 url, channel.name, streamIndex, vlcAvailable, channel.softUrls || []
             ))
@@ -601,7 +599,7 @@ function renderChannelGroup(channel, index) {
     const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
         ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
-    return `<details class="channel-row" data-group-id="${gid}">
+    return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${epgSpan(channel.tvgId, channel.name)}
@@ -707,7 +705,6 @@ function streamQuery(force = false) {
         minScore: $('stream-score').value,
         sort: $('stream-sort').value,
         grouped: $('stream-grouped').checked ? '1' : '0',
-        included: $('stream-only-included').checked ? '1' : '0',
         limit: '100',
     });
     if (force) params.set('force', '1');
@@ -773,7 +770,6 @@ function paintStreamFilterBadge() {
     ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { if ($(id).value.trim()) count += 1; });
     ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
         'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { if ($(id).value) count += 1; });
-    if ($('stream-only-included').checked) count += 1;
     badge.textContent = String(count);
     badge.classList.toggle('hidden', count === 0);
 }
@@ -866,7 +862,8 @@ function renderStreamGroup(group, index) {
             epgName: group.name,
             customName: stream.customName,
         }])),
-        render: () => group.streams
+        render: () => groupFilterBar(state.onlyIncludedGroups?.has(group.name))
+            + group.streams
             .map((stream) => renderStreamRow({ ...stream, epgId: stream.epgId || groupEpg }, group.name))
             .join(''),
     });
@@ -881,7 +878,7 @@ function renderStreamGroup(group, index) {
         ${epgSpan(groupEpg, group.name)}
         ${hint}
         ${groupMeta(group)}`;
-    return `<details class="stream-group" data-group-id="${gid}">
+    return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}">
         <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
@@ -894,7 +891,7 @@ function renderStreamRow(stream, fallbackName = '') {
     const probeLine = probe
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
-    return `<div class="stream-row" draggable="true" data-url="${escapeAttr(stream.url)}">
+    return `<div class="stream-row${stream.inPlaylist && !stream.softExcluded ? ' included' : ''}" draggable="true" data-url="${escapeAttr(stream.url)}">
         <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
         <label class="switch" data-tip="${stream.inPlaylist && !stream.softExcluded ? 'В плейлисте' : 'Не в плейлисте'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.inPlaylist && !stream.softExcluded ? 'checked' : ''} onchange="toggleStreamInclude(this)"><span></span>
@@ -968,6 +965,21 @@ function toggleStreamInclude(checkbox) {
     checkbox.closest('.switch')?.setAttribute(
         'data-tip', checkbox.checked ? 'Будет добавлен в плейлист' : 'Будет скрыт из плейлиста'
     );
+}
+
+function groupFilterBar(checked = false) {
+    return `<div class="group-filterbar"><label class="inline-field" data-tip="Показывать только потоки этого канала, входящие в плейлист"><input type="checkbox" class="group-included-toggle" onchange="toggleGroupIncluded(this)"${checked ? ' checked' : ''}> только включённые</label></div>`;
+}
+
+function toggleGroupIncluded(input) {
+    const group = input.closest('details');
+    if (!group) return;
+    const key = group.querySelector('.group-name, .channel-name')?.textContent.trim() || '';
+    if (!state.onlyIncludedGroups) state.onlyIncludedGroups = new Set();
+    if (input.checked) state.onlyIncludedGroups.add(key);
+    else state.onlyIncludedGroups.delete(key);
+    group.classList.toggle('only-included', input.checked);
+    group.querySelectorAll('.group-included-toggle').forEach((cb) => { cb.checked = input.checked; });
 }
 
 function bindStreamDrag() {
@@ -1342,6 +1354,7 @@ function renderCompare(slot, urls, meta) {
             <strong>Все потоки: ${urls.length}</strong>
             <span class="compare-stats"></span>
             <span class="order-hint muted hidden">Порядок изменён</span>
+            <label class="inline-field" data-tip="Показывать только потоки этого канала, входящие в плейлист"><input type="checkbox" class="group-included-toggle" onchange="toggleGroupIncluded(this)"> только включённые</label>
             <button class="small secondary" data-tip="Сохранить текущий порядок плееров" onclick="saveCompareOrder(this)">Сохранить порядок</button>
             <span class="compare-head-actions">
                 <button class="small secondary" type="button" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
@@ -1359,7 +1372,7 @@ function renderCompare(slot, urls, meta) {
             ${urls.map((url, index) => {
                 const info = meta[url] || {};
                 return `
-                <div class="compare-cell" draggable="true" data-url="${escapeAttr(url)}" data-state="loading">
+                <div class="compare-cell${info.inPlaylist && !info.softExcluded ? ' included' : ''}" draggable="true" data-url="${escapeAttr(url)}" data-state="loading">
                     <div class="compare-meta">
                         <span class="pill">#${index + 1}</span>
                         ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
@@ -1369,7 +1382,7 @@ function renderCompare(slot, urls, meta) {
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
                         ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
                         ${epgSpan(info.epgId, info.epgName)}
-                        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
+                        <span class="drag-handle">⋮⋮</span>
                     </div>
                     <video controls playsinline muted autoplay></video>
                     <div class="compare-status-line">
@@ -1415,6 +1428,9 @@ function renderCompare(slot, urls, meta) {
         slot.querySelector('.compare-grid').className = `compare-grid columns-${changeEvent.target.value}`;
     });
     updateCompareStats(slot);
+    if (slot.closest('details')?.classList.contains('only-included')) {
+        slot.querySelectorAll('.group-included-toggle').forEach((cb) => { cb.checked = true; });
+    }
     decorateEpg(slot);
 }
 
@@ -1629,14 +1645,12 @@ function bindStreams() {
         'stream-epg', 'stream-shift', 'stream-ext', 'stream-score', 'stream-sort']
         .forEach((id) => $(id).addEventListener('change', () => loadStreams()));
     $('stream-grouped').addEventListener('change', () => loadStreams());
-    $('stream-only-included').addEventListener('change', () => loadStreams());
     $('stream-refresh').addEventListener('click', () => loadStreams(true));
     $('stream-reset').addEventListener('click', () => {
         ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { $(id).value = ''; });
         ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
             'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
         $('stream-sort').value = 'name';
-        $('stream-only-included').checked = false;
         saveStreamView();
         loadStreams();
     });

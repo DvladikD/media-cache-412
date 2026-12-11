@@ -718,6 +718,9 @@ main {
     padding-right: var(--sp-1);
 }
 .category-examples li { min-height: 22px; justify-content: flex-start; gap: var(--sp-2); }
+details.only-included .stream-row:not(.included),
+details.only-included .compare-cell:not(.included) { display: none; }
+.group-filterbar { padding: 4px 2px 6px; }
 .category-channel-index {
     min-width: 30px;
     text-align: right;
