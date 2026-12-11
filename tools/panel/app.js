@@ -183,27 +183,76 @@ async function cancelDraft() {
 }
 
 let modalResolve = null;
+let modalSuggestions = [];
+let modalVisibleSuggestions = [];
+let modalActive = -1;
 
 function closeModal(value) {
     const resolve = modalResolve;
     modalResolve = null;
+    modalSuggestions = [];
+    modalVisibleSuggestions = [];
+    modalActive = -1;
+    $('modal-suggestions').classList.add('hidden');
     $('modal-overlay').classList.add('hidden');
     document.body.style.overflow = '';
     document.removeEventListener('keydown', modalKeydown, true);
     resolve?.(value);
 }
 
+function renderModalSuggestions() {
+    const box = $('modal-suggestions');
+    const inputNode = $('modal-input');
+    if (inputNode.classList.contains('hidden') || !modalSuggestions.length) {
+        box.classList.add('hidden');
+        return;
+    }
+    const query = inputNode.value.trim().toLowerCase();
+    modalVisibleSuggestions = modalSuggestions
+        .filter((item) => !query || item.toLowerCase().includes(query))
+        .slice(0, 8);
+    if (!modalVisibleSuggestions.length
+        || (modalVisibleSuggestions.length === 1 && modalVisibleSuggestions[0].toLowerCase() === query)) {
+        box.classList.add('hidden');
+        modalActive = -1;
+        return;
+    }
+    if (modalActive < 0 || modalActive >= modalVisibleSuggestions.length) modalActive = 0;
+    box.innerHTML = modalVisibleSuggestions.map((item, index) => `
+        <div class="modal-suggestion${index === modalActive ? ' active' : ''}" data-index="${index}">${escapeHtml(item)}</div>`).join('');
+    box.classList.remove('hidden');
+}
+
 function modalKeydown(event) {
+    const box = $('modal-suggestions');
+    const suggestionsOpen = !box.classList.contains('hidden');
     if (event.key === 'Escape') {
         event.preventDefault();
-        closeModal(null);
+        if (suggestionsOpen) {
+            box.classList.add('hidden');
+            modalActive = -1;
+        } else {
+            closeModal(null);
+        }
+    } else if (event.key === 'ArrowDown' && suggestionsOpen) {
+        event.preventDefault();
+        modalActive = Math.min(modalActive + 1, modalVisibleSuggestions.length - 1);
+        renderModalSuggestions();
+    } else if (event.key === 'ArrowUp' && suggestionsOpen) {
+        event.preventDefault();
+        modalActive = Math.max(modalActive - 1, 0);
+        renderModalSuggestions();
     } else if (event.key === 'Enter' && !$('modal-input').classList.contains('hidden')) {
         event.preventDefault();
-        closeModal($('modal-input').value);
+        if (suggestionsOpen && modalActive >= 0 && modalVisibleSuggestions[modalActive]) {
+            closeModal(modalVisibleSuggestions[modalActive]);
+        } else {
+            closeModal($('modal-input').value);
+        }
     }
 }
 
-function showModal({ title = '', message = '', input = false, value = '', placeholder = '', okText = 'OK', cancelText = 'Отмена', danger = false } = {}) {
+function showModal({ title = '', message = '', input = false, value = '', placeholder = '', okText = 'OK', cancelText = 'Отмена', danger = false, suggestions = [] } = {}) {
     if (modalResolve) closeModal(null);
     $('modal-title').textContent = title;
     const messageNode = $('modal-message');
@@ -218,6 +267,10 @@ function showModal({ title = '', message = '', input = false, value = '', placeh
     ok.classList.toggle('danger', danger);
     ok.classList.toggle('primary', !danger);
     $('modal-cancel').textContent = cancelText;
+    modalSuggestions = suggestions;
+    modalVisibleSuggestions = [];
+    modalActive = -1;
+    $('modal-suggestions').classList.add('hidden');
     $('modal-overlay').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', modalKeydown, true);
@@ -226,6 +279,7 @@ function showModal({ title = '', message = '', input = false, value = '', placeh
         if (input) {
             inputNode.focus();
             inputNode.select();
+            renderModalSuggestions();
         } else {
             (danger ? $('modal-cancel') : ok).focus();
         }
@@ -236,8 +290,21 @@ async function confirmAction(text, danger = false) {
     return Boolean(await showModal({ title: text, okText: 'Подтвердить', danger }));
 }
 
-async function promptAction(title, value = '', placeholder = '') {
-    return showModal({ title, input: true, value, placeholder, okText: 'OK' });
+async function promptAction(title, value = '', placeholder = '', suggestions = []) {
+    return showModal({ title, input: true, value, placeholder, okText: 'OK', suggestions });
+}
+
+function channelNameSuggestions(exclude = '') {
+    const names = new Set();
+    (state.channels || []).forEach((channel) => names.add(channel.name));
+    (state.streamGroups || []).forEach((group) => names.add(group.name));
+    return [...names]
+        .filter((name) => name && name !== exclude)
+        .sort((a, b) => a.localeCompare(b, 'ru'));
+}
+
+function categorySuggestions() {
+    return [...(state.overview?.categories || [])];
 }
 
 async function refresh(force = false, keepDraft = false) {
@@ -1744,7 +1811,7 @@ function includeChannel(name) {
 }
 
 async function mergeChannel(name) {
-    const into = await promptAction(`Слить «${name}» в канал:`, name);
+    const into = await promptAction(`Слить «${name}» в канал:`, '', 'Название существующего канала', channelNameSuggestions(name));
     if (into && into.trim() && into !== name) act('merge', { from: name, into: into.trim() });
 }
 
@@ -1753,7 +1820,7 @@ function mergeInto(from, into) {
 }
 
 async function aliasChannel(name) {
-    const alias = await promptAction(`Какое ещё название слить с «${name}»?`);
+    const alias = await promptAction(`Какое ещё название слить с «${name}»?`, '', 'Название канала-источника', channelNameSuggestions(name));
     if (alias && alias.trim()) act('merge', { from: alias.trim(), into: name });
 }
 
@@ -1776,7 +1843,7 @@ async function renameStream(url, current) {
 }
 
 async function moveStream(url, current, inPlaylist) {
-    const name = await promptAction('В какой канал перенести этот поток? (например, СТС +2):', current || '');
+    const name = await promptAction('В какой канал перенести этот поток? (например, СТС +2):', current || '', 'Существующий канал или новое имя', channelNameSuggestions(current || ''));
     if (name === null) return;
     const target = name.trim();
     if (!target) return;
@@ -1785,7 +1852,7 @@ async function moveStream(url, current, inPlaylist) {
 }
 
 async function setCategory(name) {
-    const group = await promptAction(`Категория для «${name}»:`);
+    const group = await promptAction(`Категория для «${name}»:`, '', 'Существующая категория', categorySuggestions());
     if (group && group.trim()) act('category', { name, group: group.trim() });
 }
 
@@ -2065,6 +2132,24 @@ function bind() {
         closeModal($('modal-input').classList.contains('hidden') ? true : $('modal-input').value);
     });
     $('modal-cancel').addEventListener('click', () => closeModal(null));
+    $('modal-input').addEventListener('input', () => {
+        modalActive = -1;
+        renderModalSuggestions();
+    });
+    $('modal-suggestions').addEventListener('click', (event) => {
+        const item = event.target.closest('.modal-suggestion');
+        if (!item) return;
+        const value = modalVisibleSuggestions[Number(item.dataset.index)];
+        if (value !== undefined) closeModal(value);
+    });
+    $('modal-suggestions').addEventListener('mouseover', (event) => {
+        const item = event.target.closest('.modal-suggestion');
+        if (!item) return;
+        modalActive = Number(item.dataset.index);
+        document.querySelectorAll('.modal-suggestion').forEach((node, index) => {
+            node.classList.toggle('active', index === modalActive);
+        });
+    });
     $('modal-overlay').addEventListener('click', (event) => {
         if (event.target === $('modal-overlay')) closeModal(null);
     });
