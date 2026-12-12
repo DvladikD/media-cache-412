@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-12T06:05:23.535967+00:00",
-  "channels": 1205,
-  "streams": 2422,
-  "live_streams": 2422,
+  "generated_at": "2026-12-12T19:40:10.908085+00:00",
+  "channels": 1178,
+  "streams": 2465,
+  "live_streams": 2465,
   "backup_streams": 0,
-  "tracked_streams": 11465,
-  "static_rejected": 62,
+  "tracked_streams": 11745,
+  "static_rejected": 71,
   "monitor_trusted": 89,
   "trusted_sources": 461,
   "whitelisted": 34,
-  "tracked_dead": 5555,
-  "with_epg": 100,
+  "tracked_dead": 5540,
+  "with_epg": 96,
   "categories": [
     "ДНР",
     "Детям",
@@ -31,14 +31,15 @@
   "base_url": "https://DvladikD.github.io/media-cache-412/",
   "build_warnings": [
     "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 196",
-    "Исключено вручную потоков: 825",
-    "Отсеяно по языку эфира: 44722",
+    "Исключено вручную потоков: 828",
+    "Отсеяно по языку эфира: 44392",
     "Отсеяно потоков с заглушкой провайдера: 2141",
-    "Скрыто вручную потоков: 2"
+    "Скрыто вручную потоков: 2",
+    "n-tv: разные EPG-id у потоков (2)"
   ],
-  "all_rejected_channels": 1354,
-  "language_rejected": 44722,
-  "region_rejected": 131,
+  "all_rejected_channels": 1375,
+  "language_rejected": 44392,
+  "region_rejected": 130,
   "geoblock_rejected": 2141,
   "soft_rejected": 2
 }
