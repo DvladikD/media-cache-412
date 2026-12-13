@@ -916,11 +916,31 @@ details.channel-row > summary .row-actions { min-width: 122px; justify-content: 
 details.stream-group > summary .row-actions { min-width: 96px; justify-content: flex-end; gap: 4px; }
 
 .channel-select, .stream-select {
-    flex: 0 0 16px;
-    width: 16px;
-    height: 16px;
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
     margin: 0;
+    border-radius: 50%;
+    border: 1.5px solid var(--border);
+    background: var(--surface-2);
     cursor: pointer;
+    position: relative;
+    transition: background 0.12s, border-color 0.12s;
+}
+.channel-select:hover, .stream-select:hover { border-color: var(--accent); }
+.channel-select:checked, .stream-select:checked { background: var(--accent); border-color: var(--accent); }
+.channel-select:checked::after, .stream-select:checked::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 3px;
+    width: 5px;
+    height: 10px;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
 }
 .channel-row .channel-select { opacity: 0.4; transition: opacity 0.12s; }
 .channel-row summary:hover .channel-select,
@@ -1032,6 +1052,8 @@ body[data-list-size="compact"] .category-head { padding: 4px 2px; }
 body[data-list-size="compact"] .channel-logo-slot { flex-basis: 18px; width: 18px; height: 18px; }
 body[data-list-size="compact"] .icon-btn { width: 20px; height: 20px; }
 body[data-list-size="compact"] .icon-btn svg { width: 12px; height: 12px; }
+body[data-list-size="compact"] .channel-select, body[data-list-size="compact"] .stream-select { flex-basis: 16px; width: 16px; height: 16px; }
+body[data-list-size="compact"] .channel-select:checked::after, body[data-list-size="compact"] .stream-select:checked::after { left: 5px; top: 2px; width: 4px; height: 8px; }
 body[data-list-size="compact"] details.channel-row > summary .row-actions,
 body[data-list-size="compact"] details.stream-group > summary .row-actions { min-width: 0; }
 body[data-list-size="large"] { --fs-1: 14px; --fs-2: 16px; }
@@ -1045,7 +1067,7 @@ body[data-list-size="large"] .icon-btn { width: 34px; height: 34px; }
 body[data-list-size="large"] .icon-btn svg { width: 19px; height: 19px; }
 body[data-list-size="large"] .chevron { flex-basis: 20px; width: 20px; height: 20px; }
 body[data-list-size="large"] .chevron svg { width: 19px; height: 19px; }
-body[data-list-size="large"] .channel-select, body[data-list-size="large"] .stream-select { flex-basis: 18px; width: 18px; height: 18px; }
+body[data-list-size="large"] .channel-select, body[data-list-size="large"] .stream-select { flex-basis: 22px; width: 22px; height: 22px; }
 .group-body .stream-row:first-child { border-top: none; }
 .stream-body { display: flex; flex-direction: column; flex: 1; gap: 2px; min-width: 0; }
 .stream-line {
