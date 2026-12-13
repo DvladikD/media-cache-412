@@ -1462,19 +1462,57 @@ function paintEpgPill(node, info) {
     node.appendChild(pill);
 }
 
+const epgInfoCache = new Map();
+const EPG_INFO_TTL_MS = 5 * 60 * 1000;
+
+function cachedEpgInfo(key) {
+    const hit = epgInfoCache.get(key);
+    if (!hit) return undefined;
+    if (Date.now() - hit.at > EPG_INFO_TTL_MS) {
+        epgInfoCache.delete(key);
+        return undefined;
+    }
+    return hit.info;
+}
+
 // Догружает «сейчас в эфире» для отрисованных строк и помечает сдвиг времени.
 async function decorateEpg(container) {
     if (!container) return;
     const nodes = [...container.querySelectorAll('.epg-now')]
-        .filter((node) => !node.dataset.done && (node.dataset.epgId || node.dataset.epgName));
+        .filter((node) => !node.dataset.done
+            && (node.dataset.epgId || node.dataset.epgName)
+            && node.offsetParent !== null);
     if (!nodes.length) return;
-    const idNodes = nodes.filter((node) => node.dataset.epgId);
-    const nameNodes = nodes.filter((node) => node.dataset.epgName);
-    const ids = [...new Set(idNodes.map((node) => node.dataset.epgId))].slice(0, 300);
-    const names = [...new Set(nameNodes.map((node) => node.dataset.epgName))].slice(0, 300);
-    // Помечаем только фактически запрошенные узлы: остальные подхватятся следующим вызовом.
-    const requestedIds = new Set(ids);
-    const requestedNames = new Set(names);
+    const missIds = [];
+    const missNames = [];
+    const seenIds = new Set();
+    const seenNames = new Set();
+    for (const node of nodes) {
+        const id = node.dataset.epgId || '';
+        const name = node.dataset.epgName || '';
+        const byId = id ? cachedEpgInfo(`i:${id}`) : undefined;
+        const byName = name ? cachedEpgInfo(`n:${name}`) : undefined;
+        if (byId) {
+            paintEpgPill(node, byId);
+        } else if (byName !== undefined) {
+            paintEpgPill(node, byName);
+        }
+        const covered = Boolean(byId) || byName !== undefined;
+        if (!covered) {
+            if (byId === undefined && id && !seenIds.has(id) && missIds.length < 300) {
+                seenIds.add(id);
+                missIds.push(id);
+            }
+            if (byName === undefined && name && !seenNames.has(name) && missNames.length < 300) {
+                seenNames.add(name);
+                missNames.push(name);
+            }
+        }
+        if (covered || node.querySelector('.pill')) node.dataset.done = '1';
+    }
+    if (!missIds.length && !missNames.length) return;
+    const requestedIds = new Set(missIds);
+    const requestedNames = new Set(missNames);
     nodes.forEach((node) => {
         if ((node.dataset.epgId && requestedIds.has(node.dataset.epgId))
             || (node.dataset.epgName && requestedNames.has(node.dataset.epgName))) {
@@ -1483,14 +1521,25 @@ async function decorateEpg(container) {
     });
     try {
         const params = new URLSearchParams();
-        if (ids.length) params.set('ids', ids.join(','));
-        if (names.length) params.set('names', JSON.stringify(names));
+        if (missIds.length) params.set('ids', missIds.join(','));
+        if (missNames.length) params.set('names', JSON.stringify(missNames));
         const result = await api(`/api/epg-now?${params.toString()}`);
         const map = result.items || {};
         const byName = result.nameItems || {};
-        idNodes.forEach((node) => paintEpgPill(node, map[node.dataset.epgId]));
-        // Если под EPG-id программы нет, пробуем то же имя канала.
-        nameNodes.forEach((node) => paintEpgPill(node, byName[node.dataset.epgName]));
+        const stamp = Date.now();
+        missIds.forEach((id) => epgInfoCache.set(`i:${id}`, { at: stamp, info: map[id] || null }));
+        missNames.forEach((name) => epgInfoCache.set(`n:${name}`, { at: stamp, info: byName[name] || null }));
+        while (epgInfoCache.size > 5000) {
+            epgInfoCache.delete(epgInfoCache.keys().next().value);
+        }
+        nodes.forEach((node) => {
+            if (node.dataset.epgId && requestedIds.has(node.dataset.epgId)) {
+                paintEpgPill(node, map[node.dataset.epgId]);
+            }
+            if (node.dataset.epgName && requestedNames.has(node.dataset.epgName)) {
+                paintEpgPill(node, byName[node.dataset.epgName]);
+            }
+        });
     } catch (error) {
         // Не помечаем навсегда: следующий рендер попробует снова.
         nodes.forEach((node) => { delete node.dataset.done; });

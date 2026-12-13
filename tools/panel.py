@@ -65,8 +65,12 @@ _cache_refreshing_lock = threading.Lock()
 
 _playlist_cache: dict = {'at': 0.0, 'channels': [], 'header': ''}
 _playlist_lock = threading.Lock()
+_playlist_building = threading.Event()
+_playlist_building.set()
 _streams_cache: dict = {'at': 0.0, 'items': [], 'origin': ''}
 _streams_lock = threading.Lock()
+_streams_building = threading.Event()
+_streams_building.set()
 
 STATUS_LABELS = {
     'in_playlist': 'В плейлисте',
@@ -179,40 +183,90 @@ def cached_text(
 
 
 def fetch_playlist(force: bool = False) -> dict:
-    with _playlist_lock:
-        fresh = time.time() - _playlist_cache['at'] < PLAYLIST_CACHE_SECONDS
-        if _playlist_cache['channels'] and fresh and not force:
+    while True:
+        with _playlist_lock:
+            fresh = time.time() - _playlist_cache['at'] < PLAYLIST_CACHE_SECONDS
+            if _playlist_cache['channels'] and not force and fresh:
+                return _playlist_cache
+            if _playlist_building.is_set():
+                if _playlist_cache['channels'] and not force:
+                    return _playlist_cache
+                _playlist_building.clear()
+                builder = True
+            else:
+                builder = False
+        if not builder:
+            _playlist_building.wait(timeout=180)
+            continue
+        try:
+            settings = load_settings()
+            url = playlist_url(settings)
+            # GitHub недоступен/медленный — дисковый кэш, затем последняя локальная сборка.
+            text, _source = cached_text(
+                url, 'playlist.m3u', ROOT / 'output' / 'playlist.m3u', fresh=force
+            )
+            channels: list[dict] = []
+            current: dict | None = None
+            header = text.splitlines()[1] if len(text.splitlines()) > 1 else ''
+            for line in text.splitlines():
+                line = line.strip()
+                if line.startswith('#EXTINF'):
+                    name_match = re.search(r'tvg-name="([^"]*)"', line)
+                    group_match = re.search(r'group-title="([^"]*)"', line)
+                    logo_match = re.search(r'tvg-logo="([^"]*)"', line)
+                    id_match = re.search(r'tvg-id="([^"]*)"', line)
+                    name = name_match.group(1) if name_match else line.rsplit(',', 1)[-1]
+                    current = {
+                        'name': name,
+                        'group': group_match.group(1) if group_match else '',
+                        'logo': logo_match.group(1) if logo_match else '',
+                        'tvgId': id_match.group(1) if id_match else '',
+                        'streams': [],
+                    }
+                    channels.append(current)
+                elif line.startswith('http') and current is not None:
+                    current['streams'].append(line)
+                    current = None
+            grouped: list[dict] = []
+            grouped_by_key: dict[str, dict] = {}
+            group_stats: dict[str, dict] = {}
+            for channel in channels:
+                display = group_display_name(channel['name']) or channel['name']
+                key = canonical_key(display)
+                entry = grouped_by_key.get(key)
+                if entry is None:
+                    entry = {
+                        'name': display, 'group': channel['group'],
+                        'logo': channel.get('logo', ''), 'streams': [], 'tvgId': '',
+                    }
+                    grouped_by_key[key] = entry
+                    grouped.append(entry)
+                if not entry['tvgId'] and channel.get('tvgId'):
+                    entry['tvgId'] = channel['tvgId']
+                entry['streams'].extend(channel['streams'])
+                if not entry['group'] and channel['group']:
+                    entry['group'] = channel['group']
+                if not entry['logo'] and channel.get('logo'):
+                    entry['logo'] = channel['logo']
+                stats = group_stats.setdefault(channel['group'] or '', {
+                    'names': set(), 'streams': 0, 'examples': [],
+                })
+                stats['streams'] += len(channel['streams'])
+                if key not in stats['names']:
+                    stats['names'].add(key)
+                    stats['examples'].append(display)
+            for entry in grouped:
+                joined = ' '.join(entry['streams'][:8])
+                entry['_keys'] = (canonical_key(entry['name']), canonical_key(joined))
+                entry['_norms'] = (normalize(entry['name']), normalize(joined))
+            with _playlist_lock:
+                _playlist_cache.update({
+                    'at': time.time(), 'channels': channels, 'header': header,
+                    'grouped': grouped, 'groupStats': group_stats,
+                })
             return _playlist_cache
-        settings = load_settings()
-        url = playlist_url(settings)
-        # GitHub недоступен/медленный — дисковый кэш, затем последняя локальная сборка.
-        text, _source = cached_text(
-            url, 'playlist.m3u', ROOT / 'output' / 'playlist.m3u', fresh=force
-        )
-        channels: list[dict] = []
-        current: dict | None = None
-        header = text.splitlines()[1] if len(text.splitlines()) > 1 else ''
-        for line in text.splitlines():
-            line = line.strip()
-            if line.startswith('#EXTINF'):
-                name_match = re.search(r'tvg-name="([^"]*)"', line)
-                group_match = re.search(r'group-title="([^"]*)"', line)
-                logo_match = re.search(r'tvg-logo="([^"]*)"', line)
-                id_match = re.search(r'tvg-id="([^"]*)"', line)
-                name = name_match.group(1) if name_match else line.rsplit(',', 1)[-1]
-                current = {
-                    'name': name,
-                    'group': group_match.group(1) if group_match else '',
-                    'logo': logo_match.group(1) if logo_match else '',
-                    'tvgId': id_match.group(1) if id_match else '',
-                    'streams': [],
-                }
-                channels.append(current)
-            elif line.startswith('http') and current is not None:
-                current['streams'].append(line)
-                current = None
-        _playlist_cache.update({'at': time.time(), 'channels': channels, 'header': header})
-        return _playlist_cache
+        finally:
+            _playlist_building.set()
 
 
 def clean_display_name(name: str) -> str:
@@ -249,16 +303,17 @@ def group_display_name(name: str) -> str:
     return strip_quality(cleaned) or cleaned
 
 
-def match_score(query: str, *fields: str) -> int:
-    """Насколько поле похоже на запрос: точное имя важнее подстроки в URL."""
-    if not query.strip():
-        return 1
-    first = fields[0] if fields else ''
-    key = canonical_key(first)
+def _prepared_query(query: str) -> tuple[str, list[str]]:
     wanted = canonical_key(query)
+    tokens = [token for token in normalize(query).split() if len(token) >= 2]
+    return wanted, tokens
+
+
+def _score_prepared(wanted: str, tokens: list[str], keys: tuple, norms: tuple) -> int:
     if not wanted:
         return 1
     score = 0
+    key = keys[0] if keys else ''
     if key == wanted:
         score = 100
     elif key.startswith(wanted):
@@ -266,21 +321,32 @@ def match_score(query: str, *fields: str) -> int:
     elif wanted in key:
         score = 40
     else:
-        for index, field in enumerate(fields[1:], start=1):
-            if wanted in canonical_key(field):
+        for index, candidate in enumerate(keys[1:], start=1):
+            if wanted in candidate:
                 score = max(score, 20 - index)
-    # Односимвольные «слова» (например, «с т с») не считаем критерием:
-    # иначе они совпадают почти со всеми каналами.
-    tokens = [token for token in normalize(query).split() if len(token) >= 2]
     if tokens:
-        if not all(
-            any(token in normalize(field) for field in fields) for token in tokens
-        ):
+        if not all(any(token in norm for norm in norms) for token in tokens):
             return 0
         score = max(score, 60)
     elif not score:
         return 0
     return score
+
+
+def prepare_item_search(*fields: str) -> tuple[tuple, tuple]:
+    return (
+        tuple(canonical_key(field) for field in fields),
+        tuple(normalize(field) for field in fields),
+    )
+
+
+def match_score(query: str, *fields: str) -> int:
+    """Насколько поле похоже на запрос: точное имя важнее подстроки в URL."""
+    if not query.strip():
+        return 1
+    wanted, tokens = _prepared_query(query)
+    keys, norms = prepare_item_search(*fields)
+    return _score_prepared(wanted, tokens, keys, norms)
 
 
 def state_url(settings: dict) -> str:
@@ -383,144 +449,220 @@ def known_name_map() -> dict[str, str]:
 
 def fetch_streams(force: bool = False) -> dict:
     """Единый индекс всех известных потоков: в плейлисте, вне его, мёртвые, исключённые."""
-    with _streams_lock:
-        if (
-            _streams_cache['items']
-            and time.time() - _streams_cache['at'] < STREAMS_CACHE_SECONDS
-            and not force
-        ):
-            return _streams_cache
-        settings = load_settings()
-        raw: list = []
-        origin = 'local'
-        try:
-            text, source = cached_text(
-                state_url(settings), 'known_streams.json',
-                STATE_DIR / 'known_streams.json', deadline=15.0, fresh=force,
+    while True:
+        with _streams_lock:
+            fresh = (
+                bool(_streams_cache['items'])
+                and time.time() - _streams_cache['at'] < STREAMS_CACHE_SECONDS
             )
-            raw = json.loads(text)
-            origin = 'github' if source == 'network' else 'local'
-        except Exception:  # noqa: BLE001
-            raw = []
-        rejected = parse_rejected(settings)
-        published: dict[str, dict] = {}
-        for channel in fetch_playlist()['channels']:
-            for stream_url in channel['streams']:
-                published[stream_url] = channel
-        block_patterns = [str(p).lower() for p in settings.get('url_block_patterns', [])]
-        exclude_urls = {str(item) for item in settings.get('exclude_urls', [])}
-        excluded_names = {
-            canonical_key(item) for item in settings.get('exclude_channels', [])
-        }
-        soft_urls = {str(item) for item in settings.get('soft_exclude_urls', [])}
-        local_alive_urls = set(read_local_alive())
-        preferred_rank = {
-            str(url): index
-            for index, url in enumerate(settings.get('preferred_stream_urls', []))
-        }
-        stream_names = {
-            str(url): str(name)
-            for url, name in (settings.get('stream_name_overrides') or {}).items()
-        }
-        name_overrides = {
-            canonical_key(key): str(value)
-            for key, value in (settings.get('name_overrides') or {}).items()
-        }
-        by_url: dict[str, dict] = {}
-        for item in raw if isinstance(raw, list) else []:
-            url = str(item.get('url', '')).strip()
-            if not url:
-                continue
-            previous = by_url.get(url)
-            if previous is None or str(item.get('last_seen', '')) > str(previous.get('last_seen', '')):
-                by_url[url] = item
-        for url, channel in published.items():
-            by_url.setdefault(url, {
-                'url': url, 'tvg_name': channel['name'], 'alive': True,
-                'source': 'playlist', 'last_seen': '',
-            })
-        items = []
-        for url, item in by_url.items():
-            rejected_info = rejected.get(url, {})
-            name = clean_display_name(
-                item.get('tvg_name') or item.get('name') or rejected_info.get('name') or url
-            ) or url
-            in_playlist = url in published
-            alive = bool(item.get('alive')) or in_playlist or url in local_alive_urls
-            code = '' if in_playlist else str(item.get('reject_reason') or '')
-            label = '' if in_playlist else (
-                REASON_LABELS.get(code) or rejected_info.get('reason') or code or 'Недоступен'
-            )
-            blocked = any(pattern in url.lower() for pattern in block_patterns)
-            excluded = (
-                blocked
-                or url in exclude_urls
-                or code == 'excluded'
-                or rejected_info.get('reason') == 'Исключено вручную'
-                or canonical_key(name) in excluded_names
-            )
-            if in_playlist:
-                status = 'in_playlist'
-            elif blocked:
-                status = 'blocked'
-            elif excluded:
-                status = 'excluded'
-            elif alive:
-                status = 'alive_parked'
+            if fresh and not force:
+                return _streams_cache
+            if _streams_building.is_set():
+                if _streams_cache['items'] and not force:
+                    return _streams_cache
+                _streams_building.clear()
+                builder = True
             else:
-                status = 'dead'
-            base_name = group_display_name(name) or name
-            resolved_name = resolve_name(base_name, name_overrides)
-            merged_from = base_name if canonical_key(resolved_name) != canonical_key(base_name) else ''
-            custom_name = stream_names.get(url, '')
-            if custom_name:
-                # Поток перенесён в другой канал вручную (rename-stream).
-                resolved_name = custom_name
-                merged_from = ''
-            base_name = resolved_name
-            items.append({
-                'url': url,
-                'name': name,
-                'groupName': base_name,
-                'groupKey': canonical_key(base_name),
-                'mergedFrom': merged_from,
-                'group': published[url]['group'] if in_playlist else '',
-                'tvgId': item.get('tvg_id') or rejected_info.get('tvgId') or '',
-                'source': item.get('source') or rejected_info.get('source') or '',
-                'host': urlparse(url).netloc,
-                'alive': alive,
-                'reason': code,
-                'reasonLabel': label,
-                'status': status,
-                'statusLabel': STATUS_LABELS.get(status, status),
-                'excluded': excluded,
-                'blocked': blocked,
-                'inPlaylist': in_playlist,
-                'epg': bool(item.get('epg_id')),
-                'epgId': (
-                    item.get('epg_id')
-                    or rejected_info.get('tvgId')
-                    or (published[url].get('tvgId') if in_playlist else '')
-                    or ''
-                ),
-                'shift': stream_has_shift(url, name, int(item.get('tvg_shift', 0) or 0)),
-                'ext': stream_extension(url),
-                'lastSeen': item.get('last_seen') or rejected_info.get('lastSeen') or '',
-                'monitorScore': float(item.get('monitor_score', 0) or 0),
-                'softExcluded': url in soft_urls,
-                'localAlive': url in local_alive_urls,
-                'preferredRank': preferred_rank.get(url),
-                'customName': stream_names.get(url, ''),
-            })
-        items.sort(key=lambda entry: (
-            entry['name'].lower(), not entry['inPlaylist'], not entry['alive'], entry['url'],
+                builder = False
+        if not builder:
+            _streams_building.wait(timeout=300)
+            continue
+        try:
+            return _build_streams(force)
+        finally:
+            _streams_building.set()
+
+
+def _build_streams(force: bool = False) -> dict:
+    settings = load_settings()
+    raw: list = []
+    origin = 'local'
+    try:
+        text, source = cached_text(
+            state_url(settings), 'known_streams.json',
+            STATE_DIR / 'known_streams.json', deadline=15.0, fresh=force,
+        )
+        raw = json.loads(text)
+        origin = 'github' if source == 'network' else 'local'
+    except Exception:  # noqa: BLE001
+        raw = []
+    rejected = parse_rejected(settings)
+    published: dict[str, dict] = {}
+    for channel in fetch_playlist()['channels']:
+        for stream_url in channel['streams']:
+            published[stream_url] = channel
+    block_patterns = [str(p).lower() for p in settings.get('url_block_patterns', [])]
+    exclude_urls = {str(item) for item in settings.get('exclude_urls', [])}
+    excluded_names = {
+        canonical_key(item) for item in settings.get('exclude_channels', [])
+    }
+    soft_urls = {str(item) for item in settings.get('soft_exclude_urls', [])}
+    local_alive_urls = set(read_local_alive())
+    preferred_rank = {
+        str(url): index
+        for index, url in enumerate(settings.get('preferred_stream_urls', []))
+    }
+    stream_names = {
+        str(url): str(name)
+        for url, name in (settings.get('stream_name_overrides') or {}).items()
+    }
+    name_overrides = {
+        canonical_key(key): str(value)
+        for key, value in (settings.get('name_overrides') or {}).items()
+    }
+    by_url: dict[str, dict] = {}
+    for item in raw if isinstance(raw, list) else []:
+        url = str(item.get('url', '')).strip()
+        if not url:
+            continue
+        previous = by_url.get(url)
+        if previous is None or str(item.get('last_seen', '')) > str(previous.get('last_seen', '')):
+            by_url[url] = item
+    for url, channel in published.items():
+        by_url.setdefault(url, {
+            'url': url, 'tvg_name': channel['name'], 'alive': True,
+            'source': 'playlist', 'last_seen': '',
+        })
+    items = []
+    for url, item in by_url.items():
+        rejected_info = rejected.get(url, {})
+        name = clean_display_name(
+            item.get('tvg_name') or item.get('name') or rejected_info.get('name') or url
+        ) or url
+        in_playlist = url in published
+        alive = bool(item.get('alive')) or in_playlist or url in local_alive_urls
+        code = '' if in_playlist else str(item.get('reject_reason') or '')
+        label = '' if in_playlist else (
+            REASON_LABELS.get(code) or rejected_info.get('reason') or code or 'Недоступен'
+        )
+        blocked = any(pattern in url.lower() for pattern in block_patterns)
+        excluded = (
+            blocked
+            or url in exclude_urls
+            or code == 'excluded'
+            or rejected_info.get('reason') == 'Исключено вручную'
+            or canonical_key(name) in excluded_names
+        )
+        if in_playlist:
+            status = 'in_playlist'
+        elif blocked:
+            status = 'blocked'
+        elif excluded:
+            status = 'excluded'
+        elif alive:
+            status = 'alive_parked'
+        else:
+            status = 'dead'
+        base_name = group_display_name(name) or name
+        resolved_name = resolve_name(base_name, name_overrides)
+        merged_from = base_name if canonical_key(resolved_name) != canonical_key(base_name) else ''
+        custom_name = stream_names.get(url, '')
+        if custom_name:
+            # Поток перенесён в другой канал вручную (rename-stream).
+            resolved_name = custom_name
+            merged_from = ''
+        base_name = resolved_name
+        items.append({
+            'url': url,
+            'name': name,
+            'groupName': base_name,
+            'groupKey': canonical_key(base_name),
+            'mergedFrom': merged_from,
+            'group': published[url]['group'] if in_playlist else '',
+            'tvgId': item.get('tvg_id') or rejected_info.get('tvgId') or '',
+            'source': item.get('source') or rejected_info.get('source') or '',
+            'host': urlparse(url).netloc,
+            'alive': alive,
+            'reason': code,
+            'reasonLabel': label,
+            'status': status,
+            'statusLabel': STATUS_LABELS.get(status, status),
+            'excluded': excluded,
+            'blocked': blocked,
+            'inPlaylist': in_playlist,
+            'epg': bool(item.get('epg_id')),
+            'epgId': (
+                item.get('epg_id')
+                or rejected_info.get('tvgId')
+                or (published[url].get('tvgId') if in_playlist else '')
+                or ''
+            ),
+            'shift': stream_has_shift(url, name, int(item.get('tvg_shift', 0) or 0)),
+            'ext': stream_extension(url),
+            'lastSeen': item.get('last_seen') or rejected_info.get('lastSeen') or '',
+            'monitorScore': float(item.get('monitor_score', 0) or 0),
+            'softExcluded': url in soft_urls,
+            'localAlive': url in local_alive_urls,
+            'preferredRank': preferred_rank.get(url),
+            'customName': stream_names.get(url, ''),
+        })
+    items.sort(key=lambda entry: (
+        entry['name'].lower(), not entry['inPlaylist'], not entry['alive'], entry['url'],
+    ))
+    prepared = [
+        prepare_item_search(entry['name'], entry['groupName'], entry['url'], entry['tvgId'])
+        for entry in items
+    ]
+
+    def _facet(key: str, seq: list | None = None) -> dict:
+        counts: dict[str, int] = {}
+        for entry in (items if seq is None else seq):
+            counts[str(entry[key])] = counts.get(str(entry[key]), 0) + 1
+        return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+
+    facets = {
+        'status': _facet('status'),
+        'reason': _facet('reason'),
+        'source': dict(list(_facet('source').items())[:80]),
+        'group': _facet('group', [entry for entry in items if entry['group']]),
+        'ext': _facet('ext'),
+        'epg': _facet('epg'),
+        'shift': _facet('shift'),
+    }
+    reason_labels: dict[str, str] = {}
+    for entry in items:
+        if entry['reason']:
+            reason_labels[entry['reason']] = entry['reasonLabel']
+    groups_by_key: dict[str, dict] = {}
+    for entry in items:
+        group_entry = groups_by_key.setdefault(entry['groupKey'], {
+            'name': entry['groupName'], 'streams': [], 'inPlaylist': 0,
+            'alive': 0, 'dead': 0, 'mergedFrom': set(),
+        })
+        group_entry['streams'].append(entry)
+        group_entry['inPlaylist'] += bool(entry['inPlaylist'])
+        group_entry['alive'] += bool(entry['alive'])
+        group_entry['dead'] += 0 if entry['alive'] else 1
+        if entry.get('mergedFrom'):
+            group_entry['mergedFrom'].add(entry['mergedFrom'])
+    groups_index = []
+    for group_entry in groups_by_key.values():
+        group_entry['streams'].sort(key=lambda s: (
+            s.get('preferredRank') if s.get('preferredRank') is not None else 9999,
+            not s['inPlaylist'], not s['alive'], s['url'],
         ))
-        _streams_cache.update({'at': time.time(), 'items': items, 'origin': origin})
-        return _streams_cache
+        groups_index.append({
+            'name': group_entry['name'],
+            'streams': group_entry['streams'],
+            'total': len(group_entry['streams']),
+            'inPlaylist': group_entry['inPlaylist'],
+            'alive': group_entry['alive'],
+            'dead': group_entry['dead'],
+            'mergedFrom': sorted(group_entry['mergedFrom']),
+        })
+    with _streams_lock:
+        _streams_cache.update({
+            'at': time.time(), 'items': items, 'origin': origin,
+            'prepared': prepared, 'facets': facets,
+            'reasonLabels': reason_labels, 'groupsIndex': groups_index,
+        })
+    return _streams_cache
 
 
 _epg_cache: dict = {'at': 0.0, 'programs': {}}
 _epg_lock = threading.Lock()
+_epg_building = threading.Event()
+_epg_building.set()
 _EPG_TTL = 600
 EPG_CACHE_DIR = ROOT / '.epg-cache'
 
@@ -568,59 +710,81 @@ def epg_file(force: bool = False) -> Path:
 
 def load_epg_programs(force: bool = False) -> dict:
     """Программы передач и индекс имён EPG-каналов."""
-    with _epg_lock:
-        if not force and _epg_cache['programs'] and time.time() - _epg_cache['at'] < _EPG_TTL:
-            return _epg_cache
-        import xml.etree.ElementTree as ET
+    while True:
+        with _epg_lock:
+            if not force and _epg_cache['programs'] and time.time() - _epg_cache['at'] < _EPG_TTL:
+                return _epg_cache
+            if _epg_building.is_set():
+                _epg_building.clear()
+                builder = True
+            else:
+                builder = False
+        if not builder:
+            _epg_building.wait(timeout=600)
+            continue
+        try:
+            import xml.etree.ElementTree as ET
 
-        path = epg_file(force)
-        now = datetime.now(timezone.utc)
-        window_start = now - timedelta(hours=3)
-        window_end = now + timedelta(hours=12)
-        programs: dict[str, list[tuple]] = {}
-        names_by_id: dict[str, list[str]] = {}
-        with gzip.open(path, 'rb') as source:
-            for _event, element in ET.iterparse(source, events=('end',)):
-                if element.tag == 'channel':
-                    channel_id = element.get('id', '')
-                    for node in element.findall('display-name'):
-                        norm = normalize(fold_homoglyphs((node.text or '').strip()))
-                        if channel_id and norm:
-                            names_by_id.setdefault(channel_id, []).append(norm)
+            path = epg_file(force)
+            now = datetime.now(timezone.utc)
+            window_start = now - timedelta(hours=3)
+            window_end = now + timedelta(hours=12)
+            programs: dict[str, list[tuple]] = {}
+            names_by_id: dict[str, list[str]] = {}
+            root = None
+            seen = 0
+            with gzip.open(path, 'rb') as source:
+                for event, element in ET.iterparse(source, events=('start', 'end')):
+                    if event == 'start':
+                        if root is None:
+                            root = element
+                        continue
+                    seen += 1
+                    if seen % 5000 == 0 and root is not None:
+                        root.clear()
+                    if element.tag == 'channel':
+                        channel_id = element.get('id', '')
+                        for node in element.findall('display-name'):
+                            norm = normalize(fold_homoglyphs((node.text or '').strip()))
+                            if channel_id and norm:
+                                names_by_id.setdefault(channel_id, []).append(norm)
+                        element.clear()
+                        continue
+                    if element.tag != 'programme':
+                        continue
+                    channel = element.get('channel', '')
+                    start = xmltv_time(element.get('start', ''))
+                    stop = xmltv_time(element.get('stop', ''))
+                    title_node = element.find('title')
+                    title = (title_node.text or '').strip() if title_node is not None else ''
                     element.clear()
-                    continue
-                if element.tag != 'programme':
-                    continue
-                channel = element.get('channel', '')
-                start = xmltv_time(element.get('start', ''))
-                stop = xmltv_time(element.get('stop', ''))
-                title_node = element.find('title')
-                title = (title_node.text or '').strip() if title_node is not None else ''
-                element.clear()
-                if not channel or not start or not stop or not title:
-                    continue
-                if stop < window_start or start > window_end:
-                    continue
-                programs.setdefault(channel, []).append((start, stop, title))
-        for entries in programs.values():
-            entries.sort()
-        name_index: dict[str, list[str]] = {}
-        token_index: dict[str, set[str]] = {}
-        for channel_id, names in names_by_id.items():
-            for norm in names:
-                name_index.setdefault(norm, []).append(channel_id)
-                for token in norm.split():
-                    if len(token) >= 3:
-                        token_index.setdefault(token, set()).add(channel_id)
-        _epg_cache.update({
-            'at': time.time(),
-            'programs': programs,
-            'names': name_index,
-            'tokens': {key: sorted(value) for key, value in token_index.items()},
-            'namesById': names_by_id,
-        })
-        log(f'EPG панели: программы для {len(programs)} каналов, имён {len(name_index)}')
-        return _epg_cache
+                    if not channel or not start or not stop or not title:
+                        continue
+                    if stop < window_start or start > window_end:
+                        continue
+                    programs.setdefault(channel, []).append((start, stop, title))
+            for entries in programs.values():
+                entries.sort()
+            name_index: dict[str, list[str]] = {}
+            token_index: dict[str, set[str]] = {}
+            for channel_id, names in names_by_id.items():
+                for norm in names:
+                    name_index.setdefault(norm, []).append(channel_id)
+                    for token in norm.split():
+                        if len(token) >= 3:
+                            token_index.setdefault(token, set()).add(channel_id)
+            with _epg_lock:
+                _epg_cache.update({
+                    'at': time.time(),
+                    'programs': programs,
+                    'names': name_index,
+                    'tokens': {key: sorted(value) for key, value in token_index.items()},
+                    'namesById': names_by_id,
+                })
+            log(f'EPG панели: программы для {len(programs)} каналов, имён {len(name_index)}')
+            return _epg_cache
+        finally:
+            _epg_building.set()
 
 
 def resolve_epg_name(name: str, cache: dict) -> str:
@@ -1308,14 +1472,22 @@ def awaiting_build(header: str) -> bool:
     return value
 
 
-def git_summary() -> dict:
+_git_summary_cache: dict = {'at': 0.0, 'data': None}
+
+
+def git_summary(force: bool = False) -> dict:
+    now = time.time()
+    if not force and _git_summary_cache['data'] is not None and now - _git_summary_cache['at'] < 10:
+        return dict(_git_summary_cache['data'])
     status = git(['status', '--short'])
     diff = git(['diff', '--stat'])
-    return {
+    data = {
         'dirty': bool(status.stdout.strip()),
         'status': status.stdout.strip(),
         'stat': diff.stdout.strip(),
     }
+    _git_summary_cache.update({'at': now, 'data': data})
+    return dict(data)
 
 
 def publish(message: str) -> str:
@@ -1919,32 +2091,46 @@ class PanelHandler(BaseHTTPRequestHandler):
                 settings = load_settings()
                 cached = fetch_playlist(force=query.get('force') == '1')
                 backups = sorted(BACKUP_DIR.glob('*'), reverse=True)[:30] if BACKUP_DIR.exists() else []
-                unique_by_group: dict[str, set[str]] = {}
-                for channel in cached['channels']:
-                    display = group_display_name(channel['name']) or channel['name']
-                    unique_by_group.setdefault(channel['group'] or '', set()).add(canonical_key(display))
-                category_counts = {
-                    group: len(names) for group, names in unique_by_group.items() if group
-                }
-                category_details: dict[str, dict] = {}
-                for group_name in settings.get('category_order', []):
-                    seen_names: set[str] = set()
-                    examples: list[str] = []
-                    stream_total = 0
-                    for channel in cached['channels']:
-                        if (channel['group'] or '') != group_name:
-                            continue
-                        stream_total += len(channel['streams'])
-                        display = group_display_name(channel['name']) or channel['name']
-                        key = canonical_key(display)
-                        if key not in seen_names:
-                            seen_names.add(key)
-                            examples.append(display)
-                    category_details[group_name] = {
-                        'channels': len(seen_names),
-                        'streams': stream_total,
-                        'examples': examples,
+                stats = cached.get('groupStats')
+                if stats is not None:
+                    category_counts = {
+                        group: len(entry['names']) for group, entry in stats.items() if group
                     }
+                    category_details: dict[str, dict] = {}
+                    for group_name in settings.get('category_order', []):
+                        entry = stats.get(group_name)
+                        category_details[group_name] = {
+                            'channels': len(entry['names']) if entry else 0,
+                            'streams': entry['streams'] if entry else 0,
+                            'examples': list(entry['examples']) if entry else [],
+                        }
+                else:
+                    unique_by_group: dict[str, set[str]] = {}
+                    for channel in cached['channels']:
+                        display = group_display_name(channel['name']) or channel['name']
+                        unique_by_group.setdefault(channel['group'] or '', set()).add(canonical_key(display))
+                    category_counts = {
+                        group: len(names) for group, names in unique_by_group.items() if group
+                    }
+                    category_details = {}
+                    for group_name in settings.get('category_order', []):
+                        seen_names: set[str] = set()
+                        examples: list[str] = []
+                        stream_total = 0
+                        for channel in cached['channels']:
+                            if (channel['group'] or '') != group_name:
+                                continue
+                            stream_total += len(channel['streams'])
+                            display = group_display_name(channel['name']) or channel['name']
+                            key = canonical_key(display)
+                            if key not in seen_names:
+                                seen_names.add(key)
+                                examples.append(display)
+                        category_details[group_name] = {
+                            'channels': len(seen_names),
+                            'streams': stream_total,
+                            'examples': examples,
+                        }
                 self._json(200, {
                     'published': cached['header'],
                     'awaitingBuild': awaiting_build(cached['header']),
@@ -1973,7 +2159,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                                      if (ROOT / 'config' / 'disabled_sources.txt').exists() else [])
                         if line.strip() and not line.startswith('#')
                     ],
-                    'git': git_summary(),
+                    'git': git_summary(query.get('force') == '1'),
                     'pendingBuild': reconcile_pending(),
                     'backups': [
                         {'name': item.name, 'time': datetime.fromtimestamp(item.stat().st_mtime).isoformat(timespec='minutes')}
@@ -2030,30 +2216,48 @@ class PanelHandler(BaseHTTPRequestHandler):
                         labels = [name_by_key.get(src) or prettify_key(src) for src in others]
                         marks.append('слияние: ' + ', '.join(labels))
                     return marks
-                grouped: dict[str, dict] = {}
-                for channel in cached['channels']:
-                    display = group_display_name(channel['name']) or channel['name']
-                    key = canonical_key(display)
-                    entry = grouped.setdefault(key, {
-                        'name': display, 'group': channel['group'],
-                        'logo': channel.get('logo', ''), 'streams': [], 'tvgId': '',
-                    })
-                    if not entry['tvgId'] and channel.get('tvgId'):
-                        entry['tvgId'] = channel['tvgId']
-                    entry['streams'].extend(channel['streams'])
-                    if not entry['group'] and channel['group']:
-                        entry['group'] = channel['group']
-                    if not entry['logo'] and channel.get('logo'):
-                        entry['logo'] = channel['logo']
+                grouped = cached.get('grouped')
+                if grouped is None:
+                    by_key: dict[str, dict] = {}
+                    grouped = []
+                    for channel in cached['channels']:
+                        display = group_display_name(channel['name']) or channel['name']
+                        key = canonical_key(display)
+                        entry = by_key.get(key)
+                        if entry is None:
+                            entry = {
+                                'name': display, 'group': channel['group'],
+                                'logo': channel.get('logo', ''), 'streams': [], 'tvgId': '',
+                            }
+                            by_key[key] = entry
+                            grouped.append(entry)
+                        if not entry['tvgId'] and channel.get('tvgId'):
+                            entry['tvgId'] = channel['tvgId']
+                        entry['streams'].extend(channel['streams'])
+                        if not entry['group'] and channel['group']:
+                            entry['group'] = channel['group']
+                        if not entry['logo'] and channel.get('logo'):
+                            entry['logo'] = channel['logo']
+                    for entry in grouped:
+                        joined = ' '.join(entry['streams'][:8])
+                        entry['_keys'] = (canonical_key(entry['name']), canonical_key(joined))
+                        entry['_norms'] = (normalize(entry['name']), normalize(joined))
+                wanted, tokens = _prepared_query(query_text)
                 scored = []
-                for entry in grouped.values():
+                for entry in grouped:
                     if group and entry['group'] != group:
                         continue
-                    score = match_score(
-                        query_text, entry['name'], ' '.join(entry['streams'][:8])
-                    )
-                    if query_text.strip() and score <= 0:
-                        continue
+                    if query_text.strip():
+                        if '_keys' in entry:
+                            score = _score_prepared(wanted, tokens, entry['_keys'], entry['_norms'])
+                        else:
+                            score = match_score(
+                                query_text, entry['name'], ' '.join(entry['streams'][:8])
+                            )
+                        if score <= 0:
+                            continue
+                    else:
+                        score = 1
                     scored.append((score, entry))
                 scored.sort(key=lambda pair: (-pair[0], pair[1]['name'].lower()))
                 result = [
@@ -2069,13 +2273,16 @@ class PanelHandler(BaseHTTPRequestHandler):
                     }
                     for _score, entry in scored[:limit]
                 ]
+                group_counts: dict[str, int] = {}
+                for entry in grouped:
+                    if entry['group']:
+                        group_counts[entry['group']] = group_counts.get(entry['group'], 0) + 1
                 self._json(200, {
                     'channels': result,
                     'total': len(scored),
                     'facets': {
                         'group': dict(sorted(
-                            ((g, sum(1 for c in grouped.values() if c['group'] == g))
-                             for g in {c['group'] for c in grouped.values() if c['group']}),
+                            group_counts.items(),
                             key=lambda pair: (-pair[1], pair[0]),
                         )),
                     },
@@ -2105,17 +2312,23 @@ class PanelHandler(BaseHTTPRequestHandler):
                 limit = min(int(query.get('limit', 100)), 1000)
                 offset = max(int(query.get('offset', 0)), 0)
 
-                relevance = {
-                    item['url']: (
+                prepared = cached.get('prepared')
+                if query_text.strip() and prepared and len(prepared) == len(all_items):
+                    wanted, tokens = _prepared_query(query_text)
+                    scores = [
+                        _score_prepared(wanted, tokens, keys, norms) for keys, norms in prepared
+                    ]
+                elif query_text.strip():
+                    scores = [
                         match_score(query_text, item['name'], item['groupName'], item['url'], item['tvgId'])
-                        if query_text.strip() else 0
-                    )
-                    for item in all_items
-                }
+                        for item in all_items
+                    ]
+                else:
+                    scores = [0] * len(all_items)
 
-                def matches(item: dict) -> bool:
+                def matches(item: dict, score: int) -> bool:
                     return (
-                        (not query_text.strip() or relevance.get(item['url'], 0) > 0)
+                        (not query_text.strip() or score > 0)
                         and (not statuses or item['status'] in statuses)
                         and (not reasons or item['reason'] in reasons)
                         and (alive == '' or item['alive'] == (alive == '1'))
@@ -2129,8 +2342,12 @@ class PanelHandler(BaseHTTPRequestHandler):
                         and item['monitorScore'] >= min_score
                     )
 
-                matched = [item for item in all_items if matches(item)]
+                matched_pairs = [
+                    (item, score) for item, score in zip(all_items, scores) if matches(item, score)
+                ]
+                matched = [item for item, _score in matched_pairs]
                 matched_urls = {item['url'] for item in matched}
+                relevance = {item['url']: score for item, score in matched_pairs if score > 0}
 
                 def stream_sort(item: dict) -> tuple:
                     lead = (-relevance.get(item['url'], 0),) if query_text.strip() else ()
@@ -2153,35 +2370,46 @@ class PanelHandler(BaseHTTPRequestHandler):
                 page: list = []
                 total_groups = 0
                 if grouped:
-                    by_channel: dict[str, dict] = {}
-                    for item in all_items:
-                        entry = by_channel.setdefault(
-                            item['groupKey'], {'name': item['groupName'], 'streams': []}
-                        )
-                        entry['streams'].append(item)
+                    groups_index = cached.get('groupsIndex')
+                    if groups_index is None:
+                        grouped_by_key: dict[str, dict] = {}
+                        for item in all_items:
+                            gentry = grouped_by_key.setdefault(item['groupKey'], {
+                                'name': item['groupName'], 'streams': [],
+                                'inPlaylist': 0, 'alive': 0, 'dead': 0, 'mergedFrom': set(),
+                            })
+                            gentry['streams'].append(item)
+                            gentry['inPlaylist'] += bool(item['inPlaylist'])
+                            gentry['alive'] += bool(item['alive'])
+                            gentry['dead'] += 0 if item['alive'] else 1
+                            if item.get('mergedFrom'):
+                                gentry['mergedFrom'].add(item['mergedFrom'])
+                        groups_index = []
+                        for gentry in grouped_by_key.values():
+                            gentry['streams'].sort(key=lambda s: (
+                                s.get('preferredRank') if s.get('preferredRank') is not None else 9999,
+                                not s['inPlaylist'], not s['alive'], s['url'],
+                            ))
+                            groups_index.append({
+                                'name': gentry['name'], 'streams': gentry['streams'],
+                                'total': len(gentry['streams']),
+                                'inPlaylist': gentry['inPlaylist'], 'alive': gentry['alive'],
+                                'dead': gentry['dead'], 'mergedFrom': sorted(gentry['mergedFrom']),
+                            })
                     groups = []
-                    for entry in by_channel.values():
+                    for entry in groups_index:
                         hits = [s for s in entry['streams'] if s['url'] in matched_urls]
                         if not hits:
                             continue
-                        streams = sorted(
-                            entry['streams'],
-                            key=lambda s: (
-                                s['url'] not in matched_urls,
-                                s.get('preferredRank') if s.get('preferredRank') is not None else 9999,
-                                not s['inPlaylist'], not s['alive'], s['url'],
-                            ),
+                        streams = (
+                            hits + [s for s in entry['streams'] if s['url'] not in matched_urls]
                         )[:60]
-                        merged_from = sorted({
-                            s['mergedFrom'] for s in entry['streams'] if s.get('mergedFrom')
-                        })
                         groups.append({
                             'name': entry['name'], 'streams': streams,
-                            'matched': len(hits), 'total': len(entry['streams']),
-                            'inPlaylist': sum(1 for s in entry['streams'] if s['inPlaylist']),
-                            'alive': sum(1 for s in entry['streams'] if s['alive']),
-                            'dead': sum(1 for s in entry['streams'] if not s['alive']),
-                            'mergedFrom': merged_from,
+                            'matched': len(hits), 'total': entry['total'],
+                            'inPlaylist': entry['inPlaylist'],
+                            'alive': entry['alive'], 'dead': entry['dead'],
+                            'mergedFrom': entry['mergedFrom'],
                         })
                     groups.sort(key=lambda item: stream_sort(item['streams'][0]))
                     total_groups = len(groups)
@@ -2190,23 +2418,15 @@ class PanelHandler(BaseHTTPRequestHandler):
                     matched.sort(key=stream_sort)
                     page = matched[offset:offset + limit]
 
-                def facet(items: list, key: str) -> dict:
-                    counts: dict[str, int] = {}
-                    for item in items:
-                        counts[str(item[key])] = counts.get(str(item[key]), 0) + 1
-                    return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+                facets = cached.get('facets')
+                if facets is None:
+                    def facet(items: list, key: str) -> dict:
+                        counts: dict[str, int] = {}
+                        for item in items:
+                            counts[str(item[key])] = counts.get(str(item[key]), 0) + 1
+                        return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
 
-                reason_labels: dict[str, str] = {}
-                for item in all_items:
-                    if item['reason']:
-                        reason_labels[item['reason']] = item['reasonLabel']
-                self._json(200, {
-                    'groups': page if grouped else [],
-                    'items': [] if grouped else page,
-                    'total': len(matched),
-                    'totalGroups': total_groups,
-                    'origin': cached['origin'],
-                    'facets': {
+                    facets = {
                         'status': facet(all_items, 'status'),
                         'reason': facet(all_items, 'reason'),
                         'source': dict(list(facet(all_items, 'source').items())[:80]),
@@ -2214,7 +2434,20 @@ class PanelHandler(BaseHTTPRequestHandler):
                         'ext': facet(all_items, 'ext'),
                         'epg': facet(all_items, 'epg'),
                         'shift': facet(all_items, 'shift'),
-                    },
+                    }
+                reason_labels = cached.get('reasonLabels')
+                if reason_labels is None:
+                    reason_labels = {}
+                    for item in all_items:
+                        if item['reason']:
+                            reason_labels[item['reason']] = item['reasonLabel']
+                self._json(200, {
+                    'groups': page if grouped else [],
+                    'items': [] if grouped else page,
+                    'total': len(matched),
+                    'totalGroups': total_groups,
+                    'origin': cached['origin'],
+                    'facets': facets,
                     'reasonLabels': reason_labels,
                     'statusLabels': STATUS_LABELS,
                 })
