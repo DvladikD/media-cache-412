@@ -121,6 +121,14 @@ check(
     fresh == {'http://example.com/a', 'http://example.com/b'},
 )
 
+moscow = build.Channel(
+    name='Москва', tvg_name='Москва', tvg_id='', logo='', group='',
+    country='RU', url='http://example.com/m',
+)
+manual = dict(settings)
+manual['category_exact_names'] = {'Москва': 'Релакс'}
+check('ручная категория важнее региона', build.assign_category(moscow, manual) == 'Релакс')
+
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:
     print(('OK   ' if ok else 'FAIL ') + label)

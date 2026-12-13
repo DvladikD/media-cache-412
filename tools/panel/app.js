@@ -157,7 +157,12 @@ function paintDraftMarks() {
             chip.className = 'draft-chip';
             chip.textContent = '✎ не сохранено';
             chip.title = 'Этого канала или потока касается несохранённое действие в черновике';
-            summary.appendChild(chip);
+            const nameEl = summary.querySelector('.channel-name, .group-name');
+            if (nameEl) {
+                nameEl.after(chip);
+            } else {
+                summary.appendChild(chip);
+            }
         }
     };
     if (names.size) {
@@ -211,9 +216,9 @@ function toggleDraftList() {
     $('draft-list').classList.toggle('hidden');
 }
 
-async function applyDraft() {
+async function applyDraft(confirmed = false) {
     if (!state.draft.length || state.saving) return;
-    if (!await confirmAction(`Сохранить ${state.draft.length} действий?`)) return;
+    if (!confirmed && !await confirmAction(`Сохранить ${state.draft.length} действий?`)) return;
     state.saving = true;
     $('draft-save').disabled = true;
     try {
@@ -2447,6 +2452,11 @@ function bind() {
         }
     });
     $('btn-publish').addEventListener('click', async () => {
+        if (state.draft.length) {
+            if (!await confirmAction(`В черновике ${state.draft.length} несохранённых действий. Сначала сохранить их?`)) return;
+            await applyDraft(true);
+            if (state.draft.length) return;
+        }
         const message = await promptAction('Сообщение коммита:', 'chore: panel update');
         if (message === null) return;
         if (!await confirmAction('Опубликовать изменения на GitHub?')) return;

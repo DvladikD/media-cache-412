@@ -262,13 +262,7 @@ def load_database_names(settings: dict) -> tuple[dict[str, str], dict[str, set[s
 
 
 def assign_category(channel: Channel, settings: dict) -> str:
-    name = normalize(f'{channel.name} {channel.official_name}')
-    if any(keyword in name for keyword in settings.get('dnr_keywords', [])):
-        return settings.get('dnr_category', 'ДНР')
-    if any(normalize(keyword) in name for keyword in settings.get('region_keywords', [])):
-        return settings.get('region_category', 'Регионы')
-    if any(normalize(keyword) in name for keyword in settings.get('relax_name_keywords', [])):
-        return settings.get('relax_category', 'Релакс')
+    # Ручная категория из панели важнее ключевых слов.
     exact_keys = {
         canonical_key(value)
         for value in (channel.official_name, channel.tvg_name, channel.name)
@@ -277,6 +271,13 @@ def assign_category(channel: Channel, settings: dict) -> str:
     for exact_name, exact_value in settings.get('category_exact_names', {}).items():
         if canonical_key(exact_name) in exact_keys:
             return exact_value
+    name = normalize(f'{channel.name} {channel.official_name}')
+    if any(keyword in name for keyword in settings.get('dnr_keywords', [])):
+        return settings.get('dnr_category', 'ДНР')
+    if any(normalize(keyword) in name for keyword in settings.get('region_keywords', [])):
+        return settings.get('region_category', 'Регионы')
+    if any(normalize(keyword) in name for keyword in settings.get('relax_name_keywords', [])):
+        return settings.get('relax_category', 'Релакс')
 
     cng_category = settings.get('cng_category', 'СНГ')
 
