@@ -1823,8 +1823,12 @@ class PanelHandler(BaseHTTPRequestHandler):
                         marks.append('первым поток')
                     if key in logo_keys:
                         marks.append('логотип')
-                    if key in merge_sources:
-                        labels = [name_by_key.get(src) or prettify_key(src) for src in merge_sources[key]]
+                    def squash(value: str) -> str:
+                        return re.sub(r'[\s\-]+', '', value)
+
+                    others = [src for src in merge_sources.get(key, []) if squash(src) != squash(key)]
+                    if others:
+                        labels = [name_by_key.get(src) or prettify_key(src) for src in others]
                         marks.append('слияние: ' + ', '.join(labels))
                     return marks
                 grouped: dict[str, dict] = {}
