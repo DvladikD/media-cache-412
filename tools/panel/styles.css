@@ -1242,7 +1242,7 @@ details.stream-group[open] > summary { background: var(--surface); }
     border: 1px solid var(--border);
     border-radius: var(--r);
     background: var(--surface);
-    max-height: 220px;
+    max-height: min(440px, 60vh);
     overflow-y: auto;
 }
 .modal-suggestion {

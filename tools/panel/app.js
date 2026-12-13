@@ -208,9 +208,11 @@ function renderModalSuggestions() {
         return;
     }
     const query = inputNode.value.trim().toLowerCase();
+    // Короткие списки (категории) показываем целиком, длинные (каналы) — по 8 совпадений.
+    const limit = modalSuggestions.length > 50 ? 8 : modalSuggestions.length;
     modalVisibleSuggestions = modalSuggestions
         .filter((item) => !query || item.toLowerCase().includes(query))
-        .slice(0, 8);
+        .slice(0, limit);
     if (!modalVisibleSuggestions.length
         || (modalVisibleSuggestions.length === 1 && modalVisibleSuggestions[0].toLowerCase() === query)) {
         box.classList.add('hidden');
