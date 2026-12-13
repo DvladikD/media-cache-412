@@ -517,7 +517,8 @@ function renderOverview() {
     const bulkCategory = $('bulk-category');
     const bulkCurrent = bulkCategory.value;
     bulkCategory.innerHTML = '<option value="">Категория…</option>' +
-        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
+        '<option value="__new__">✎ Новая категория…</option>';
     bulkCategory.value = bulkCurrent;
 
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
@@ -1992,8 +1993,13 @@ async function moveStream(url, current, inPlaylist) {
 }
 
 async function setCategory(name) {
-    const group = await promptAction(`Категория для «${name}»:`, '', 'Существующая категория', categorySuggestions());
-    if (group && group.trim()) act('category', { name, group: group.trim() });
+    const entered = await promptAction(`Категория для «${name}»:`, '', 'Существующая категория', categorySuggestions());
+    const group = entered?.trim() || '';
+    if (!group) return;
+    if (!(state.overview?.categories || []).includes(group)) {
+        act('category-create', { name: group });
+    }
+    act('category', { name, group });
 }
 
 function renumberCategories() {
@@ -2398,10 +2404,17 @@ function bind() {
     });
     $('bulk-category-btn').addEventListener('click', async () => {
         if (!state.selected.size) return toast('Ничего не выбрано', 'error');
-        const group = $('bulk-category').value;
+        let group = $('bulk-category').value;
         if (!group) return toast('Выберите категорию', 'error');
+        if (group === '__new__') {
+            group = (await promptAction('Новая категория:', '', 'Название новой категории', categorySuggestions()))?.trim() || '';
+            if (!group) return;
+        }
         if (!await confirmAction(`Сменить категорию ${state.selected.size} каналов на «${group}»?`)) return;
         const names = [...state.selected];
+        if (!(state.overview?.categories || []).includes(group)) {
+            act('category-create', { name: group });
+        }
         names.forEach((name) => act('category', { name, group }));
         state.selected.clear();
         $('bulk-category').value = '';
