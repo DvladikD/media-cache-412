@@ -38,10 +38,10 @@ function toast(message, kind = 'info') {
 }
 
 const ACTION_LABELS = {
-    exclude: 'исключение', include: 'возврат', merge: 'слияние', rename: 'переименование',
+    exclude: 'в чёрный список', include: 'возврат', merge: 'слияние', rename: 'переименование',
     category: 'категория', prefer: 'поток первым', 'block-url': 'блокировка',
     'unblock-url': 'снятие блокировки', 'force-include': 'возврат URL',
-    'exclude-url': 'исключение URL', 'soft-exclude-url': 'скрыть поток',
+    'exclude-url': 'URL в чёрный список', 'soft-exclude-url': 'скрыть поток',
     'soft-include-url': 'вернуть поток', 'reorder-streams': 'порядок потоков',
     'logo-override': 'логотип', 'source-toggle': 'источник',
     'category-create': 'новая категория', 'category-rename': 'переименование категории',
@@ -561,7 +561,7 @@ function renderOverview() {
 
     const counts = o.counts;
     $('channel-count').textContent =
-        `исключено ${counts.excluded} · слияний ${counts.merges} · потоков-первыми ${counts.preferred} · блокировок ${counts.blocked}`;
+        `в чёрном списке ${counts.excluded} · слияний ${counts.merges} · потоков-первыми ${counts.preferred} · блокировок ${counts.blocked}`;
     $('show-blacklist').textContent = 'Чёрный список';
     renderSettings(o);
 }
@@ -769,7 +769,7 @@ function plural(count, forms) {
 
 function channelMenu(channel) {
     return menuButton([
-        ['Исключить канал', `act('exclude', {name: '${jsArg(channel.name)}'})`],
+        ['В чёрный список', `act('exclude', {name: '${jsArg(channel.name)}'})`],
         ['Вернуть в плейлист', `includeChannel('${jsArg(channel.name)}')`],
         ['Слить с каналом', `mergeChannel('${jsArg(channel.name)}')`],
         ['Переименовать', `renameChannel('${jsArg(channel.name)}')`],
@@ -1031,7 +1031,7 @@ function groupActions(groupName) {
         ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, 'probeGroup(event, this)')}
         ${menuButton([
-            ['Исключить канал', `act('exclude', {name: '${jsArg(groupName)}'})`],
+            ['В чёрный список', `act('exclude', {name: '${jsArg(groupName)}'})`],
             ['Вернуть канал в плейлист', `includeChannel('${jsArg(groupName)}')`],
             ['Переименовать', `renameChannel('${jsArg(groupName)}')`],
             ['Слить с каналом…', `mergeChannel('${jsArg(groupName)}')`],
@@ -1152,7 +1152,7 @@ function renderStreamRow(stream, fallbackName = '') {
                         ['Перенести в другой канал…', `moveStream('${jsArg(stream.url)}', '${jsArg(stream.customName || '')}', ${stream.inPlaylist ? 'true' : 'false'})`],
                         ...(stream.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(stream.url)}'], name: '${jsArg(stream.name)}'})`]]),
                         ['Сделать первым', `streamAct('prefer', {url: '${jsArg(stream.url)}', name: '${jsArg(stream.name)}'})`],
-                        ...(stream.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(stream.url)}']})`]]),
+                        ...(stream.excluded ? [] : [['В чёрный список', `streamAct('exclude-url', {urls: ['${jsArg(stream.url)}']})`]]),
                         ['Блок источника', `blockHost('${jsArg(stream.url)}')`],
                     ])}
                 </div>
@@ -1636,7 +1636,7 @@ function renderCompare(slot, urls, meta) {
                             ['Перенести в другой канал…', `moveStream('${jsArg(url)}', '${jsArg(info.customName || '')}', ${info.inPlaylist ? 'true' : 'false'})`],
                             ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(url)}'], name: '${jsArg(info.epgName || '')}'})`]]),
                             ['Сделать первым', `streamAct('prefer', {url: '${jsArg(url)}'})`],
-                            ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(url)}']})`]]),
+                            ...(info.excluded ? [] : [['В чёрный список', `streamAct('exclude-url', {urls: ['${jsArg(url)}']})`]]),
                             ['Блок источника', `blockHost('${jsArg(url)}')`],
                         ])}
                     </div>
@@ -1905,7 +1905,7 @@ function bindStreams() {
     });
     $('stream-bulk-exclude').addEventListener('click', async () => {
         if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
-        if (await confirmAction(`Исключить ${state.streamSelected.size} URL?`, true)) {
+        if (await confirmAction(`Добавить в чёрный список ${state.streamSelected.size} URL?`, true)) {
             streamAct('exclude-url', { urls: [...state.streamSelected] });
         }
     });
@@ -2387,7 +2387,7 @@ function bind() {
     });
     $('bulk-exclude').addEventListener('click', async () => {
         if (!state.selected.size) return toast('Ничего не выбрано', 'error');
-        if (await confirmAction(`Исключить ${state.selected.size} каналов?`, true)) {
+        if (await confirmAction(`Добавить в чёрный список ${state.selected.size} каналов?`, true)) {
             act('exclude', { names: [...state.selected] });
         }
     });

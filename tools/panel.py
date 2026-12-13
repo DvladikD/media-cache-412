@@ -922,7 +922,7 @@ def apply_action(body: dict) -> str:
         for name in [str(item).strip() for item in names if str(item).strip()]:
             unique_append(settings.setdefault('exclude_channels', []), name)
         save_settings(settings, action, {'names': names})
-        return f'Исключено: {len(names)}'
+        return f'В чёрном списке: {len(names)}'
 
     if action == 'include':
         name = str(body.get('name', '')).strip()
@@ -1089,7 +1089,7 @@ def apply_action(body: dict) -> str:
                 item for item in settings.get('force_include_urls', []) if item != url
             ]
         save_settings(settings, action, {'urls': urls})
-        return f'Исключено URL: {len(urls)}'
+        return f'URL в чёрном списке: {len(urls)}'
 
     if action == 'undo':
         if _batch is not None:
