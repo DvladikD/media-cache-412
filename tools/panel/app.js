@@ -808,11 +808,10 @@ async function logoOverride(name) {
 }
 
 function channelActions(channel, gid) {
-    const multi = channel.streams.length > 1;
     return `<span class="row-actions">
         ${manualChip(channel.marks || [])}
         ${iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"')}
-        ${multi ? iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
+        ${iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`)}
         ${channelMenu(channel)}
     </span>`;
 }

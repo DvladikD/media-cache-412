@@ -937,7 +937,12 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
 .icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .icon-btn:disabled { opacity: 0.3; }
 
-/* Кнопки действий и отметки правок видны всегда (раньше кнопки были только при наведении). */
+@media (hover: hover) {
+    details.channel-row > summary .row-actions > :not(.manual-mark):not(.draft-chip) { opacity: 0; transition: opacity 0.12s; }
+    details.channel-row > summary:hover .row-actions > :not(.manual-mark):not(.draft-chip),
+    details.channel-row > summary:focus-within .row-actions > :not(.manual-mark):not(.draft-chip),
+    details.channel-row[open] > summary .row-actions > :not(.manual-mark):not(.draft-chip) { opacity: 1; }
+}
 
 /* Pop-up menu */
 .menu { position: relative; display: inline-flex; }
