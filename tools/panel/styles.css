@@ -1409,7 +1409,7 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     position: absolute;
     top: calc(100% + 7px);
     left: 0;
-    z-index: 300;
+    z-index: 450;
     width: max-content;
     max-width: min(280px, calc(100vw - 28px));
     padding: 6px 9px;
@@ -1425,8 +1425,8 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     overflow-wrap: anywhere;
     pointer-events: none;
     transform: none;
-    /* Появление с паузой: случайный проход мыши не вспыхивает подсказкой. */
-    animation: tip-in 0.14s ease 0.3s both;
+    /* Появление с короткой паузой: случайный проход мыши не вспыхивает подсказкой. */
+    animation: tip-in 0.12s ease 0.1s both;
 }
 [data-tip]:focus-visible::after { animation-delay: 0s; }
 @keyframes tip-in {
@@ -1711,6 +1711,14 @@ body[data-list-size="large"] .channel-list details.stream-group {
     contain-intrinsic-size: 58px;
     contain-intrinsic-size: auto 58px;
 }
+/* Наведённая/открытая строка — всегда без containment: подсказки внутри
+   не должны клиппиться границами строки (content-visibility в Firefox). */
+.channel-list details.channel-row:hover, .channel-list details.channel-row:focus-within,
+.channel-list details.channel-row[open],
+.channel-list details.stream-group:hover, .channel-list details.stream-group:focus-within,
+.channel-list details.stream-group[open] {
+    content-visibility: visible;
+}
 
 /* У stream-групп кнопки живут в .summary-actions, а резервирование места
    было написано для .row-actions — добавляем недостающие селекторы. */
@@ -1735,6 +1743,7 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
 .tip-host { display: inline-flex; align-items: center; min-width: 0; }
 .tip-host > input:not(.channel-select):not(.stream-select), .tip-host > select { width: 100%; min-width: 0; }
 .tip-host:has(> .channel-select), .tip-host:has(> .stream-select) { flex: 0 0 auto; }
+.name-host { min-width: 0; flex: 0 1 auto; }
 .tip-host > button { flex: 0 0 auto; }
 .toolbar-row > .tip-host { flex: 0 1 auto; }
 .toolbar-row > .tip-host:has(> input[type="search"]) { flex: 1 1 240px; min-width: 150px; }

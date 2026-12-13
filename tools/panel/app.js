@@ -863,7 +863,7 @@ function renderChannelGroup(channel, index) {
         : '';
     return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
-            <span class="channel-name">${escapeHtml(channel.name)}</span>
+            <span class="tip-host name-host" data-tip="${escapeAttr(channel.name)}"><span class="channel-name">${escapeHtml(channel.name)}</span></span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
@@ -1163,7 +1163,7 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const groupMarks = [...new Set(group.streams.flatMap((stream) => streamManualMarks(stream)))];
-    const head = `<span class="group-name">${escapeHtml(group.name)}</span>
+    const head = `<span class="tip-host name-host" data-tip="${escapeAttr(group.name)}"><span class="group-name">${escapeHtml(group.name)}</span></span>
         ${epgSpan(groupEpg, group.name)}
         ${hint}
         ${groupMeta(group)}`;
