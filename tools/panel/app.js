@@ -462,7 +462,7 @@ function renderOverview() {
     const counts = o.counts;
     $('channel-count').textContent =
         `исключено ${counts.excluded} · слияний ${counts.merges} · потоков-первыми ${counts.preferred} · блокировок ${counts.blocked}`;
-    $('show-blacklist').textContent = `Чёрный список (${counts.excluded})`;
+    $('show-blacklist').textContent = 'Чёрный список';
     renderSettings(o);
 }
 

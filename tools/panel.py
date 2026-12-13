@@ -70,7 +70,7 @@ STATUS_LABELS = {
     'in_playlist': 'В плейлисте',
     'alive_parked': 'Живой, не выбран',
     'dead': 'Мёртв',
-    'excluded': 'Исключён вручную',
+    'excluded': 'В чёрном списке',
     'blocked': 'Заблокирован',
 }
 PARKED_LABELS = STATUS_LABELS

@@ -139,8 +139,7 @@
                     </div>
                     <div class="toolbar-row">
                         <input id="quick-exclude" class="wide-input" aria-label="Быстро убрать каналы по названиям" placeholder="Быстро убрать: названия через запятую" data-tip="Можно вставить сразу несколько названий">
-                        <button id="quick-exclude-btn" class="danger" data-tip="Исключить каналы (потом можно вернуть из чёрного списка)">Убрать</button>
-                        <button id="show-blacklist" class="secondary" data-tip="Показать все исключённые каналы и потоки">Чёрный список</button>
+                        <button id="quick-exclude-btn" class="danger" data-tip="Исключить каналы (потом можно вернуть из чёрного списка на вкладке «Все потоки»)">Убрать</button>
                     </div>
                 </div>
                 <div id="bulk-bar" class="bulk-bar hidden">
@@ -204,6 +203,7 @@
                         </select>
                         <label class="inline-field" data-tip="Показывать все потоки канала вместе"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
                         <button id="stream-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
+                        <button id="show-blacklist" class="secondary" data-tip="Только потоки из чёрного списка (исключены вручную)">Чёрный список</button>
                         <span id="stream-count" class="muted toolbar-count"></span>
                     </div>
                     <details class="filter-panel">
