@@ -12,6 +12,8 @@ const state = {
     settingsDraft: null,
     onlyIncludedGroups: new Set(),
     groupRegistry: new Map(),
+    audioOwner: null,
+    audioOwnerSlot: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -168,9 +170,9 @@ function paintDraftMarks() {
             chip.title = 'Этого канала или потока касается несохранённое действие в черновике';
             const nameEl = summary.querySelector('.channel-name, .group-name');
             if (nameEl) {
-                nameEl.after(chip);
+                nameEl.before(chip);
             } else {
-                summary.appendChild(chip);
+                summary.prepend(chip);
             }
         }
     };
@@ -202,7 +204,13 @@ function streamManualMarks(stream) {
 
 function manualChip(marks) {
     if (!marks || !marks.length) return '';
-    return `<span class="chip manual-mark" data-tip="Настроено вручную: ${escapeAttr(marks.join(', '))}">✎ ${escapeHtml(marks.join(' · '))}</span>`;
+    const pending = Boolean(state.overview?.pending
+        && ((state.overview.pending.count ?? state.overview.pending.actions?.length ?? 0) > 0));
+    const stageClass = pending ? 'stage-saved' : 'stage-applied';
+    const stageTip = pending
+        ? 'Сохранено вручную, ещё не опубликовано'
+        : 'Настроено вручную и сохранено в настройках';
+    return `<span class="chip manual-mark ${stageClass}" data-tip="${stageTip}: ${escapeAttr(marks.join(', '))}">✎ ${escapeHtml(marks.join(' · '))}</span>`;
 }
 
 function renderDraftList() {
@@ -809,7 +817,7 @@ function channelActions(channel, gid) {
 }
 
 function channelMeta(channel) {
-    return `<span class="group-meta"><span class="meta-item">${escapeHtml(channel.group || 'без категории')}</span><span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span>${manualChip(channel.marks || [])}</span>`;
+    return `<span class="group-meta"><span class="meta-item">${escapeHtml(channel.group || 'без категории')}</span><span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span></span>`;
 }
 
 function renderChannelGroup(channel, index) {
@@ -838,6 +846,7 @@ function renderChannelGroup(channel, index) {
         : '';
     return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
+            ${manualChip(channel.marks || [])}
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
@@ -1118,10 +1127,9 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const groupMarks = [...new Set(group.streams.flatMap((stream) => streamManualMarks(stream)))];
-    const head = `<span class="group-name">${escapeHtml(group.name)}</span>
+    const head = `${manualChip(groupMarks)}<span class="group-name">${escapeHtml(group.name)}</span>
         ${epgSpan(groupEpg, group.name)}
         ${hint}
-        ${manualChip(groupMarks)}
         ${groupMeta(group)}`;
     return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}">
         <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
@@ -1546,6 +1554,7 @@ function closeCompare(slot) {
         cell._mpegts?.destroy();
         cell._mpegts = null;
         cell._hls = null;
+        releaseAudio(cell.querySelector('video'));
         stopVideoElement(cell.querySelector('video'));
     });
     slot._audioOwner = null;
@@ -1732,11 +1741,12 @@ function startComparePlayer(cell, slot) {
         const size = video.videoWidth ? `${video.videoWidth}×${video.videoHeight} · ` : '';
         resolution.textContent = `${size}${Math.round(performance.now() - started)} мс`;
         updateCompareStats(slot);
-        // Звук по умолчанию у первого заработавшего потока; остальные без звука.
-        if (!slot._audioOwner) {
+        // Звук — только у одного плеера на всю панель, последним заработавшим;
+        // остальные потоки продолжают играть без звука.
+        if (!slot._audioOwner || slot._audioOwner === video) {
             video.muted = false;
             video.play()?.then(() => {
-                slot._audioOwner = video;
+                claimAudio(video, slot);
                 syncSoundButtons(slot);
             }).catch(() => {
                 video.muted = true;
@@ -1855,24 +1865,48 @@ function syncSoundButtons(slot) {
     });
 }
 
+function claimAudio(video, slot) {
+    const previous = state.audioOwner;
+    if (previous && previous !== video) {
+        previous.muted = true;
+        const previousSlot = previous.closest?.('.compare-slot');
+        if (previousSlot && previousSlot !== slot) syncSoundButtons(previousSlot);
+    }
+    state.audioOwner = video;
+    state.audioOwnerSlot = slot;
+    if (slot) slot._audioOwner = video;
+}
+
+function releaseAudio(video) {
+    if (!video) return;
+    if (state.audioOwner === video) {
+        state.audioOwner = null;
+        state.audioOwnerSlot = null;
+    }
+    const slot = video.closest?.('.compare-slot');
+    if (slot && slot._audioOwner === video) slot._audioOwner = null;
+}
+
 function toggleCellSound(button) {
     const slot = button.closest('.compare-slot');
     const video = button.closest('.compare-cell').querySelector('video');
     if (!video.muted) {
         video.muted = true;
-        if (slot._audioOwner === video) slot._audioOwner = null;
+        releaseAudio(video);
     } else {
-        // Звук всегда только у одного плеера — так легко проверить каждый поток.
-        slot.querySelectorAll('video').forEach((item) => { item.muted = true; });
+        // Звук всегда только у одного плеера на всю панель.
         video.muted = false;
         video.play()?.catch(() => {});
-        slot._audioOwner = video;
+        claimAudio(video, slot);
     }
     syncSoundButtons(slot);
 }
 
 function muteAll(slot) {
-    slot.querySelectorAll('video').forEach((video) => { video.muted = true; });
+    slot.querySelectorAll('video').forEach((video) => {
+        video.muted = true;
+        releaseAudio(video);
+    });
     slot._audioOwner = null;
     syncSoundButtons(slot);
 }
@@ -2368,12 +2402,14 @@ function bind() {
         button.addEventListener('click', () => {
             const outgoing = document.querySelector('.tab.active');
             if (outgoing && outgoing.id !== `tab-${button.dataset.tab}`) {
-                outgoing.querySelectorAll('details[open]').forEach((details) => cleanupGroup(details));
-                outgoing.querySelectorAll('.inline-player').forEach((box) => {
-                    box.hls?.destroy();
-                    box.mpegts?.destroy();
-                    stopVideoElement(box.querySelector('video'));
-                    box.remove();
+                // Потоки остаются играть, но звук выключается везде.
+                outgoing.querySelectorAll('video').forEach((video) => {
+                    video.muted = true;
+                    releaseAudio(video);
+                });
+                outgoing.querySelectorAll('.compare-slot').forEach((slot) => {
+                    slot._audioOwner = null;
+                    syncSoundButtons(slot);
                 });
             }
             document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === button));

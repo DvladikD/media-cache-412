@@ -381,7 +381,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 
 .draft-item button { margin-left: auto; }
 .draft-chip {
-    margin-left: 8px;
+    margin: 0 6px 0 4px;
     padding: 1px 7px;
     border-radius: 999px;
     background: var(--warn-soft);
@@ -396,6 +396,11 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     background: var(--surface-3);
     color: var(--accent);
     white-space: nowrap;
+}
+.manual-mark.stage-saved {
+    border-color: rgba(180, 140, 232, 0.5);
+    background: rgba(180, 140, 232, 0.12);
+    color: #c9a6f2;
 }
 details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
 .stream-row.draft-touched,
