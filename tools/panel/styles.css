@@ -60,15 +60,26 @@
 
 * { box-sizing: border-box; }
 
-html { scrollbar-color: #2b3443 transparent; }
+/* scrollbar-gutter: stable — ширина страницы не «прыгает» при смене вкладок
+   разной длины и при открытии модалки (JS ставит body overflow:hidden). */
+html {
+    scrollbar-color: #2b3443 transparent;
+    scrollbar-gutter: stable;
+}
 
 body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
     background: var(--bg);
     color: var(--text);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+    /* clip (не hidden) не создаёт scroll-контейнер и не ломает sticky-шапку,
+       но не даёт подсказкам/меню у краёв экрана растягивать страницу по горизонтали. */
+    overflow-x: hidden;
+    overflow-x: clip;
 }
 
 ::selection { background: var(--accent-soft); color: var(--text); }
@@ -117,13 +128,17 @@ button, .button {
     white-space: nowrap;
     text-decoration: none;
     cursor: pointer;
-    transition: background 0.12s, border-color 0.12s, color 0.12s;
+    transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.08s;
+    touch-action: manipulation;
 }
 button:hover, .button:hover {
     background: var(--surface-3);
     border-color: #313b4b;
 }
 button:active { transform: translateY(1px); }
+/* Полноширинные строка-заголовок и вкладки не должны «дёргаться» при нажатии. */
+button.category-toggle:active, .tabs button:active { transform: none; }
+summary, label, select, input[type="checkbox"] { touch-action: manipulation; }
 button.primary {
     background: var(--accent);
     border-color: var(--accent);
@@ -287,7 +302,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .status-dot.s-excluded { background: var(--warn); }
 .status-dot.s-blocked { background: var(--muted); }
 
-.switch { display: inline-flex; align-items: center; flex: 0 0 auto; cursor: pointer; }
+.switch { position: relative; display: inline-flex; align-items: center; flex: 0 0 auto; cursor: pointer; }
 .switch input {
     position: absolute;
     width: 1px;
@@ -432,7 +447,7 @@ details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
 .bot-help code { color: var(--accent); font-size: 11.5px; }
 
 /* ── Shell ──────────────────────────────────────────────── */
-.app { display: flex; min-height: 100vh; }
+.app { display: flex; min-height: 100vh; min-height: 100dvh; }
 
 .sidebar {
     position: sticky;
@@ -443,6 +458,7 @@ details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
     flex: 0 0 var(--sidebar-w);
     width: var(--sidebar-w);
     height: 100vh;
+    height: 100dvh;
     padding: 10px 8px;
     background: var(--surface);
     border-right: 1px solid var(--border-soft);
@@ -854,12 +870,16 @@ details.channel-row[open] > summary {
     background: var(--surface);
     box-shadow: inset 3px 0 0 var(--border-soft);
 }
-/* Отмеченная чекбоксом строка — лёгкий акцентный оттенок и планка слева. */
-details.channel-row:has(> summary .channel-select:checked) > summary {
+/* Отмеченная чекбоксом строка — лёгкий акцентный оттенок и планка слева.
+   Класс .is-selected — запасной путь без :has (см. предложения по app.js):
+   :has на длинных списках дорог при каждой перерисовке стиля. */
+details.channel-row:has(> summary .channel-select:checked) > summary,
+details.channel-row.is-selected > summary {
     background: var(--accent-soft);
     box-shadow: inset 3px 0 0 var(--accent);
 }
-details.channel-row:has(> summary .channel-select:checked) > summary:hover {
+details.channel-row:has(> summary .channel-select:checked) > summary:hover,
+details.channel-row.is-selected > summary:hover {
     background: rgba(111, 155, 255, 0.19);
 }
 
@@ -897,7 +917,9 @@ details.stream-group > summary:hover .chevron { color: var(--muted); }
     overflow: hidden;
     border: 1px solid var(--border-soft);
     border-radius: 8px;
-    background: linear-gradient(180deg, var(--surface-2), var(--surface));
+    /* Сплошной фон вместо градиента на каждой из ~1200 плиток: при скролле
+       длинного списка градиент — лишняя работа растеризации на каждый тайл. */
+    background: var(--surface-2);
 }
 /* Пустой слот — аккуратная плитка с точкой-заглушкой, а не «дыра». */
 .channel-logo-slot:empty::after {
@@ -1136,11 +1158,13 @@ details.stream-group[open] > summary {
 }
 .stream-row:hover { background: var(--surface-2); }
 /* Отмеченный поток — в том же акценте, что и отмеченный канал. */
-.stream-row:has(> .stream-select:checked) {
+.stream-row:has(> .stream-select:checked),
+.stream-row.is-selected {
     background: rgba(111, 155, 255, 0.07);
     box-shadow: inset 3px 0 0 var(--accent);
 }
-.stream-row:has(> .stream-select:checked):hover { background: rgba(111, 155, 255, 0.12); }
+.stream-row:has(> .stream-select:checked):hover,
+.stream-row.is-selected:hover { background: rgba(111, 155, 255, 0.12); }
 /* Три размера списка: геометрия строк, логотипа, кнопок и круглых чекбоксов
    (16 / 20 / 22px). Галочка масштабируется сама (SVG-фон в процентах). */
 body[data-list-size="compact"] { --fs-1: 10.5px; --fs-2: 11.5px; }
@@ -1339,8 +1363,9 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     max-width: 980px;
     margin: 0;
     padding: 10px 12px;
-    background: rgba(23, 28, 37, 0.94);
-    backdrop-filter: blur(6px);
+    /* Без backdrop-filter: фиксированная плашка с блюром заставляет браузер
+       каждый кадр скролла под ней переразмывать картинку. Фон и так почти непрозрачен. */
+    background: rgba(23, 28, 37, 0.97);
     border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
@@ -1378,7 +1403,8 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
 /* ── Tooltips ─────────────────────────────────────────── */
 [data-tip] { position: relative; }
 [data-tip]:hover::after,
-[data-tip]:focus-visible::after {
+[data-tip]:focus-visible::after,
+[data-tip].tip-host:focus-within::after {
     content: attr(data-tip);
     position: absolute;
     top: calc(100% + 7px);
@@ -1430,6 +1456,36 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
 .compare-meta [data-tip]:focus-visible::after,
 .bulk-bar [data-tip]:hover::after,
 .bulk-bar [data-tip]:focus-visible::after { right: 0; left: auto; }
+/* Остальные контексты у правого края, которые раньше не были покрыты:
+   кнопки черновика/«Опубликовать» в плашках у правого края шапки, кнопка
+   закрытия окна сборки, кнопки в строках настроек/списков, доля категории
+   и кнопка превью категорий, фильтры потоков (последняя колонка сетки),
+   а также обёртки .tip-host при фокусе внутри (инпут/селект внутри). */
+.draft-actions [data-tip]:hover::after,
+.draft-actions [data-tip]:focus-visible::after,
+.output-head [data-tip]:hover::after,
+.output-head [data-tip]:focus-visible::after,
+.edit-row [data-tip]:hover::after,
+.edit-row [data-tip]:focus-visible::after,
+.plain-list [data-tip]:hover::after,
+.plain-list [data-tip]:focus-visible::after,
+.category-share[data-tip]:hover::after,
+.category-share[data-tip]:focus-visible::after,
+.category-preview [data-tip]:hover::after,
+.category-preview [data-tip]:focus-visible::after,
+.filter-grid [data-tip]:hover::after,
+.filter-grid [data-tip]:focus-visible::after,
+.top-actions .tip-host:focus-within::after,
+.toolbar-row .tip-host:focus-within::after,
+.filters .tip-host:focus-within::after,
+.summary-actions .tip-host:focus-within::after,
+.row-actions .tip-host:focus-within::after,
+.stream-actions .tip-host:focus-within::after,
+.compare-head .tip-host:focus-within::after,
+.compare-head-actions .tip-host:focus-within::after,
+.compare-meta .tip-host:focus-within::after,
+.bulk-bar .tip-host:focus-within::after,
+.filter-grid .tip-host:focus-within::after { right: 0; left: auto; }
 /* Чекбоксы: подсказка сверху. Слева у канала — от левого края, чтобы не уехать
    за экран; у потока (середина строки) — по центру чекбокса. */
 .channel-select[data-tip]:hover::after,
@@ -1458,8 +1514,9 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(4, 6, 10, 0.62);
-    backdrop-filter: blur(3px);
+    background: rgba(4, 6, 10, 0.66);
+    /* Без backdrop-filter: под модалкой могут играть видео сетки сравнения —
+       блюр поверх них пересчитывается на каждый кадр анимации карточки. */
 }
 .modal-card {
     width: min(440px, 100%);
@@ -1581,6 +1638,213 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
 @keyframes spin { to { transform: rotate(360deg); } }
 .channel-list > .empty-state { margin-bottom: var(--sp-3); }
 
+/* ── Плавность и стабильность ───────────────────────────
+   Аддитивный блок: ничего из существующих правил не удаляет и не переименовывает. */
+
+/* Кнопка «Обновить» при refresh меняет текст на «Обновляю…» — без фикс. ширины
+   остальные кнопки шапки сдвигаются. */
+#btn-refresh { min-width: 96px; }
+
+/* Плашки черновика/неопубликованных изменений живут внутри sticky-шапки.
+   Раньше появление/исчезновение было мгновенным display:none↔flex, и контент
+   страницы одним кадром прыгал на высоту плашки. Теперь свёрнутое состояние —
+   max-height:0 с тем же flex (правило специфичнее общего .hidden), а высота,
+   паддинги, прозрачность и рамка анимируются легко (только max-height/opacity).
+   max-height в открытом состоянии — потолок с запасом: реальная высота плашки
+   меньше, поэтому анимация просто доходит до естественной высоты быстрее.
+   Во время открытия overflow:hidden вешает только keyframe bar-clip на 0.18с —
+   после анимации overflow снова visible, и подсказки кнопок не клипятся. */
+.draft-bar, .pending-bar {
+    transition: max-height 0.18s ease, padding-top 0.18s ease, padding-bottom 0.18s ease,
+        border-bottom-width 0.18s ease, opacity 0.18s ease, visibility 0s linear 0s;
+}
+.draft-bar { max-height: 480px; }
+.pending-bar { max-height: 240px; }
+.draft-bar:not(.hidden), .pending-bar:not(.hidden) { animation: bar-clip 0.18s linear; }
+@keyframes bar-clip {
+    from { overflow: hidden; }
+    to { overflow: hidden; }
+}
+.draft-bar.hidden, .pending-bar.hidden {
+    display: flex !important;
+    visibility: hidden;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
+    max-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: max-height 0.18s ease, padding-top 0.18s ease, padding-bottom 0.18s ease,
+        border-bottom-width 0.18s ease, opacity 0.18s ease, visibility 0s linear 0.18s;
+}
+
+/* Длинные списки: строки вне экрана браузер не раскладывает и не рисует
+   (content-visibility), скролл перестаёт тормозить на ~1200 строках с логотипами.
+   contain-intrinsic-size с двумя объявлениями: сначала просто длина (старые
+   браузеры), затем auto — браузер запоминает реальную высоту строки после
+   первого рендера, и полоса прокрутки не прыгает. Оценки — высота свёрнутой
+   строки по каждому размеру списка. */
+.channel-list details.channel-row {
+    content-visibility: auto;
+    contain-intrinsic-size: 48px;
+    contain-intrinsic-size: auto 48px;
+}
+.channel-list details.stream-group {
+    content-visibility: auto;
+    contain-intrinsic-size: 46px;
+    contain-intrinsic-size: auto 46px;
+}
+body[data-list-size="compact"] .channel-list details.channel-row {
+    contain-intrinsic-size: 28px;
+    contain-intrinsic-size: auto 28px;
+}
+body[data-list-size="compact"] .channel-list details.stream-group {
+    contain-intrinsic-size: 30px;
+    contain-intrinsic-size: auto 30px;
+}
+body[data-list-size="large"] .channel-list details.channel-row {
+    contain-intrinsic-size: 68px;
+    contain-intrinsic-size: auto 68px;
+}
+body[data-list-size="large"] .channel-list details.stream-group {
+    contain-intrinsic-size: 58px;
+    contain-intrinsic-size: auto 58px;
+}
+
+/* У stream-групп кнопки живут в .summary-actions, а резервирование места
+   было написано для .row-actions — добавляем недостающие селекторы. */
+details.stream-group > summary .summary-actions { min-width: 96px; justify-content: flex-end; gap: 4px; }
+body[data-list-size="compact"] details.stream-group > summary .summary-actions { min-width: 72px; }
+body[data-list-size="large"] details.stream-group > summary .summary-actions { min-width: 118px; }
+
+/* Подсказки на чипах с обрезкой текста: overflow:hidden на самом элементе
+   клиппит его ::after-подсказку. Лечится сменой containing block: подсказка
+   позиционируется от родителя (position:relative), а не от чипа/пилюли —
+   тогда обрезка текста на чипе не трогает подсказку, а позиция та же. */
+.row-actions, .summary-actions, .stream-actions, .compare-meta { position: relative; }
+.manual-mark[data-tip] { position: static; }
+.epg-now { position: relative; }
+.epg-now .pill[data-tip] { position: static; }
+.stream-line .epg-now { flex: 0 1 auto; min-width: 0; }
+
+/* Обёртки .tip-host для data-tip на инпутах/селектах: псевдоэлементы
+   ::after на заменяемых элементах (input/select) браузеры не рендерят,
+   поэтому подсказка должна висеть на обёртке, а сама обёртка — перенимать
+   flex-размеры контрола (правила ниже покрывают все контексты index.html). */
+.tip-host { display: inline-flex; align-items: center; min-width: 0; }
+.tip-host > input, .tip-host > select { width: 100%; min-width: 0; }
+.tip-host > button { flex: 0 0 auto; }
+.toolbar-row > .tip-host { flex: 0 1 auto; }
+.toolbar-row > .tip-host:has(> input[type="search"]) { flex: 1 1 240px; min-width: 150px; }
+.toolbar-row > .tip-host:has(> #quick-exclude) { flex: 1 1 260px; }
+.toolbar-row > .tip-host:has(> #group-filter) { flex: 0 1 200px; }
+.bulk-bar > .tip-host { flex: 0 1 auto; }
+.filters > .tip-host { flex: 0 1 auto; max-width: 230px; }
+.filters > .tip-host:has(> .wide-input) { flex: 1 1 220px; max-width: none; }
+.filter-grid > .tip-host { min-width: 0; }
+/* Будущие обёртки круглых чекбоксов из шаблонов app.js: подсказка сверху,
+   как сейчас задумано для самих чекбоксов. */
+.tip-host:has(> .channel-select)[data-tip]:hover::after,
+.tip-host:has(> .channel-select)[data-tip]:focus-within::after {
+    top: auto; bottom: calc(100% + 8px); left: -6px; right: auto;
+}
+.tip-host:has(> .stream-select)[data-tip]:hover::after,
+.tip-host:has(> .stream-select)[data-tip]:focus-within::after {
+    top: auto; bottom: calc(100% + 8px); left: 50%; right: auto; transform: translateX(-50%);
+}
+/* Общий класс для JS-переворота подсказки вверх у верхнего края экрана
+   (там подсказка вниз уезжает под sticky-шапку/за край). */
+[data-tip].tip-above:hover::after,
+[data-tip].tip-above:focus-visible::after,
+[data-tip].tip-above.tip-host:focus-within::after { top: auto; bottom: calc(100% + 7px); }
+/* Лейбл «Выбрать все» в массовой плашке: подсказка переехала с инпута на лейбл. */
+.bulk-bar label[data-tip]:hover::after,
+.bulk-bar label[data-tip]:focus-visible::after { left: -6px; right: auto; }
+
+/* Меню действий: лёгкое появление, потолок по высоте экрана и собственная
+   прокрутка — длинное меню потока у нижнего края больше не уезжает за экран
+   целиком. Класс .flip-up задел под JS-переворот вверх (см. отчёт). */
+.menu-list {
+    max-height: min(320px, calc(100dvh - 24px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    animation: menu-in 0.12s ease-out;
+}
+.menu-list.flip-up { top: auto; bottom: calc(100% + 4px); }
+@keyframes menu-in {
+    from { opacity: 0; transform: translateY(-2px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Встроенный плеер: у <video> без aspect-ratio высота до метаданных — 150px
+   по умолчанию, после загрузки потоковой страницы (16:9 и т.п.) блок резко
+   вырастает и толкает контент под собой. Резервируем 16:9 сразу. */
+.inline-player video { aspect-ratio: 16 / 9; object-fit: contain; }
+
+/* Ячейки сетки сравнения: статус в 1-2 строки больше не меняет высоту ячейки
+   между «загрузка…»/«играет»/ошибкой; цифры статистики не «дышат» по ширине. */
+.compare-status-line { min-height: 29px; }
+.compare-status { flex: 1 1 auto; min-width: 0; }
+.compare-res { flex: 0 1 auto; min-width: 0; }
+.compare-stats { font-variant-numeric: tabular-nums; }
+.compare-cell .sound-btn { min-width: 66px; }
+
+/* Внутренние скроллы: стабильный жёлоб (текст не сдвигает при появлении
+   полосы) и contain — колесо над внутренним списком не крутит страницу. */
+.draft-list, .modal-suggestions, .category-examples {
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+}
+#output-text {
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+.output, .modal-overlay { overscroll-behavior: contain; }
+.modal-message { overflow-wrap: anywhere; }
+
+/* Модалка на коротком экране (ландшафт, зум): карточка целиком влезала не
+   всегда — теперь она сама скроллится в пределах вьюпорта. */
+.modal-overlay { overflow-y: auto; }
+.modal-card {
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Тост: не шире экрана, появление — лёгким transform/opacity, .exit — задел
+   под JS: класс перед скрытием даст уход без резкого исчезновения. */
+.toast {
+    max-width: min(420px, calc(100vw - 32px));
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    animation: toast-in 0.16s ease-out;
+}
+.toast.exit { opacity: 0; transform: translateY(4px); }
+@keyframes toast-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Превью категории: sticky-сдвиг раньше не учитывал плашки в шапке — с одной
+   плашкой превью уезжало под шапку (+44px — высота одной плашки). Карточка
+   ограничена по высоте экрана и скроллится сама, примеры — минимум 160px
+   даже на очень коротком вьюпорте (min() с отрицательным calc давал 0). */
+.category-preview {
+    top: calc(var(--topbar-h) + var(--sp-4) + 44px);
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.category-examples { max-height: max(160px, min(520px, calc(100dvh - 290px))); }
+
+/* Защита от горизонтального переполнения длинными токенами без пробелов. */
+.edit-row > span { min-width: 0; }
+.plain-list code { min-width: 0; overflow-wrap: anywhere; }
+.draft-item > span { min-width: 0; overflow-wrap: anywhere; }
+
 /* ── Responsive ──────────────────────────────────────── */
 
 @media (max-width: 1100px) {
@@ -1610,6 +1874,13 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     .compare-grid.columns-3,
     .compare-grid.columns-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .compare-slot[data-open="1"] { margin-left: 0; }
+    /* Превью категорий на узком экране не sticky — потолок высоты отменяем. */
+    .category-preview { max-height: none; overflow: visible; }
+    details.stream-group > summary .summary-actions { min-width: 92px; }
+    /* Плашка массовых действий выше на планшете (2 ряда) — тост над ней,
+       а конец страницы можно доскроллить из-под плашки. */
+    .toast { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+    main:has(.bulk-bar:not(.hidden)) { padding-bottom: 140px; }
 }
 
 @media (max-width: 640px) {
@@ -1622,7 +1893,9 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     details.channel-row > summary { gap: 6px; padding: 6px 8px 6px 2px; }
     details.stream-group > summary { gap: 6px; padding: 8px; }
     details.channel-row > summary .row-actions,
-    details.stream-group > summary .row-actions { min-width: 0; }
+    details.stream-group > summary .row-actions,
+    details.channel-row > summary .summary-actions,
+    details.stream-group > summary .summary-actions { min-width: 0; }
     .channel-name { max-width: none; }
     .stream-group .group-meta { display: none; }
     /* На узком экране имя важнее EPG-плашки: не даём ей съедать строку. */
@@ -1632,8 +1905,26 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     body[data-list-size="large"] input.channel-select { flex-basis: 20px; width: 20px; height: 20px; }
     body[data-list-size="large"] details.channel-row > summary .row-actions,
     body[data-list-size="large"] details.stream-group > summary .row-actions { min-width: 0; }
-    .bulk-bar { left: 10px; right: 10px; bottom: 10px; gap: 8px; padding: 8px 10px; }
+    .bulk-bar { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 8px; padding: 8px 10px; }
     .bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude { margin-left: 0; }
+    /* Узкий экран: тост выше трёхрядной плашки; конец страницы — из-под неё. */
+    .toast { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+    main:has(.bulk-bar:not(.hidden)) { padding-bottom: 180px; }
+    /* Строка потока на 320-360px: URL и чип отметок не должны выталкивать
+       кнопки за край — действия переносятся на следующую строку в пределах url-line. */
+    .stream-row { gap: 4px; }
+    .url-line { flex-wrap: wrap; }
+    .stream-row .stream-url { flex: 1 1 130px; }
+    .manual-mark { max-width: 150px; }
+    /* Сенсорная цель круглых чекбоксов на узком экране не меньше 20px
+       и в компактном размере (там правило компактного специфичнее базового). */
+    input.channel-select, input.stream-select { flex-basis: 20px; width: 20px; height: 20px; }
+    body[data-list-size="compact"] input.channel-select,
+    body[data-list-size="compact"] input.stream-select { flex-basis: 20px; width: 20px; height: 20px; }
+    /* Подсказка на узком экране не закрывает почти всю ширину. */
+    [data-tip]:hover::after,
+    [data-tip]:focus-visible::after,
+    [data-tip].tip-host:focus-within::after { max-width: min(240px, calc(100vw - 24px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1642,4 +1933,10 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
         animation-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
+    /* Спиннер с длительностью 0.01ms превращался бы в стробирующий блик —
+       при пониженном движении он просто статичен. Подсказка без задержки. */
+    .spinner { animation: none !important; }
+    [data-tip]:hover::after,
+    [data-tip]:focus-visible::after,
+    [data-tip].tip-host:focus-within::after { animation-delay: 0s !important; }
 }

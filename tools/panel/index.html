@@ -57,6 +57,13 @@
         .toolbar-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .toolbar-row > input[type="search"], .toolbar-row .wide-input { flex: 1 1 220px; }
         .list-toolbar { margin-bottom: 4px; padding: 8px 0 6px; border-bottom: 1px solid #1b212b; }
+        /* Заглушка загрузки видна до styles.css без «голого» текста (FOUC). */
+        .empty-state { margin-top: 8px; padding: 28px 12px; border: 1px dashed #252d3a; border-radius: 10px; color: #8a94a4; font-size: 13px; text-align: center; }
+        .empty-state.loading { display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .spinner { width: 13px; height: 13px; border: 2px solid #252d3a; border-top-color: #6f9bff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .tip-host { display: inline-flex; align-items: center; min-width: 0; }
+        .tip-host > input, .tip-host > select { width: 100%; min-width: 0; }
     </style>
     <link rel="icon" type="image/svg+xml" href="logo.svg">
     <link rel="stylesheet" href="styles.css">
@@ -132,8 +139,8 @@
             <section id="tab-channels" class="tab active">
                 <div class="list-toolbar">
                     <div class="toolbar-row">
-                        <input id="search" type="search" aria-label="Поиск канала или URL" placeholder="Поиск канала или URL…" data-tip="Ищет по названию канала и адресам потоков">
-                        <select id="group-filter" aria-label="Фильтр по категории" data-tip="Фильтр по категории плеера"><option value="">Все категории</option></select>
+                        <span class="tip-host" data-tip="Ищет по названию канала и адресам потоков"><input id="search" type="search" aria-label="Поиск канала или URL" placeholder="Поиск канала или URL…"></span>
+                        <span class="tip-host" data-tip="Фильтр по категории плеера"><select id="group-filter" aria-label="Фильтр по категории"><option value="">Все категории</option></select></span>
                         <button id="channels-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
                         <label class="muted inline-field" data-tip="Размер строк списков каналов и потоков">Размер:
                             <select id="list-size" aria-label="Размер списка">
@@ -145,15 +152,15 @@
                         <span id="channel-count" class="muted toolbar-count"></span>
                     </div>
                     <div class="toolbar-row">
-                        <input id="quick-exclude" class="wide-input" aria-label="Быстро убрать каналы по названиям" placeholder="Быстро убрать: названия через запятую" data-tip="Можно вставить сразу несколько названий">
+                        <span class="tip-host" data-tip="Можно вставить сразу несколько названий"><input id="quick-exclude" class="wide-input" aria-label="Быстро убрать каналы по названиям" placeholder="Быстро убрать: названия через запятую"></span>
                         <button id="quick-exclude-btn" class="danger" data-tip="Добавить каналы в чёрный список (потом можно вернуть на вкладке «Все потоки»)">В чёрный список</button>
                     </div>
                 </div>
                 <div id="bulk-bar" class="bulk-bar hidden">
-                    <label><input type="checkbox" id="select-all" data-tip="Отметить все видимые каналы"> Выбрать все видимые</label>
+                    <label data-tip="Отметить все видимые каналы"><input type="checkbox" id="select-all"> Выбрать все видимые</label>
                     <span id="selected-count">0 выбрано</span>
                     <button id="bulk-exclude" class="danger" data-tip="Добавить отмеченные каналы в чёрный список">В чёрный список</button>
-                    <select id="bulk-category" aria-label="Категория для выбранных каналов" data-tip="Категория для отмеченных каналов"><option value="">Категория…</option></select>
+                    <span class="tip-host" data-tip="Категория для отмеченных каналов"><select id="bulk-category" aria-label="Категория для выбранных каналов"><option value="">Категория…</option></select></span>
                     <button id="bulk-category-btn" class="secondary" data-tip="Сменить категорию отмеченным каналам">Сменить категорию</button>
                     <button id="bulk-clear" class="secondary" data-tip="Снять выбор">Снять</button>
                 </div>
@@ -164,7 +171,7 @@
                 <div class="category-layout">
                     <div class="category-main">
                         <div class="filters">
-                            <input id="new-category" aria-label="Новая категория" placeholder="Новая категория…" data-tip="Имя новой категории">
+                            <span class="tip-host" data-tip="Имя новой категории"><input id="new-category" aria-label="Новая категория" placeholder="Новая категория…"></span>
                             <button id="create-category" class="primary" data-tip="Добавить категорию перед «Разное»">Создать</button>
                         </div>
                         <ol id="category-list" class="category-list"></ol>
@@ -180,7 +187,7 @@
                     <h2>Блокировки URL</h2>
                     <p class="muted">Заглушки провайдеров и мёртвые домены. Потоки с этими строками не публикуются.</p>
                     <div class="filters">
-                        <input id="block-pattern" aria-label="Домен или часть URL для блокировки" placeholder="например ott.watch" data-tip="Домен или часть URL">
+                        <span class="tip-host" data-tip="Домен или часть URL"><input id="block-pattern" aria-label="Домен или часть URL для блокировки" placeholder="например ott.watch"></span>
                         <button id="block-url" class="danger" data-tip="Исключить все потоки с этой строкой в URL">Заблокировать</button>
                     </div>
                     <ul id="blocked-list" class="plain-list"></ul>
@@ -192,11 +199,11 @@
                 <div class="card">
                     <h2>Экспорт</h2>
                     <div class="filters">
-                        <select id="export-mode" aria-label="Сколько потоков писать на канал" data-tip="Сколько потоков писать на канал">
+                        <span class="tip-host" data-tip="Сколько потоков писать на канал"><select id="export-mode" aria-label="Сколько потоков писать на канал">
                             <option value="single">Один поток на канал</option>
                             <option value="full">Все потоки</option>
-                        </select>
-                        <select id="export-category" aria-label="Категория для экспорта" data-tip="Ограничить экспорт одной категорией"><option value="">Все категории</option></select>
+                        </select></span>
+                        <span class="tip-host" data-tip="Ограничить экспорт одной категорией"><select id="export-category" aria-label="Категория для экспорта"><option value="">Все категории</option></select></span>
                         <a id="export-link" class="button secondary" href="/api/export?mode=single" data-tip="Скачать готовый M3U">Скачать M3U</a>
                     </div>
                 </div>
@@ -205,11 +212,11 @@
             <section id="tab-streams" class="tab">
                 <div class="list-toolbar">
                     <div class="toolbar-row">
-                        <input id="stream-search" type="search" aria-label="Поиск по каналу, URL и tvg-id" placeholder="Поиск: канал, URL, tvg-id…" data-tip="Ищет по названию, адресу и tvg-id">
-                        <select id="stream-sort" aria-label="Сортировка потоков" data-tip="Порядок результатов">
+                        <span class="tip-host" data-tip="Ищет по названию, адресу и tvg-id"><input id="stream-search" type="search" aria-label="Поиск по каналу, URL и tvg-id" placeholder="Поиск: канал, URL, tvg-id…"></span>
+                        <span class="tip-host" data-tip="Порядок результатов"><select id="stream-sort" aria-label="Сортировка потоков">
                             <option value="name">По каналу</option><option value="status">По статусу</option>
                             <option value="lastSeen">По дате</option><option value="score">По score</option>
-                        </select>
+                        </select></span>
                         <label class="inline-field" data-tip="Показывать все потоки канала вместе"><input type="checkbox" id="stream-grouped" checked> по каналам</label>
                         <button id="stream-expand" class="secondary" data-tip="Развернуть или свернуть все каналы">Развернуть все</button>
                         <button id="show-blacklist" class="secondary" data-tip="Только потоки из чёрного списка (исключены вручную)">Чёрный список</button>
@@ -222,27 +229,27 @@
                             <span class="filter-hint">статус, причина, источник, хост, EPG…</span>
                         </summary>
                         <div class="filter-grid">
-                            <select id="stream-status" aria-label="Статус потока" data-tip="В плейлисте, живой, мёртвый, исключённый…"><option value="">Все статусы</option></select>
-                            <select id="stream-reason" aria-label="Причина отсева" data-tip="Причина отсева"><option value="">Все причины</option></select>
-                            <select id="stream-alive" aria-label="Живые или мёртвые" data-tip="Только отвечающие или только мёртвые">
+                            <span class="tip-host" data-tip="В плейлисте, живой, мёртвый, исключённый…"><select id="stream-status" aria-label="Статус потока"><option value="">Все статусы</option></select></span>
+                            <span class="tip-host" data-tip="Причина отсева"><select id="stream-reason" aria-label="Причина отсева"><option value="">Все причины</option></select></span>
+                            <span class="tip-host" data-tip="Только отвечающие или только мёртвые"><select id="stream-alive" aria-label="Живые или мёртвые">
                                 <option value="">Живые и мёртвые</option>
                                 <option value="1">Только живые</option>
                                 <option value="0">Только мёртвые</option>
-                            </select>
-                            <select id="stream-source" aria-label="Источник потока" data-tip="Из какого источника взят поток"><option value="">Все источники</option></select>
-                            <select id="stream-group" aria-label="Категория канала" data-tip="Категория канала"><option value="">Все категории</option></select>
-                            <input id="stream-host" aria-label="Хост или домен" placeholder="Хост/домен…" data-tip="Например cdn.ngenix.net">
-                            <select id="stream-epg" aria-label="Наличие EPG" data-tip="Есть ли у канала EPG">
+                            </select></span>
+                            <span class="tip-host" data-tip="Из какого источника взят поток"><select id="stream-source" aria-label="Источник потока"><option value="">Все источники</option></select></span>
+                            <span class="tip-host" data-tip="Категория канала"><select id="stream-group" aria-label="Категория канала"><option value="">Все категории</option></select></span>
+                            <span class="tip-host" data-tip="Например cdn.ngenix.net"><input id="stream-host" aria-label="Хост или домен" placeholder="Хост/домен…"></span>
+                            <span class="tip-host" data-tip="Есть ли у канала EPG"><select id="stream-epg" aria-label="Наличие EPG">
                                 <option value="">EPG: все</option><option value="1">есть EPG</option><option value="0">без EPG</option>
-                            </select>
-                            <select id="stream-shift" aria-label="Сдвиг времени" data-tip="Поток со сдвигом времени или без">
+                            </select></span>
+                            <span class="tip-host" data-tip="Поток со сдвигом времени или без"><select id="stream-shift" aria-label="Сдвиг времени">
                                 <option value="">Сдвиг: все</option><option value="1">со сдвигом</option><option value="0">без сдвига</option>
-                            </select>
-                            <select id="stream-ext" aria-label="Формат потока" data-tip="Формат потока">
+                            </select></span>
+                            <span class="tip-host" data-tip="Формат потока"><select id="stream-ext" aria-label="Формат потока">
                                 <option value="">Тип: все</option><option value="m3u8">m3u8</option>
                                 <option value="ts">ts</option><option value="mp4">mp4</option><option value="other">другой</option>
-                            </select>
-                            <input id="stream-score" type="number" min="0" aria-label="Минимальный score" placeholder="score ≥" class="narrow-input" data-tip="Минимальная оценка RU-монитора">
+                            </select></span>
+                            <span class="tip-host" data-tip="Минимальная оценка RU-монитора"><input id="stream-score" type="number" min="0" aria-label="Минимальный score" placeholder="score ≥" class="narrow-input"></span>
                         </div>
                         <div class="toolbar-row filter-actions">
                             <button id="stream-reset" class="secondary" data-tip="Сбросить все фильтры">Сброс</button>
@@ -251,7 +258,7 @@
                     </details>
                 </div>
                 <div id="stream-bulk" class="bulk-bar hidden">
-                    <label><input type="checkbox" id="stream-select-all" data-tip="Отметить все видимые потоки"> Выбрать все видимые</label>
+                    <label data-tip="Отметить все видимые потоки"><input type="checkbox" id="stream-select-all"> Выбрать все видимые</label>
                     <span id="stream-selected-count">0 выбрано</span>
                     <button id="stream-bulk-exclude" class="danger" data-tip="Добавить выбранные URL в чёрный список">В чёрный список</button>
                     <button id="stream-bulk-probe" class="secondary" data-tip="Проверить до 20 выбранных потоков параллельно">Проверить</button>
@@ -279,7 +286,7 @@
                     <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
                     <div id="schedule-list" class="edit-list"></div>
                     <div class="filters">
-                        <input id="new-time" type="time" aria-label="Время нового запуска (МСК)" data-tip="Время нового запуска по Москве">
+                        <span class="tip-host" data-tip="Время нового запуска по Москве"><input id="new-time" type="time" aria-label="Время нового запуска (МСК)"></span>
                         <button id="add-time" class="secondary" data-tip="Добавить это время в расписание">Добавить время</button>
                         <label class="muted inline-field" data-tip="Интервал обновления в плеере, в часах">refresh, ч:
                             <input id="refresh-hours" type="number" min="1" max="24">
@@ -292,11 +299,11 @@
                     <h2>EPG</h2>
                     <p class="muted">Телегид: источники, шапка плейлиста, сдвиг времени и использование имён.</p>
                     <div class="filters">
-                        <input id="epg-main" class="wide-input" aria-label="Основной URL EPG" placeholder="Основной URL EPG" data-tip="Основной источник телегида">
+                        <span class="tip-host" data-tip="Основной источник телегида"><input id="epg-main" class="wide-input" aria-label="Основной URL EPG" placeholder="Основной URL EPG"></span>
                     </div>
                     <div id="epg-extra-list" class="edit-list"></div>
                     <div class="filters">
-                        <input id="new-epg-extra" class="wide-input" aria-label="Дополнительный URL EPG" placeholder="Дополнительный URL" data-tip="Запасной источник EPG">
+                        <span class="tip-host" data-tip="Запасной источник EPG"><input id="new-epg-extra" class="wide-input" aria-label="Дополнительный URL EPG" placeholder="Дополнительный URL"></span>
                         <button id="add-epg-extra" class="secondary" data-tip="Добавить запасной источник">Добавить</button>
                     </div>
                     <div class="filters">
@@ -331,8 +338,8 @@
                     </div>
                     <div id="logo-override-list" class="edit-list"></div>
                     <div class="filters">
-                        <input id="logo-override-name" aria-label="Канал для логотипа" placeholder="Канал…" data-tip="Имя канала">
-                        <input id="logo-override-url" class="wide-input" aria-label="URL логотипа" placeholder="URL логотипа…" data-tip="Прямая ссылка на картинку">
+                        <span class="tip-host" data-tip="Имя канала"><input id="logo-override-name" aria-label="Канал для логотипа" placeholder="Канал…"></span>
+                        <span class="tip-host" data-tip="Прямая ссылка на картинку"><input id="logo-override-url" class="wide-input" aria-label="URL логотипа" placeholder="URL логотипа…"></span>
                         <button id="add-logo-override" class="secondary" data-tip="Добавить или заменить логотип канала">Добавить</button>
                     </div>
                     <button id="save-logos" class="primary" data-tip="Сохранить настройки логотипов">Сохранить логотипы</button>

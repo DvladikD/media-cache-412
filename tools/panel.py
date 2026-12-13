@@ -27,7 +27,7 @@ import webbrowser
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 from urllib.request import Request, urlopen
 
@@ -117,6 +117,16 @@ def _download_deadline(url: str, deadline: float = 12.0) -> bytes:
     return b''.join(chunks)
 
 
+def _write_cache_atomic(cache_path: Path, payload: bytes) -> None:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    temp = cache_path.with_suffix(cache_path.suffix + f'.{uuid.uuid4().hex}.part')
+    try:
+        temp.write_bytes(payload)
+        temp.replace(cache_path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def refresh_cache_async(url: str, cache_name: str, deadline: float = 180.0) -> None:
     """Фоновая докачка в дисковый кэш: следующий запуск возьмёт уже её."""
     with _cache_refreshing_lock:
@@ -127,11 +137,8 @@ def refresh_cache_async(url: str, cache_name: str, deadline: float = 180.0) -> N
     def worker() -> None:
         try:
             payload = _download_deadline(url, deadline)
-            CACHE_DIR.mkdir(parents=True, exist_ok=True)
             cache_path = CACHE_DIR / cache_name
-            temp = cache_path.with_suffix(cache_path.suffix + '.part')
-            temp.write_bytes(payload)
-            temp.replace(cache_path)
+            _write_cache_atomic(cache_path, payload)
             log(f'кэш обновлён: {cache_name} ({len(payload) // 1024} КБ)')
         except Exception as error:  # noqa: BLE001
             log(f'кэш {cache_name}: фоновая закачка не удалась: {error}')
@@ -161,10 +168,7 @@ def cached_text(
         return fallback_path.read_text(encoding='utf-8', errors='replace'), 'local'
     try:
         payload = _download_deadline(url, deadline)
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        temp = cache_path.with_suffix(cache_path.suffix + '.part')
-        temp.write_bytes(payload)
-        temp.replace(cache_path)
+        _write_cache_atomic(cache_path, payload)
         return payload.decode('utf-8', errors='replace'), 'network'
     except Exception:  # noqa: BLE001
         if cache_path.exists():
@@ -716,6 +720,8 @@ def resolve_name(name: str, overrides: dict[str, str]) -> str:
 
 
 def backup_file(path: Path, reason: str) -> str:
+    if not path.exists():
+        return ''
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     target = BACKUP_DIR / f'{path.stem}-{stamp}{path.suffix}'
@@ -866,11 +872,15 @@ def invalidate_caches() -> None:
 def read_journal_entries() -> list[dict]:
     if not JOURNAL_PATH.exists():
         return []
-    return [
-        json.loads(line)
-        for line in JOURNAL_PATH.read_text(encoding='utf-8').splitlines()
-        if line.strip()
-    ]
+    entries: list[dict] = []
+    for line in JOURNAL_PATH.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        try:
+            entries.append(json.loads(line))
+        except ValueError:
+            log(f'журнал: пропущена битая строка: {line[:80]!r}')
+    return entries
 
 
 def read_journal(limit: int = 50) -> list[dict]:
@@ -922,9 +932,15 @@ def save_settings(settings: dict, action: str, payload: dict) -> str:
     backup = backup_file(SETTINGS_PATH, action)
     text = json.dumps(settings, ensure_ascii=False, indent=2) + '\n'
     SETTINGS_PATH.write_text(text, encoding='utf-8')
-    ok, summary = run_selftest()
+    try:
+        ok, summary = run_selftest()
+    except Exception as error:  # noqa: BLE001 - таймаут/падение selftest тоже откатываем
+        if backup:
+            shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+        raise ValueError(f'selftest не завершился, изменения отменены: {error}') from error
     if not ok:
-        shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+        if backup:
+            shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
         raise ValueError(f'selftest не прошёл, изменения отменены: {summary}')
     append_journal(action, payload, backup)
     if action != 'settings-update':
@@ -1077,10 +1093,16 @@ def apply_action(body: dict) -> str:
     if action == 'source-toggle':
         source = str(body.get('source', '')).strip()
         disabled_path = ROOT / 'config' / 'disabled_sources.txt'
+        if _batch is not None and _batch.get('disabled') is not None:
+            current_text = _batch['disabled']
+        elif disabled_path.exists():
+            current_text = disabled_path.read_text(encoding='utf-8')
+        else:
+            current_text = ''
         lines = [
-            line for line in disabled_path.read_text(encoding='utf-8').splitlines()
+            line for line in current_text.splitlines()
             if line.strip() and not line.startswith('#')
-        ] if disabled_path.exists() else []
+        ]
         if body.get('enabled'):
             lines = [line for line in lines if line != source]
         else:
@@ -1279,7 +1301,7 @@ def awaiting_build(header: str) -> bool:
         generated = datetime.fromisoformat(stamp).timestamp()
         result = git(['log', '-1', '--format=%ct', '--', 'config/settings.json'])
         committed = int((result.stdout or '').strip() or 0)
-    except (ValueError, OSError):
+    except Exception:  # noqa: BLE001 - git недоступен/таймаут: просто не бирюзовая стадия
         return False
     value = committed > generated + 10
     _await_cache.update({'at': now, 'value': value, 'key': stamp})
@@ -1439,29 +1461,46 @@ def _apply_batch(actions: list[dict]) -> str:
         SETTINGS_PATH.write_text(
             json.dumps(settings, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
         )
-        ok, summary = run_selftest()
+        try:
+            ok, summary = run_selftest()
+        except Exception as error:  # noqa: BLE001
+            if backup:
+                shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+            raise ValueError(f'selftest не завершился, изменения отменены: {error}') from error
         if not ok:
-            shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+            if backup:
+                shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
             raise ValueError(f'selftest не прошёл, изменения отменены: {summary}')
         extras: list[str] = []
-        if _batch['schedule'] is not None:
-            times = _batch['schedule']
-            text = UPDATE_WORKFLOW.read_text(encoding='utf-8')
-            block = '\n'.join([
-                SCHEDULE_START,
-                f'    # {", ".join(times)} МСК (UTC+3)',
-                *[f'    {line}' for line in cron_lines(times)],
-                f'    {SCHEDULE_END}',
-            ])
-            pattern = re.compile(
-                re.escape(SCHEDULE_START) + r'.*?' + re.escape(SCHEDULE_END), re.S
-            )
-            extras.append(backup_file(UPDATE_WORKFLOW, 'batch-schedule'))
-            UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
-        if _batch['disabled'] is not None:
-            disabled_path = ROOT / 'config' / 'disabled_sources.txt'
-            extras.append(backup_file(disabled_path, 'batch-source'))
-            disabled_path.write_text(_batch['disabled'], encoding='utf-8')
+        try:
+            if _batch['schedule'] is not None:
+                times = _batch['schedule']
+                text = UPDATE_WORKFLOW.read_text(encoding='utf-8')
+                block = '\n'.join([
+                    SCHEDULE_START,
+                    f'    # {", ".join(times)} МСК (UTC+3)',
+                    *[f'    {line}' for line in cron_lines(times)],
+                    f'    {SCHEDULE_END}',
+                ])
+                pattern = re.compile(
+                    re.escape(SCHEDULE_START) + r'.*?' + re.escape(SCHEDULE_END), re.S
+                )
+                schedule_backup = backup_file(UPDATE_WORKFLOW, 'batch-schedule')
+                if schedule_backup:
+                    extras.append(schedule_backup)
+                UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
+            if _batch['disabled'] is not None:
+                disabled_path = ROOT / 'config' / 'disabled_sources.txt'
+                disabled_backup = backup_file(disabled_path, 'batch-source')
+                if disabled_backup:
+                    extras.append(disabled_backup)
+                disabled_path.write_text(_batch['disabled'], encoding='utf-8')
+        except Exception:
+            if backup:
+                shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
+            for name in extras:
+                shutil.copy2(BACKUP_DIR / name, backup_target(name))
+            raise
         append_journal(
             'batch',
             {'actions': entries, 'messages': _batch['messages']},
@@ -1682,7 +1721,9 @@ def export_playlist(mode: str, category: str = '') -> str:
             continue
         seen.add(key)
         for url in channel['streams']:
-            lines.append(f'#EXTINF:-1 tvg-name="{channel["name"]}" group-title="{channel["group"]}",{channel["name"]}')
+            safe_name = str(channel['name']).replace('"', '').replace('\r', ' ').replace('\n', ' ')
+            safe_group = str(channel['group']).replace('"', '').replace('\r', ' ').replace('\n', ' ')
+            lines.append(f'#EXTINF:-1 tvg-name="{safe_name}" group-title="{safe_group}",{safe_name}')
             lines.append(url)
     return '\n'.join(lines) + '\n'
 
@@ -1696,14 +1737,15 @@ class PanelHandler(BaseHTTPRequestHandler):
     def _send(self, status: int, body: bytes, content_type: str, extra: dict | None = None) -> None:
         headers = dict(extra or {})
         accepts_gzip = 'gzip' in (self.headers.get('Accept-Encoding') or '').lower()
-        if body and len(body) > 1024 and accepts_gzip:
+        compressible = not content_type.startswith(('video/', 'audio/', 'image/'))
+        if body and len(body) > 1024 and accepts_gzip and compressible:
             body = gzip.compress(body, 6)
             headers['Content-Encoding'] = 'gzip'
             headers['Vary'] = 'Accept-Encoding'
+        headers.setdefault('Cache-Control', 'no-store')
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
         for key, value in headers.items():
             self.send_header(key, value)
         self.end_headers()
@@ -1767,13 +1809,14 @@ class PanelHandler(BaseHTTPRequestHandler):
 
         try:
             response = upstream('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', True)
-        except HTTPError as error:
+        except (HTTPError, URLError, OSError):
             try:
                 # Часть провайдеров отдаёт 500 браузерному агенту, но пускает VLC.
                 response = upstream('VLC/3.0.20 LibVLC/3.0.20', False)
-            except HTTPError as second:
-                body = f'Upstream: HTTP {second.code}'.encode()
-                self.send_response(second.code)
+            except (HTTPError, URLError, OSError) as second:
+                code = getattr(second, 'code', 502)
+                body = f'Upstream: HTTP {code}'.encode()
+                self.send_response(code)
                 self.send_header('Content-Type', 'text/plain; charset=utf-8')
                 self.send_header('Content-Length', str(len(body)))
                 self.end_headers()
@@ -1815,19 +1858,27 @@ class PanelHandler(BaseHTTPRequestHandler):
             chunk = first
             delivered = len(first)
             empty_streak = 0
+            last_progress = time.time()
             while True:
                 try:
                     while chunk:
                         self.wfile.write(chunk)
                         delivered += len(chunk)
+                        last_progress = time.time()
                         chunk = response.read(65536)
                 except (BrokenPipeError, ConnectionAbortedError):
+                    response.close()
+                    return
+                except OSError:
+                    # Заголовки уже отправлены: второй ответ клиенту не пишем, тихо закрываемся.
                     response.close()
                     return
                 # Серверы вроде Astra закрывают живой поток через несколько секунд:
                 # переподключаемся и продолжаем отдавать тот же поток клиенту.
                 response.close()
                 if range_header or has_length:
+                    return
+                if time.time() - last_progress > 30:
                     return
                 if delivered < 65536:
                     empty_streak += 1
@@ -2182,8 +2233,8 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path.startswith('/api/hls/'):
                 self._serve_hls(parsed.path)
                 return
-            static = UI_DIR / (parsed.path.lstrip('/') or 'index.html')
-            if static.is_file() and UI_DIR in static.parents:
+            static = (UI_DIR / (parsed.path.lstrip('/') or 'index.html')).resolve()
+            if static.is_file() and static.is_relative_to(UI_DIR.resolve()):
                 types = {
                     '.html': 'text/html; charset=utf-8',
                     '.js': 'text/javascript; charset=utf-8',
@@ -2203,8 +2254,22 @@ class PanelHandler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._json(500, {'error': str(error)})
 
+    def _post_allowed(self) -> bool:
+        """Мутирующие запросы — только со своего же локального origin (не DNS-rebinding)."""
+        port = self.server.server_address[1]
+        allowed = {f'127.0.0.1:{port}', f'localhost:{port}', f'[::1]:{port}'}
+        if (self.headers.get('Host') or '').lower() not in allowed:
+            return False
+        origin = self.headers.get('Origin') or ''
+        if origin and urlparse(origin).netloc.lower() not in allowed:
+            return False
+        return True
+
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        if not self._post_allowed():
+            self._json(403, {'error': 'Запрещённый источник запроса'})
+            return
         try:
             body = self._read_body()
             if parsed.path == '/api/quit':

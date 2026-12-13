@@ -251,6 +251,7 @@ async function applyDraft(confirmed = false) {
         });
         toast(`${result.message}. Опубликуйте, чтобы плейлист обновился`, 'ok');
         state.draft = [];
+        state.settingsDraft = null;
         updateDraftBar();
         await refresh();
         if (streamsVisible()) await loadStreams(true);
@@ -277,6 +278,7 @@ async function cancelDraft() {
 }
 
 let modalResolve = null;
+let modalReturnFocus = null;
 let modalSuggestions = [];
 let modalVisibleSuggestions = [];
 let modalActive = -1;
@@ -292,6 +294,14 @@ function closeModal(value) {
     document.body.style.overflow = '';
     document.removeEventListener('keydown', modalKeydown, true);
     resolve?.(value);
+    if (modalReturnFocus && modalReturnFocus.isConnected) modalReturnFocus.focus();
+    modalReturnFocus = null;
+}
+
+function paintModalActive() {
+    const items = $('modal-suggestions').querySelectorAll('.modal-suggestion');
+    items.forEach((node, index) => node.classList.toggle('active', index === modalActive));
+    items[modalActive]?.scrollIntoView({ block: 'nearest' });
 }
 
 function renderModalSuggestions() {
@@ -333,11 +343,11 @@ function modalKeydown(event) {
     } else if (event.key === 'ArrowDown' && suggestionsOpen) {
         event.preventDefault();
         modalActive = Math.min(modalActive + 1, modalVisibleSuggestions.length - 1);
-        renderModalSuggestions();
+        paintModalActive();
     } else if (event.key === 'ArrowUp' && suggestionsOpen) {
         event.preventDefault();
         modalActive = Math.max(modalActive - 1, 0);
-        renderModalSuggestions();
+        paintModalActive();
     } else if (event.key === 'Enter' && !$('modal-input').classList.contains('hidden')) {
         event.preventDefault();
         if (suggestionsOpen && modalActive >= 0 && modalVisibleSuggestions[modalActive]) {
@@ -350,6 +360,7 @@ function modalKeydown(event) {
 
 function showModal({ title = '', message = '', input = false, value = '', placeholder = '', okText = 'OK', cancelText = 'Отмена', danger = false, suggestions = [] } = {}) {
     if (modalResolve) closeModal(null);
+    modalReturnFocus = document.activeElement;
     $('modal-title').textContent = title;
     const messageNode = $('modal-message');
     messageNode.textContent = message;
@@ -444,6 +455,7 @@ async function refresh(force = false, keepDraft = false, announce = false) {
 async function waitForRebuild(before) {
     // Ждём, пока GitHub пересоберёт плейлист, и сами обновляем панель.
     if (state.rebuildTimer) clearTimeout(state.rebuildTimer);
+    const gen = (state.rebuildGen = (state.rebuildGen || 0) + 1);
     if (!before) return;
     state.rebuilding = true;
     const started = Date.now();
@@ -456,6 +468,7 @@ async function waitForRebuild(before) {
     const tick = async () => {
         try {
             const overview = await api('/api/overview?force=1');
+            if (gen !== state.rebuildGen) return;
             if (overview.published && overview.published !== before) {
                 state.rebuilding = false;
                 button.classList.remove('hidden');
@@ -465,6 +478,7 @@ async function waitForRebuild(before) {
                 return;
             }
         } catch (error) { /* повторим */ }
+        if (gen !== state.rebuildGen) return;
         if (Date.now() - started > limit) {
             state.rebuilding = false;
             button.classList.remove('hidden');
@@ -594,11 +608,14 @@ function renderOverview() {
 
 function renderSettings(o) {
     const panel = o.panelSettings || {};
-    state.settingsDraft = {
-        schedule: [...(panel.schedule || [])],
-        epgExtras: [...(panel.extraEpgUrls || [])],
-        logoOverrides: { ...(panel.logoOverrides || {}) },
-    };
+    // Не затираем несохранённые правки секций настроек при каждом refresh.
+    if (!state.settingsDraft) {
+        state.settingsDraft = {
+            schedule: [...(panel.schedule || [])],
+            epgExtras: [...(panel.extraEpgUrls || [])],
+            logoOverrides: { ...(panel.logoOverrides || {}) },
+        };
+    }
     $('refresh-hours').value = panel.refreshHours ?? 3;
     $('epg-main').value = panel.epgUrl || '';
     $('epg-in-header').checked = Boolean(panel.includeEpgInHeader);
@@ -703,22 +720,19 @@ function jsArg(value) {
 }
 
 async function loadChannels(reset = true, force = false) {
-    if (reset) {
-        state.channels = [];
-        state.selected.clear();
-    }
     const term = $('search').value.trim();
     const group = $('group-filter').value;
     const seq = (state.channelsSeq = (state.channelsSeq || 0) + 1);
     try {
         const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${CHANNELS_LIMIT}${force ? '&force=1' : ''}`);
-        if (seq < (state.channelsRenderedSeq || 0)) return;
-        state.channelsRenderedSeq = seq;
+        if (seq !== state.channelsSeq) return;
         state.channels = result.channels;
+        if (reset) state.selected.clear();
         state.channelsTotal = result.total;
         renderChannels(result.total);
     } catch (error) {
         if (seq === state.channelsSeq) {
+            destroyPlayersIn($('channel-list'));
             $('channel-list').innerHTML = `<div class="empty-state">Не удалось загрузить каналы: ${escapeHtml(error.message)}
                 <button class="small secondary" onclick="loadChannels()">Повторить</button></div>`;
         }
@@ -770,11 +784,11 @@ function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls 
                 <code class="stream-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
                 <div class="stream-actions">
                     ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${jsArg(url)}')`)}
-                    <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(url)}')">${ICON_PLAY}</button>
+                    ${vlcAvailable ? `<button class="icon-btn" type="button" data-tip="Открыть поток в VLC" onclick="openVlc('${jsArg(url)}')">${ICON_PLAY}</button>` : `<span class="tip-host" data-tip="VLC не найден"><button class="icon-btn" type="button" disabled onclick="openVlc('${jsArg(url)}')">${ICON_PLAY}</button></span>`}
                     ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                     ${menuButton([
                         ['▶ Встроенный', `inlinePlay(this, '${jsArg(url)}')`],
-                        ['Проверить', `probe('${jsArg(url)}')`],
+                        ['Проверить', `probeOne('${jsArg(url)}')`],
                         ['Сделать первым', `act('prefer', {name: '${jsArg(channelName)}', index: ${streamIndex + 1}})`],
                     ])}
                 </div>
@@ -841,7 +855,7 @@ function renderChannelGroup(channel, index) {
             ))
             .join(''),
     });
-    const checkbox = `<input type="checkbox" class="channel-select" data-index="${index}" data-tip="Отметить канал для пакетного исключения" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}>`;
+    const checkbox = `<span class="tip-host" data-tip="Отметить канал для пакетного исключения"><input type="checkbox" class="channel-select" data-index="${index}" onclick="event.stopPropagation()" ${state.selected.has(channel.name) ? 'checked' : ''}></span>`;
     // Логотип из данных может быть file:// или чем-то небезопасным — пускаем только http(s) и data:image.
     const logoSrc = /^(https?:|data:image\/)/i.test(String(channel.logo || '')) ? channel.logo : '';
     const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
@@ -900,7 +914,20 @@ function toggleCategory(button) {
     saveCollapsedCategories();
 }
 
+function destroyPlayersIn(root) {
+    if (!root) return;
+    root.querySelectorAll('details').forEach((details) => cleanupGroup(details));
+    root.querySelectorAll('.inline-player').forEach((box) => {
+        if (box.hls) box.hls.destroy();
+        if (box.mpegts) box.mpegts.destroy();
+        stopVideoElement(box.querySelector('video'));
+        box.remove();
+    });
+    if (state.audioOwner && !state.audioOwner.isConnected) state.audioOwner = null;
+}
+
 function renderChannels(total) {
+    destroyPlayersIn($('channel-list'));
     resetRegistry('c');
     const byCategory = new Map();
     state.channels.forEach((channel, index) => {
@@ -937,6 +964,11 @@ function renderChannels(total) {
 function updateBulk() {
     $('bulk-bar').classList.toggle('hidden', state.selected.size === 0);
     $('selected-count').textContent = `${state.selected.size} выбрано`;
+    const selectAll = $('select-all');
+    if (selectAll) {
+        selectAll.indeterminate = state.selected.size > 0 && state.selected.size < state.channels.length;
+        selectAll.checked = state.channels.length > 0 && state.selected.size >= state.channels.length;
+    }
 }
 
 function streamQuery(force = false) {
@@ -982,8 +1014,7 @@ async function loadStreams(force = false) {
     const seq = (state.streamsSeq = (state.streamsSeq || 0) + 1);
     try {
         const result = await api(`/api/streams?${streamQuery(force).toString()}`);
-        if (seq < (state.streamsRenderedSeq || 0)) return;
-        state.streamsRenderedSeq = seq;
+        if (seq !== state.streamsSeq) return;
         state.streamGroups = result.groups || [];
         state.streamItems = result.items || [];
         state.streamOrigin = result.origin;
@@ -998,6 +1029,7 @@ async function loadStreams(force = false) {
         renderStreams();
     } catch (error) {
         if (seq === state.streamsSeq) {
+            destroyPlayersIn($('stream-list'));
             $('stream-list').innerHTML = `<div class="empty-state">Не удалось загрузить потоки: ${escapeHtml(error.message)}
                 <button class="small secondary" onclick="loadStreams(true)">Повторить</button></div>`;
         }
@@ -1024,6 +1056,7 @@ function paintStreamFilterBadge() {
 }
 
 function renderStreams() {
+    destroyPlayersIn($('stream-list'));
     resetRegistry('s');
     state.streamNames = new Set(state.streamGroups.map((group) => group.name));
     const grouped = $('stream-grouped').checked;
@@ -1152,7 +1185,7 @@ function renderStreamRow(stream, fallbackName = '') {
         <label class="switch" data-tip="${stream.inPlaylist && !stream.softExcluded ? 'В плейлисте' : 'Не в плейлисте'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.inPlaylist && !stream.softExcluded ? 'checked' : ''} onchange="toggleStreamInclude(this)"><span></span>
         </label>
-        <input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" data-tip="Отметить поток" ${state.streamSelected.has(stream.url) ? 'checked' : ''}>
+        <span class="tip-host" data-tip="Отметить поток"><input type="checkbox" class="stream-select" data-url="${escapeAttr(stream.url)}" ${state.streamSelected.has(stream.url) ? 'checked' : ''}></span>
         <span class="status-dot s-${escapeAttr(stream.status)}" data-tip="${escapeAttr(stream.statusLabel)}"></span>
         <div class="stream-body">
             <div class="stream-line">
@@ -1169,7 +1202,7 @@ function renderStreamRow(stream, fallbackName = '') {
                 <div class="stream-actions">
                     ${manualChip(streamManualMarks(stream))}
                     ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${jsArg(stream.url)}')`)}
-                    <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(stream.url)}')">${ICON_PLAY}</button>
+                    ${vlcAvailable ? `<button class="icon-btn" type="button" data-tip="Открыть поток в VLC" onclick="openVlc('${jsArg(stream.url)}')">${ICON_PLAY}</button>` : `<span class="tip-host" data-tip="VLC не найден"><button class="icon-btn" type="button" disabled onclick="openVlc('${jsArg(stream.url)}')">${ICON_PLAY}</button></span>`}
                     ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                     ${menuButton([
                         ['▶ Встроенный', `inlinePlay(this, '${jsArg(stream.url)}')`],
@@ -1439,7 +1472,15 @@ async function decorateEpg(container) {
     const nameNodes = nodes.filter((node) => node.dataset.epgName);
     const ids = [...new Set(idNodes.map((node) => node.dataset.epgId))].slice(0, 300);
     const names = [...new Set(nameNodes.map((node) => node.dataset.epgName))].slice(0, 300);
-    nodes.forEach((node) => { node.dataset.done = '1'; });
+    // Помечаем только фактически запрошенные узлы: остальные подхватятся следующим вызовом.
+    const requestedIds = new Set(ids);
+    const requestedNames = new Set(names);
+    nodes.forEach((node) => {
+        if ((node.dataset.epgId && requestedIds.has(node.dataset.epgId))
+            || (node.dataset.epgName && requestedNames.has(node.dataset.epgName))) {
+            node.dataset.done = '1';
+        }
+    });
     try {
         const params = new URLSearchParams();
         if (ids.length) params.set('ids', ids.join(','));
@@ -1527,12 +1568,24 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
         if (stopped) return;
         attempts += 1;
         status(attempts === 1 ? 'через mpegts (прокси)…' : `повтор ${attempts}…`);
-        const current = window.mpegts.createPlayer(
-            { type: 'mpegts', isLive: true, url: proxied(url) },
-            { enableWorker: false, lazyLoad: false }
-        );
-        player = current;
-        current.attachMediaElement(video);
+        let current;
+        try {
+            current = window.mpegts.createPlayer(
+                { type: 'mpegts', isLive: true, url: proxied(url) },
+                { enableWorker: false, lazyLoad: false }
+            );
+            player = current;
+            current.attachMediaElement(video);
+        } catch (error) {
+            if (current && player === current) player = null;
+            clearTimeout(retry);
+            if (attempts < 2) {
+                retry = setTimeout(create, 2000);
+            } else {
+                tryTranscode();
+            }
+            return;
+        }
         let handled = false;
         current.on(window.mpegts.Events.ERROR, () => {
             // mpegts шлёт несколько ERROR на один плеер: реагируем только один раз.
@@ -1547,7 +1600,19 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
                 tryTranscode();
             }
         });
-        current.load();
+        try {
+            current.load();
+        } catch (error) {
+            current.destroy();
+            if (player === current) player = null;
+            clearTimeout(retry);
+            if (attempts < 2) {
+                retry = setTimeout(create, 2000);
+            } else {
+                tryTranscode();
+            }
+            return;
+        }
         attemptPlay?.();
     };
     if (!window.mpegts || !window.mpegts.isSupported()) {
@@ -1575,9 +1640,11 @@ function updateProbeLine(url, result) {
 }
 
 async function probeGroup(event, button) {
+    if (state.probeBusy) return toast('Проверка уже идёт…', 'info');
     const { entry } = groupEntry(event, button);
     const urls = (entry?.urls || []).slice(0, 60);
     if (!urls.length) return;
+    state.probeBusy = true;
     toast(`Проверяю ${urls.length}…`, 'info');
     try {
         const result = await api('/api/probe-batch', { method: 'POST', body: JSON.stringify({ urls }) });
@@ -1589,6 +1656,8 @@ async function probeGroup(event, button) {
         toast(`Отвечают ${alive} из ${result.results.length}`, alive ? 'ok' : 'error');
     } catch (error) {
         toast(error.message, 'error');
+    } finally {
+        state.probeBusy = false;
     }
 }
 
@@ -1721,7 +1790,7 @@ function renderCompare(slot, urls, meta) {
                         </label>
                         <button class="small secondary sound-btn" type="button" data-tip="Включить или выключить звук у этого плеера" onclick="toggleCellSound(this)">🔇 Звук</button>
                         <button class="small secondary" type="button" data-tip="Перезапустить этот поток" onclick="retryCell(this)">Заново</button>
-                        <button class="small secondary" type="button" ${state.overview?.players?.vlc ? 'data-tip="Открыть в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(url)}')">▶ VLC</button>
+                        ${state.overview?.players?.vlc ? `<button class="small secondary" type="button" data-tip="Открыть в VLC" onclick="openVlc('${jsArg(url)}')">▶ VLC</button>` : `<span class="tip-host" data-tip="VLC не найден"><button class="small secondary" type="button" disabled onclick="openVlc('${jsArg(url)}')">▶ VLC</button></span>`}
                         ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}
                         ${menuButton([
                             ['Проверить', `probeOne('${jsArg(url)}')`],
@@ -1950,10 +2019,17 @@ function toggleCellSound(button) {
         video.muted = true;
         releaseAudio(video);
     } else {
-        // Звук всегда только у одного плеера на всю панель.
+        // Звук всегда только у одного плеера на всю панель; владельцем становимся после успешного старта.
         video.muted = false;
-        video.play()?.catch(() => {});
-        claimAudio(video, slot);
+        const started = video.play();
+        if (started && typeof started.then === 'function') {
+            started.then(() => claimAudio(video, slot)).catch(() => {
+                video.muted = true;
+                syncSoundButtons(slot);
+            });
+        } else {
+            claimAudio(video, slot);
+        }
     }
     syncSoundButtons(slot);
 }
@@ -2024,7 +2100,10 @@ function bindStreams() {
         visibleStreamUrls().forEach((url) => event.target.checked
             ? state.streamSelected.add(url)
             : state.streamSelected.delete(url));
-        renderStreams();
+        document.querySelectorAll('#stream-list .stream-select').forEach((input) => {
+            input.checked = state.streamSelected.has(input.dataset.url);
+        });
+        $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
     });
     $('stream-list').addEventListener('change', (event) => {
         if (!event.target.classList.contains('stream-select')) return;
@@ -2535,12 +2614,15 @@ function bind() {
     $('group-filter').addEventListener('change', () => loadChannels());
     $('btn-refresh').addEventListener('click', () => refresh(true, false, true));
     $('btn-undo').addEventListener('click', async () => {
-        if (state.draft.length) {
-            if (!await confirmAction('В черновике есть изменения. Отменить черновик?', true)) return;
-            state.draft = [];
-            updateDraftBar();
-        }
+        if (state.undoBusy) return;
+        state.undoBusy = true;
+        $('btn-undo').disabled = true;
         try {
+            if (state.draft.length) {
+                if (!await confirmAction('В черновике есть изменения. Отменить черновик?', true)) return;
+                state.draft = [];
+                updateDraftBar();
+            }
             const result = await api('/api/action', {
                 method: 'POST',
                 body: JSON.stringify({ type: 'undo' }),
@@ -2549,13 +2631,20 @@ function bind() {
             await refresh();
         } catch (error) {
             toast(error.message, 'error');
+        } finally {
+            state.undoBusy = false;
+            $('btn-undo').disabled = false;
         }
     });
     $('select-all').addEventListener('change', (event) => {
         state.channels.forEach((channel) => event.target.checked
             ? state.selected.add(channel.name)
             : state.selected.delete(channel.name));
-        renderChannels(state.channelsTotal ?? state.channels.length);
+        document.querySelectorAll('#channel-list .channel-select').forEach((input) => {
+            const channel = state.channels[Number(input.dataset.index)];
+            input.checked = channel ? state.selected.has(channel.name) : false;
+        });
+        updateBulk();
     });
     $('channel-list').addEventListener('change', (event) => {
         if (!event.target.classList.contains('channel-select')) return;
@@ -2638,21 +2727,28 @@ function bind() {
         }
     });
     $('btn-publish').addEventListener('click', async () => {
-        if (state.draft.length) {
-            if (!await confirmAction(`В черновике ${state.draft.length} несохранённых действий. Сначала сохранить их?`)) return;
-            await applyDraft(true);
-            if (state.draft.length) return;
+        if (state.publishBusy) return;
+        state.publishBusy = true;
+        $('btn-publish').disabled = true;
+        try {
+            if (state.draft.length) {
+                if (!await confirmAction(`В черновике ${state.draft.length} несохранённых действий. Сначала сохранить их?`)) return;
+                await applyDraft(true);
+                if (state.draft.length) return;
+            }
+            const message = await promptAction('Сообщение коммита:', 'chore: panel update');
+            if (message === null) return;
+            if (!await confirmAction('Опубликовать изменения на GitHub?')) return;
+            const result = await api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) });
+            toast(`${result.message}. Жду пересборку на GitHub…`, 'ok');
+            await refresh(true, true);
+            waitForRebuild(state.overview?.published || '');
+        } catch (error) {
+            toast(error.message, 'error');
+        } finally {
+            state.publishBusy = false;
+            $('btn-publish').disabled = false;
         }
-        const message = await promptAction('Сообщение коммита:', 'chore: panel update');
-        if (message === null) return;
-        if (!await confirmAction('Опубликовать изменения на GitHub?')) return;
-        api('/api/publish', { method: 'POST', body: JSON.stringify({ message }) })
-            .then(async (result) => {
-                toast(`${result.message}. Жду пересборку на GitHub…`, 'ok');
-                await refresh(true, true);
-                waitForRebuild(state.overview?.published || '');
-            })
-            .catch((error) => toast(error.message, 'error'));
     });
     $('close-output').addEventListener('click', () => $('output').classList.add('hidden'));
 }
