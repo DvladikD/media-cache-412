@@ -2431,6 +2431,15 @@ function bind() {
                 cleanupGroup(details);
                 return;
             }
+            // При ручном открытии канала предыдущий в списке закрывается (аккордеон).
+            if (event.isTrusted) {
+                $(listId).querySelectorAll('details[open]').forEach((other) => {
+                    if (other !== details) {
+                        other.open = false;
+                        cleanupGroup(other);
+                    }
+                });
+            }
             const body = details.querySelector('.group-body[data-lazy="1"]');
             if (body) fillLazyBody(body);
             decorateEpg(details);
