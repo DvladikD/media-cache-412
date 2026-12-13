@@ -422,7 +422,12 @@
     "RTL Today Radio Люксембург",
     "RTL Radio (Люксембург)",
     "RTL TV Gold Люксембург",
-    "2M Monde Марокко"
+    "2M Monde Марокко",
+    "Симферополь 24",
+    "GLN 24 Геленджик",
+    "CANAL MOTOR (анг).",
+    "MCM (Иркутск)",
+    "MCM HD720 (Иркутск)"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -1802,7 +1807,10 @@
     "стсinт": "СТС international",
     "тнт2": "ТНТ",
     "тнтinт": "ТНТ International",
-    "тнт42": "ТНТ4"
+    "тнт42": "ТНТ4",
+    "нтвстильжизни": "НТВ СТИЛЬ",
+    "нтваuто": "НТВ",
+    "12нтвхит": "НТВ-Хит"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
