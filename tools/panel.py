@@ -19,8 +19,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1533,6 +1535,103 @@ def rewrite_manifest(text: str, base_url: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
+_ffmpeg_cache: str | None = None
+
+
+def find_ffmpeg() -> str:
+    global _ffmpeg_cache
+    if _ffmpeg_cache:
+        return _ffmpeg_cache
+    candidates = [shutil.which('ffmpeg')]
+    candidates += [str(p) for p in sorted(Path(r'E:\tools\ffmpeg').glob(r'*\bin\ffmpeg.exe'))]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            _ffmpeg_cache = candidate
+            return candidate
+    raise RuntimeError('ffmpeg не найден на этом компьютере')
+
+
+_transcode_sessions: dict[str, dict] = {}
+_transcode_lock = threading.Lock()
+TRANSCODE_TTL_SECONDS = 900
+
+
+def _transcode_root() -> Path:
+    root = Path(tempfile.gettempdir()) / 'iptv-hls'
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def stop_transcode(session_id: str) -> None:
+    with _transcode_lock:
+        session = _transcode_sessions.pop(session_id, None)
+    if not session:
+        return
+    proc = session.get('proc')
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    shutil.rmtree(session.get('dir'), ignore_errors=True)
+
+
+def sweep_transcodes() -> None:
+    cutoff = time.time() - TRANSCODE_TTL_SECONDS
+    with _transcode_lock:
+        stale = [sid for sid, item in _transcode_sessions.items() if item.get('last', 0) < cutoff]
+    for sid in stale:
+        stop_transcode(sid)
+
+
+def start_transcode(url: str) -> dict:
+    """ffmpeg: видео копируется, звук (MP3) перекодируется в AAC, выход — HLS.
+
+    Нужно там, где браузерный MSE не берёт звук исходного потока
+    (например, Firefox не поддерживает audio/mpeg у mpegts.js).
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+        raise ValueError('Недопустимый URL для перекодирования')
+    sweep_transcodes()
+    ffmpeg = find_ffmpeg()
+    session_id = uuid.uuid4().hex[:16]
+    directory = _transcode_root() / session_id
+    directory.mkdir(parents=True, exist_ok=True)
+    playlist = directory / 'playlist.m3u8'
+    command = [
+        ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+        '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        '-headers', f'Referer: {parsed.scheme}://{parsed.netloc}/\r\n',
+        '-probesize', '5M', '-analyzeduration', '10M',
+        '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '2',
+        '-fflags', '+genpts', '-i', url,
+        '-map', '0:v:0', '-map', '0:a:0?',
+        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
+        '-f', 'hls', '-hls_time', '2', '-hls_list_size', '20',
+        '-hls_flags', 'delete_segments+independent_segments',
+        str(playlist),
+    ]
+    proc = subprocess.Popen(
+        command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=NO_WINDOW,
+    )
+    with _transcode_lock:
+        _transcode_sessions[session_id] = {
+            'proc': proc, 'dir': directory, 'last': time.time(), 'url': url,
+        }
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        if playlist.is_file():
+            return {'id': session_id, 'url': f'/api/hls/{session_id}/playlist.m3u8'}
+        if proc.poll() is not None:
+            break
+        time.sleep(0.3)
+    stop_transcode(session_id)
+    raise ValueError('ffmpeg не смог начать перекодирование потока')
+
+
 def probe_url(url: str) -> dict:
     started = time.time()
     last_error: Exception | None = None
@@ -1621,6 +1720,31 @@ class PanelHandler(BaseHTTPRequestHandler):
             raise ValueError('Слишком большой запрос')
         return json.loads(self.rfile.read(length).decode('utf-8'))
 
+    def _serve_hls(self, path: str) -> None:
+        parts = [part for part in path.split('/') if part]
+        if len(parts) != 4:
+            self._send(404, b'Not found', 'text/plain; charset=utf-8')
+            return
+        session_id, filename = parts[2], parts[3]
+        if not re.fullmatch(r'[a-f0-9]{16}', session_id) or not (
+            filename == 'playlist.m3u8' or re.fullmatch(r'[\w-]+\.ts', filename)
+        ):
+            self._send(404, b'Not found', 'text/plain; charset=utf-8')
+            return
+        with _transcode_lock:
+            session = _transcode_sessions.get(session_id)
+            if session:
+                session['last'] = time.time()
+        if not session:
+            self._send(404, b'Not found', 'text/plain; charset=utf-8')
+            return
+        file_path = Path(session['dir']) / filename
+        if not file_path.is_file():
+            self._send(404, b'Not found', 'text/plain; charset=utf-8')
+            return
+        content_type = 'application/vnd.apple.mpegurl' if filename.endswith('.m3u8') else 'video/mp2t'
+        self._send(200, file_path.read_bytes(), content_type, {'Cache-Control': 'no-store'})
+
     def _serve_proxy(self, url: str) -> None:
         """Отдаёт поток с чужого сервера через панель: обходит CORS и проверку Referer."""
         parsed = urlparse(url)
@@ -1682,18 +1806,42 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             self.send_response(response.status)
             self.send_header('Content-Type', content_type)
+            has_length = bool(response.headers.get('Content-Length'))
             for key in ('Content-Range', 'Accept-Ranges', 'Content-Length'):
                 value = response.headers.get(key)
                 if value:
                     self.send_header(key, value)
             self.end_headers()
             chunk = first
-            try:
-                while chunk:
-                    self.wfile.write(chunk)
+            delivered = len(first)
+            empty_streak = 0
+            while True:
+                try:
+                    while chunk:
+                        self.wfile.write(chunk)
+                        delivered += len(chunk)
+                        chunk = response.read(65536)
+                except (BrokenPipeError, ConnectionAbortedError):
+                    response.close()
+                    return
+                # Серверы вроде Astra закрывают живой поток через несколько секунд:
+                # переподключаемся и продолжаем отдавать тот же поток клиенту.
+                response.close()
+                if range_header or has_length:
+                    return
+                if delivered < 65536:
+                    empty_streak += 1
+                    if empty_streak >= 3:
+                        return
+                else:
+                    empty_streak = 0
+                delivered = 0
+                time.sleep(0.3)
+                try:
+                    response = upstream('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', True)
                     chunk = response.read(65536)
-            except (BrokenPipeError, ConnectionAbortedError):
-                return
+                except Exception:  # noqa: BLE001
+                    return
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
@@ -2031,6 +2179,9 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path == '/api/proxy':
                 self._serve_proxy(query.get('url', ''))
                 return
+            if parsed.path.startswith('/api/hls/'):
+                self._serve_hls(parsed.path)
+                return
             static = UI_DIR / (parsed.path.lstrip('/') or 'index.html')
             if static.is_file() and UI_DIR in static.parents:
                 types = {
@@ -2059,6 +2210,14 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path == '/api/quit':
                 self._json(200, {'ok': True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
+            if parsed.path == '/api/transcode-start':
+                result = start_transcode(str(body.get('url', '')))
+                self._json(200, {'ok': True, **result})
+                return
+            if parsed.path == '/api/transcode-stop':
+                stop_transcode(str(body.get('id', '')))
+                self._json(200, {'ok': True})
                 return
             if parsed.path == '/api/action':
                 with _batch_lock:

@@ -1471,6 +1471,58 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
             fail('браузер не умеет этот формат — откройте в VLC');
         }
     };
+    let transcodeId = null;
+    let transcodeHls = null;
+    const stopTranscodeSession = () => {
+        transcodeHls?.destroy();
+        transcodeHls = null;
+        if (!transcodeId) return;
+        const id = transcodeId;
+        transcodeId = null;
+        fetch('/api/transcode-stop', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({id}),
+            keepalive: true,
+        }).catch(() => {});
+    };
+    const tryTranscode = async () => {
+        if (stopped) return;
+        status('перекодирование звука на сервере…');
+        try {
+            const result = await api('/api/transcode-start', {
+                method: 'POST',
+                body: JSON.stringify({url}),
+            });
+            if (stopped) {
+                fetch('/api/transcode-stop', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({id: result.id}),
+                    keepalive: true,
+                }).catch(() => {});
+                return;
+            }
+            transcodeId = result.id;
+            if (window.Hls && window.Hls.isSupported()) {
+                const hls = new window.Hls({enableWorker: false});
+                transcodeHls = hls;
+                hls.loadSource(result.url);
+                hls.attachMedia(video);
+                hls.on(window.Hls.Events.MANIFEST_PARSED, () => attemptPlay?.());
+                hls.on(window.Hls.Events.ERROR, (_event, data) => {
+                    if (data.fatal) fail('перекодирование не помогло — откройте в VLC');
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = result.url;
+                attemptPlay?.();
+            } else {
+                fail('браузер не умеет этот формат — откройте в VLC');
+            }
+        } catch (error) {
+            fallback();
+        }
+    };
     const create = () => {
         if (stopped) return;
         attempts += 1;
@@ -1492,21 +1544,22 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
             if (attempts < 2) {
                 retry = setTimeout(create, 2000);
             } else {
-                fallback();
+                tryTranscode();
             }
         });
         current.load();
         attemptPlay?.();
     };
     if (!window.mpegts || !window.mpegts.isSupported()) {
-        fallback();
-        return null;
+        tryTranscode();
+    } else {
+        create();
     }
-    create();
     return {
         destroy() {
             stopped = true;
             clearTimeout(retry);
+            stopTranscodeSession();
             player?.destroy();
             player = null;
         },
