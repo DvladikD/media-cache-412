@@ -1519,16 +1519,28 @@ async function probeGroup(event, button) {
     }
 }
 
+function stopVideoElement(video) {
+    if (!video) return;
+    video.pause();
+    video.removeAttribute('src');
+    try { video.load(); } catch { /* элемент уже отсоединён */ }
+}
+
 function closeCompare(slot) {
-    (slot._hls || []).forEach((hls) => hls.destroy());
+    slot.dataset.open = '0';
+    (slot._hls || []).forEach((hls) => { try { hls.destroy(); } catch { /* уже уничтожен */ } });
     slot._hls = [];
     slot.querySelectorAll('.compare-cell').forEach((cell) => {
+        cell._stopped = true;
+        clearTimeout(cell._timer);
+        cell._timer = null;
         cell._mpegts?.destroy();
         cell._mpegts = null;
+        cell._hls = null;
+        stopVideoElement(cell.querySelector('video'));
     });
     slot._audioOwner = null;
     slot.innerHTML = '';
-    slot.dataset.open = '0';
 }
 
 function cleanupGroup(group) {
@@ -1537,6 +1549,7 @@ function cleanupGroup(group) {
     group.querySelectorAll('.inline-player').forEach((box) => {
         if (box.hls) box.hls.destroy();
         if (box.mpegts) box.mpegts.destroy();
+        stopVideoElement(box.querySelector('video'));
         box.remove();
     });
     group.classList.remove('grid-mode');
@@ -1658,7 +1671,7 @@ function renderCompare(slot, urls, meta) {
             startComparePlayer(cell, slot);
         } else {
             setTimeout(() => {
-                if (cell.isConnected) startComparePlayer(cell, slot);
+                if (cell.isConnected && slot.dataset.open === '1' && !cell._stopped) startComparePlayer(cell, slot);
             }, delay);
         }
     });
@@ -1680,10 +1693,13 @@ function startComparePlayer(cell, slot) {
     const resolution = cell.querySelector('.compare-res');
     const started = performance.now();
     let lastProgress = started;
+    cell._stopped = false;
     cell.dataset.state = 'loading';
     let timer = null;
     const fail = (reason) => {
         clearTimeout(timer);
+        clearTimeout(cell._timer);
+        cell._timer = null;
         cell.dataset.state = 'error';
         status.textContent = reason;
         status.className = 'compare-status bad';
@@ -1692,8 +1708,13 @@ function startComparePlayer(cell, slot) {
     const arm = (ms, action) => {
         clearTimeout(timer);
         timer = setTimeout(action, ms);
+        cell._timer = timer;
     };
     video.addEventListener('playing', () => {
+        if (cell._stopped) {
+            video.pause();
+            return;
+        }
         clearTimeout(timer);
         lastProgress = performance.now();
         cell.dataset.state = 'playing';
@@ -1715,6 +1736,7 @@ function startComparePlayer(cell, slot) {
     });
     video.addEventListener('error', () => fail('ошибка плеера'));
     const attemptPlay = () => {
+        if (cell._stopped) return;
         video.muted = true;
         video.play()?.catch(() => {});
     };
@@ -1724,6 +1746,7 @@ function startComparePlayer(cell, slot) {
     }
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
         const startHls = (source, viaProxy) => {
+            if (cell._stopped || !cell.isConnected || slot.dataset.open !== '1') return;
             const hls = new window.Hls({
                 enableWorker: false,
                 ...(viaProxy ? {
@@ -1752,7 +1775,7 @@ function startComparePlayer(cell, slot) {
             slot._hls.push(hls);
             if (viaProxy) {
                 const proxyWatchdog = () => {
-                    if (cell.dataset.state !== 'loading') return;
+                    if (cell._stopped || !cell.isConnected || cell.dataset.state !== 'loading') return;
                     // Есть свежий прогресс — не сдаёмся раньше времени.
                     if (performance.now() - lastProgress < 45000) {
                         arm(20000, proxyWatchdog);
@@ -1765,7 +1788,7 @@ function startComparePlayer(cell, slot) {
                 // Медленный CDN может не прислать ошибку CORS дольше таймаута:
                 // переключаемся на прокси только если нет свежего прогресса.
                 const directWatchdog = () => {
-                    if (cell.dataset.state === 'playing') return;
+                    if (cell._stopped || !cell.isConnected || cell.dataset.state === 'playing') return;
                     if (performance.now() - lastProgress < 15000) {
                         arm(8000, directWatchdog);
                         return;
@@ -1776,6 +1799,7 @@ function startComparePlayer(cell, slot) {
             }
         };
         const switchToProxy = () => {
+            if (cell._stopped || !cell.isConnected || slot.dataset.open !== '1') return;
             if (cell.dataset.proxy === '1') return;
             if (cell._hls) {
                 cell._hls.destroy();
@@ -1856,10 +1880,10 @@ function retryCell(button) {
         cell._mpegts.destroy();
         cell._mpegts = null;
     }
-    const video = cell.querySelector('video');
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
+    clearTimeout(cell._timer);
+    cell._timer = null;
+    cell._stopped = false;
+    stopVideoElement(cell.querySelector('video'));
     cell.dataset.state = 'loading';
     const status = cell.querySelector('.compare-status');
     status.textContent = 'загрузка…';
@@ -2181,6 +2205,7 @@ function inlinePlay(button, url) {
         box.mpegts.destroy();
         box.mpegts = null;
     }
+    stopVideoElement(box.querySelector('video'));
     box.innerHTML = '';
     const video = document.createElement('video');
     video.controls = true;
@@ -2194,6 +2219,7 @@ function inlinePlay(button, url) {
     close.onclick = () => {
         if (box.hls) box.hls.destroy();
         if (box.mpegts) box.mpegts.destroy();
+        stopVideoElement(video);
         box.remove();
     };
     box.append(video, note, close);
@@ -2327,6 +2353,16 @@ function bind() {
     bindSettings();
     document.querySelectorAll('.tabs button').forEach((button) => {
         button.addEventListener('click', () => {
+            const outgoing = document.querySelector('.tab.active');
+            if (outgoing && outgoing.id !== `tab-${button.dataset.tab}`) {
+                outgoing.querySelectorAll('details[open]').forEach((details) => cleanupGroup(details));
+                outgoing.querySelectorAll('.inline-player').forEach((box) => {
+                    box.hls?.destroy();
+                    box.mpegts?.destroy();
+                    stopVideoElement(box.querySelector('video'));
+                    box.remove();
+                });
+            }
             document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b === button));
             document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.id === `tab-${button.dataset.tab}`));
             $('page-title').textContent =
