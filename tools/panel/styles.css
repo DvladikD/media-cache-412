@@ -939,9 +939,9 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
 
 @media (hover: hover) {
     details.channel-row > summary .row-actions > :not(.manual-mark):not(.draft-chip) { opacity: 0; transition: opacity 0.12s; }
-    details.channel-row > summary:hover .row-actions > *,
-    details.channel-row > summary:focus-within .row-actions > *,
-    details.channel-row[open] > summary .row-actions > * { opacity: 1; }
+    details.channel-row > summary:hover .row-actions > :not(.manual-mark):not(.draft-chip),
+    details.channel-row > summary:focus-within .row-actions > :not(.manual-mark):not(.draft-chip),
+    details.channel-row[open] > summary .row-actions > :not(.manual-mark):not(.draft-chip) { opacity: 1; }
 }
 
 /* Pop-up menu */
