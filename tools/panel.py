@@ -1729,9 +1729,32 @@ class PanelHandler(BaseHTTPRequestHandler):
                 limit = min(int(query.get('limit', 150)), 5000)
                 query_text = query.get('q', '')
                 group = query.get('group', '')
+                settings = load_settings()
                 soft_urls = {
-                    str(url) for url in load_settings().get('soft_exclude_urls', [])
+                    str(url) for url in settings.get('soft_exclude_urls', [])
                 }
+                exact_names = {
+                    canonical_key(name)
+                    for name in (settings.get('category_exact_names') or {})
+                }
+                preferred_urls = {
+                    str(url) for url in settings.get('preferred_stream_urls', [])
+                }
+                logo_map = settings.get('logo_overrides') or {}
+                logo_keys = (
+                    {canonical_key(name) for name in logo_map}
+                    if isinstance(logo_map, dict) else set()
+                )
+
+                def channel_marks(entry: dict) -> list[str]:
+                    marks = []
+                    if canonical_key(entry['name']) in exact_names:
+                        marks.append('категория')
+                    if any(url in preferred_urls for url in entry['streams']):
+                        marks.append('первым поток')
+                    if canonical_key(entry['name']) in logo_keys:
+                        marks.append('логотип')
+                    return marks
                 grouped: dict[str, dict] = {}
                 for channel in cached['channels']:
                     display = group_display_name(channel['name']) or channel['name']
@@ -1767,6 +1790,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         'softUrls': [url for url in entry['streams'][:8] if url in soft_urls],
                         'count': len(entry['streams']),
                         'tvgId': entry.get('tvgId', ''),
+                        'marks': channel_marks(entry),
                     }
                     for _score, entry in scored[:limit]
                 ]

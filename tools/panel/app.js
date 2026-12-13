@@ -120,6 +120,75 @@ function updateDraftBar() {
     $('draft-labels').textContent = state.draft.slice(-4).map((item) => item.label).join(' · ');
     renderDraftList();
     saveDraftToStorage();
+    paintDraftMarks();
+}
+
+function draftNameKey(value) {
+    return String(value || '').trim().toLowerCase().replace(/ё/g, 'е');
+}
+
+function draftTouched() {
+    const names = new Set();
+    const urls = new Set();
+    for (const item of state.draft) {
+        const payload = item.payload || {};
+        [payload.name, payload.from, payload.into, payload.to].forEach((value) => {
+            if (value) names.add(draftNameKey(value));
+        });
+        (payload.names || []).forEach((value) => names.add(draftNameKey(value)));
+        if (payload.url) urls.add(payload.url);
+        (payload.urls || []).forEach((value) => urls.add(value));
+    }
+    return { names, urls };
+}
+
+// Отметки «✎ не сохранено» на каналах/потоках, которых касаются действия черновика.
+function paintDraftMarks() {
+    document.querySelectorAll('.draft-touched').forEach((el) => el.classList.remove('draft-touched'));
+    document.querySelectorAll('.draft-chip').forEach((el) => el.remove());
+    if (!state.draft.length) return;
+    const { names, urls } = draftTouched();
+    const markGroup = (el) => {
+        if (!el || el.classList.contains('draft-touched')) return;
+        el.classList.add('draft-touched');
+        const summary = el.querySelector(':scope > summary');
+        if (summary && !summary.querySelector('.draft-chip')) {
+            const chip = document.createElement('span');
+            chip.className = 'draft-chip';
+            chip.textContent = '✎ не сохранено';
+            chip.title = 'Этого канала или потока касается несохранённое действие в черновике';
+            summary.appendChild(chip);
+        }
+    };
+    if (names.size) {
+        document.querySelectorAll('[data-channel-name]').forEach((el) => {
+            if (names.has(draftNameKey(el.dataset.channelName))) markGroup(el);
+        });
+        document.querySelectorAll('[data-group-name]').forEach((el) => {
+            if (names.has(draftNameKey(el.dataset.groupName))) markGroup(el);
+        });
+    }
+    if (urls.size) {
+        document.querySelectorAll('.stream-row[data-url], .compare-cell[data-url]').forEach((el) => {
+            if (urls.has(el.dataset.url)) {
+                el.classList.add('draft-touched');
+                markGroup(el.closest('details'));
+            }
+        });
+    }
+}
+
+function streamManualMarks(stream) {
+    const marks = [];
+    if (stream.preferredRank !== undefined && stream.preferredRank !== null) marks.push('поток первым');
+    if (stream.softExcluded) marks.push('скрыт вручную');
+    if (stream.localAlive) marks.push('проверен локально');
+    return marks;
+}
+
+function manualChip(marks) {
+    if (!marks || !marks.length) return '';
+    return `<span class="chip manual-mark" data-tip="Настроено вручную: ${escapeAttr(marks.join(', '))}">✎ ${escapeHtml(marks.join(' · '))}</span>`;
 }
 
 function renderDraftList() {
@@ -309,19 +378,42 @@ function categorySuggestions() {
     return [...(state.overview?.categories || [])];
 }
 
-async function refresh(force = false, keepDraft = false) {
-    if (!keepDraft && state.draft.length) {
-        if (!await confirmAction('Есть несохранённый черновик. Отменить его и обновить?', true)) return;
-        state.draft = [];
-        updateDraftBar();
+async function refresh(force = false, keepDraft = false, announce = false) {
+    const button = $('btn-refresh');
+    const original = button?.textContent;
+    if (announce && button) {
+        button.disabled = true;
+        button.textContent = 'Обновляю…';
     }
     try {
-        state.overview = await api(`/api/overview${force ? '?force=1' : ''}`);
-        renderOverview();
-    } catch (error) {
-        toast(`Обзор: ${error.message}`, 'error');
+        if (!keepDraft && state.draft.length) {
+            if (!await confirmAction('Есть несохранённый черновик. Отменить его и обновить?', true)) {
+                if (announce) toast('Обновление отменено — черновик не тронут', 'info');
+                return;
+            }
+            state.draft = [];
+            updateDraftBar();
+        }
+        let overviewOk = false;
+        try {
+            state.overview = await api(`/api/overview${force ? '?force=1' : ''}`);
+            renderOverview();
+            overviewOk = true;
+        } catch (error) {
+            toast(`Обзор: ${error.message}`, 'error');
+        }
+        await Promise.all([loadChannels(true, force)]);
+        if (announce && streamsVisible()) await loadStreams(true);
+        if (announce && overviewOk) {
+            const time = new Date().toLocaleTimeString('ru-RU');
+            toast(`Обновлено в ${time} · ${state.overview.channels} каналов · ${state.overview.streams} потоков`, 'ok');
+        }
+    } finally {
+        if (announce && button) {
+            button.disabled = false;
+            button.textContent = original;
+        }
     }
-    await Promise.all([loadChannels(true, force)]);
 }
 
 async function waitForRebuild(before) {
@@ -702,7 +794,7 @@ function channelActions(channel, gid) {
 }
 
 function channelMeta(channel) {
-    return `<span class="group-meta"><span class="meta-item">${escapeHtml(channel.group || 'без категории')}</span><span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span></span>`;
+    return `<span class="group-meta"><span class="meta-item">${escapeHtml(channel.group || 'без категории')}</span><span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span>${manualChip(channel.marks || [])}</span>`;
 }
 
 function renderChannelGroup(channel, index) {
@@ -729,7 +821,7 @@ function renderChannelGroup(channel, index) {
     const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
         ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
-    return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}">
+    return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${epgSpan(channel.tvgId, channel.name)}
@@ -813,6 +905,7 @@ function renderChannels(total) {
     fillLazyBodies('channel-list');
     decorateEpg($('channel-list'));
     updateBulk();
+    paintDraftMarks();
 }
 
 function updateBulk() {
@@ -921,6 +1014,7 @@ function renderStreams() {
     selectAll.checked = visible.length > 0 && visible.every((url) => state.streamSelected.has(url));
     selectAll.indeterminate = !selectAll.checked && visible.some((url) => state.streamSelected.has(url));
     paintStreamFilterBadge();
+    paintDraftMarks();
 }
 
 function groupMeta(group) {
@@ -988,6 +1082,8 @@ function renderStreamGroup(group, index) {
             reasonLabel: stream.reasonLabel,
             softExcluded: stream.softExcluded,
             excluded: stream.excluded,
+            preferredRank: stream.preferredRank,
+            localAlive: stream.localAlive,
             shift: stream.shift,
             ext: stream.ext,
             epgId: stream.epgId || groupEpg,
@@ -1006,11 +1102,13 @@ function renderStreamGroup(group, index) {
         : base
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
+    const groupMarks = [...new Set(group.streams.flatMap((stream) => streamManualMarks(stream)))];
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${epgSpan(groupEpg, group.name)}
         ${hint}
+        ${manualChip(groupMarks)}
         ${groupMeta(group)}`;
-    return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}">
+    return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}">
         <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
@@ -1033,6 +1131,7 @@ function renderStreamRow(stream, fallbackName = '') {
         <div class="stream-body">
             <div class="stream-line">
                 ${stream.customName ? `<span class="pill warn-pill" data-tip="Своё имя этого потока">→ ${escapeHtml(stream.customName)}</span>` : ''}
+                ${manualChip(streamManualMarks(stream))}
                 ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
                 ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
@@ -1513,6 +1612,7 @@ function renderCompare(slot, urls, meta) {
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
                         ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
+                        ${manualChip(streamManualMarks(info))}
                         ${epgSpan(info.epgId, info.epgName)}
                         <span class="drag-handle">⋮⋮</span>
                     </div>
@@ -1564,6 +1664,7 @@ function renderCompare(slot, urls, meta) {
         slot.querySelectorAll('.group-included-toggle').forEach((cb) => { cb.checked = true; });
     }
     decorateEpg(slot);
+    paintDraftMarks();
 }
 
 function startComparePlayer(cell, slot) {
@@ -2253,7 +2354,7 @@ function bind() {
     });
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
-    $('btn-refresh').addEventListener('click', () => refresh(true));
+    $('btn-refresh').addEventListener('click', () => refresh(true, false, true));
     $('btn-undo').addEventListener('click', async () => {
         if (state.draft.length) {
             if (!await confirmAction('В черновике есть изменения. Отменить черновик?', true)) return;

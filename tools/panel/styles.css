@@ -380,6 +380,26 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 
 .draft-item button { margin-left: auto; }
+.draft-chip {
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--warn-soft);
+    border: 1px solid rgba(215, 162, 63, 0.45);
+    color: #e8be6a;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.manual-mark {
+    border-color: var(--border);
+    background: var(--surface-3);
+    color: var(--accent);
+    white-space: nowrap;
+}
+details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
+.stream-row.draft-touched,
+.compare-cell.draft-touched { box-shadow: inset 3px 0 0 var(--warn); }
 
 .pending-bar {
     display: flex;
