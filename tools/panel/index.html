@@ -253,6 +253,18 @@
 
             <section id="tab-settings" class="tab">
                 <div class="card">
+                    <details>
+                        <summary><strong>Как работает бот и где что править (памятка)</strong></summary>
+                        <div class="bot-help">
+                            <p><strong>Цепочка:</strong> ваши правки в панели → «Сохранить» (черновик уходит в <code>config/settings.json</code>) → «Опубликовать» (push на GitHub) → GitHub Actions запускает <code>scripts/build.py</code> → новый плейлист на странице репозитория. Плановые запуски — по расписанию ниже, плюс после каждой публикации.</p>
+                            <p><strong>Править можно:</strong> здесь (расписание, EPG, логотипы); на вкладках «Каналы», «Все потоки», «Источники», «Категории» (все правки — через черновик и «Сохранить»); вручную в файлах репозитория — <code>config/settings.json</code> (все правила), <code>config/sources.txt</code>, <code>config/disabled_sources.txt</code>, <code>config/favorites.m3u</code>. Логику бота (<code>scripts/build.py</code>) и workflow менять рискованно: панель при сохранении расписания переписывает блок cron между метками PANEL-SCHEDULE.</p>
+                            <p><strong>Не трогать руками:</strong> <code>output/*</code> (генерируется ботом), <code>state/known_streams.json</code> и <code>state/channel_primary_urls.json</code> (память бота о потоках), <code>state/cache/</code>, <code>state/local_alive.json</code> (пишет панель по вашим проверкам). Бот настройки не перезаписывает — ваши правила сохраняются между плановыми сборками.</p>
+                            <p><strong>Контроль и откат:</strong> кнопка «Собрать» — пробная локальная сборка без публикации; «Опубликовать» — отправить правки боту; «Отменить» в шапке — откат последней сохранённой правки по локальному бэкапу (после отката снова «Опубликовать»). Журнал всех действий — вкладка «Журнал». Вручную запустить бота можно в GitHub: Actions → «Обновление IPTV-плейлиста» → Run workflow.</p>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="card">
                     <h2>Расписание обновлений</h2>
                     <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
                     <div id="schedule-list" class="edit-list"></div>
