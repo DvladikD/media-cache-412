@@ -1071,7 +1071,7 @@ details.stream-group[open] > summary { background: var(--surface); }
 .compare-stats .bad { color: #ff9d97; }
 
 .compare-grid { display: grid; gap: var(--sp-2); }
-.compare-grid.columns-1 { grid-template-columns: 1fr; }
+.compare-grid.columns-1 { grid-template-columns: minmax(0, min(640px, 100%)); }
 .compare-grid.columns-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .compare-grid.columns-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .compare-grid.columns-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
