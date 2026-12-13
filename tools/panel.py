@@ -1769,15 +1769,27 @@ class PanelHandler(BaseHTTPRequestHandler):
                     {canonical_key(name) for name in logo_map}
                     if isinstance(logo_map, dict) else set()
                 )
+                excluded_keys = {
+                    canonical_key(str(name)) for name in settings.get('exclude_channels', [])
+                }
+                merge_targets = {
+                    canonical_key(str(target))
+                    for target in (settings.get('name_overrides') or {}).values()
+                }
 
                 def channel_marks(entry: dict) -> list[str]:
                     marks = []
-                    if canonical_key(entry['name']) in exact_names:
+                    key = canonical_key(entry['name'])
+                    if key in excluded_keys:
+                        marks.append('в чёрном списке')
+                    if key in exact_names:
                         marks.append('категория')
                     if any(url in preferred_urls for url in entry['streams']):
                         marks.append('первым поток')
-                    if canonical_key(entry['name']) in logo_keys:
+                    if key in logo_keys:
                         marks.append('логотип')
+                    if key in merge_targets:
+                        marks.append('слияние')
                     return marks
                 grouped: dict[str, dict] = {}
                 for channel in cached['channels']:
