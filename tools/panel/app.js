@@ -462,6 +462,7 @@ function renderOverview() {
     const counts = o.counts;
     $('channel-count').textContent =
         `исключено ${counts.excluded} · слияний ${counts.merges} · потоков-первыми ${counts.preferred} · блокировок ${counts.blocked}`;
+    $('show-blacklist').textContent = `Чёрный список (${counts.excluded})`;
     renderSettings(o);
 }
 
@@ -814,7 +815,7 @@ function updateBulk() {
 function streamQuery(force = false) {
     const params = new URLSearchParams({
         q: $('stream-search').value.trim(),
-        status: $('stream-status').value,
+        status: state.streamStatusOverride || $('stream-status').value,
         reason: $('stream-reason').value,
         alive: $('stream-alive').value,
         source: $('stream-source').value,
@@ -928,6 +929,8 @@ function groupActions(groupName) {
         ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, 'probeGroup(event, this)')}
         ${menuButton([
+            ['Исключить канал', `act('exclude', {name: '${jsArg(groupName)}'})`],
+            ['Вернуть канал в плейлист', `includeChannel('${jsArg(groupName)}')`],
             ['Переименовать', `renameChannel('${jsArg(groupName)}')`],
             ['Слить с каналом…', `mergeChannel('${jsArg(groupName)}')`],
             ['Добавить псевдоним…', `aliasChannel('${jsArg(groupName)}')`],
@@ -1523,7 +1526,7 @@ function renderCompare(slot, urls, meta) {
                             ['Проверить', `probeOne('${jsArg(url)}')`],
                             ['Переименовать поток…', `renameStream('${jsArg(url)}', '${jsArg(info.customName || '')}')`],
                             ['Перенести в другой канал…', `moveStream('${jsArg(url)}', '${jsArg(info.customName || '')}', ${info.inPlaylist ? 'true' : 'false'})`],
-                            ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(url)}']})`]]),
+                            ...(info.inPlaylist ? [] : [['Вернуть в плейлист', `streamAct('force-include', {urls: ['${jsArg(url)}'], name: '${jsArg(info.epgName || '')}'})`]]),
                             ['Сделать первым', `streamAct('prefer', {url: '${jsArg(url)}'})`],
                             ...(info.excluded ? [] : [['Исключить URL', `streamAct('exclude-url', {urls: ['${jsArg(url)}']})`]]),
                             ['Блок источника', `blockHost('${jsArg(url)}')`],
@@ -1764,10 +1767,14 @@ function bindStreams() {
         $(id).addEventListener('input', debounce(() => loadStreams(), 350)));
     ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
         'stream-epg', 'stream-shift', 'stream-ext', 'stream-score', 'stream-sort']
-        .forEach((id) => $(id).addEventListener('change', () => loadStreams()));
+        .forEach((id) => $(id).addEventListener('change', () => {
+            if (id === 'stream-status') state.streamStatusOverride = '';
+            loadStreams();
+        }));
     $('stream-grouped').addEventListener('change', () => loadStreams());
     $('stream-refresh').addEventListener('click', () => loadStreams(true));
     $('stream-reset').addEventListener('click', () => {
+        state.streamStatusOverride = '';
         ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { $(id).value = ''; });
         ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
             'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
@@ -1808,6 +1815,25 @@ function bindStreams() {
 
 function includeChannel(name) {
     act('include', { name });
+}
+
+async function showBlacklist() {
+    document.querySelector('.tabs button[data-tab="streams"]')?.click();
+    ['stream-search', 'stream-host', 'stream-score'].forEach((id) => { $(id).value = ''; });
+    ['stream-reason', 'stream-alive', 'stream-source', 'stream-group',
+        'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
+    $('stream-grouped').checked = true;
+    $('stream-sort').value = 'name';
+    $('stream-status').value = '';
+    state.streamStatusOverride = 'excluded';
+    saveStreamView();
+    await loadStreams();
+    const select = $('stream-status');
+    if ([...select.options].some((option) => option.value === 'excluded')) {
+        select.value = 'excluded';
+        state.streamStatusOverride = '';
+        saveStreamView();
+    }
 }
 
 async function mergeChannel(name) {
@@ -2155,6 +2181,7 @@ function bind() {
     });
     $('draft-save').addEventListener('click', applyDraft);
     $('draft-cancel').addEventListener('click', cancelDraft);
+    $('show-blacklist').addEventListener('click', showBlacklist);
     $('draft-toggle').addEventListener('click', toggleDraftList);
     $('pending-build').addEventListener('click', () => $('btn-publish').click());
     loadDraftFromStorage();
