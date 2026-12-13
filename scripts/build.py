@@ -454,6 +454,122 @@ def load_local_alive(max_age_days: int = 30) -> set[str]:
     return result
 
 
+LOGO_PACK_REPO = 'tv-logo/tv-logos'
+LOGO_PACK_BRANCH = 'main'
+LOGO_PACK_CDN = f'https://cdn.jsdelivr.net/gh/{LOGO_PACK_REPO}@{LOGO_PACK_BRANCH}/'
+LOGO_PACK_FOLDERS = (
+    'countries/russia', 'countries/ukraine', 'countries/azerbaijan',
+    'countries/lithuania', 'countries/international',
+)
+
+_TRANSLIT = {
+    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo',
+    'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+    'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+    'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'shch',
+    'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya',
+    'і': 'i', 'ї': 'yi', 'є': 'ye', 'ґ': 'g',
+}
+_TRANSLIT_ALT = {'х': 'x', 'й': 'i', 'ы': 'y', 'щ': 'sch', 'ё': 'e', 'ю': 'iu', 'я': 'ia'}
+
+LOGO_PACK_ALIASES = {
+    'первыйканал': ('channel-one',),
+    'россия1': ('russia-1',),
+    'россия24': ('russia-24',),
+    'рентв': ('ren-tv',),
+    'спас': ('spas',),
+    'культура': ('kultura', 'russia-culture'),
+    'россиякультура': ('kultura', 'russia-culture'),
+    'мир': ('mir',),
+    'твцентр': ('tvcentr', 'tvc'),
+    'звезда': ('zvezda',),
+    'украина': ('ukraine-1',),
+    'україна': ('ukraine-1',),
+}
+LOGO_PACK_NAME_ALIASES = {
+    '1+1': ('1-plus-1',),
+    '2+2': ('2-plus-2',),
+}
+
+
+def _transliterate(text: str, alt: bool = False) -> str:
+    return ''.join(_TRANSLIT_ALT.get(char, _TRANSLIT.get(char, char)) if alt else _TRANSLIT.get(char, char) for char in text.lower())
+
+
+def logo_slug_variants(name: str, epg_id: str = '') -> list[str]:
+    """Варианты слага для поиска логотипа в паке tv-logo по имени/EPG-id канала."""
+    variants: list[str] = []
+
+    def add(value: str) -> None:
+        cleaned = re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')
+        if cleaned and cleaned not in variants:
+            variants.append(cleaned)
+
+    for raw in (name, epg_id):
+        lowered = str(raw or '').lower().replace('ё', 'е')
+        if not lowered.strip():
+            continue
+        for slug in LOGO_PACK_NAME_ALIASES.get(re.sub(r'\s+', ' ', lowered).strip(), ()):
+            add(slug)
+        squashed = re.sub(r'[^a-zа-я0-9ієїґ]+', '', lowered)
+        for slug in LOGO_PACK_ALIASES.get(squashed, ()):
+            add(slug)
+        tokens = [token for token in re.split(r'[^a-zа-я0-9ієїґ]+', lowered) if token]
+        for alt in (False, True):
+            converted = [_transliterate(token, alt) for token in tokens]
+            add('-'.join(converted))
+            add(''.join(converted))
+            if converted and converted[-1] == 'tv':
+                add('-'.join(converted[:-1]))
+                add(''.join(converted[:-1]))
+    return variants
+
+
+def load_logo_pack(settings: dict) -> dict[str, str]:
+    """Индекс логотипов tv-logo (единый стиль для тёмных фонов): слаг → URL."""
+    if not settings.get('logo_pack_enabled', True):
+        return {}
+    paths: list[str] = []
+    headers = {'Accept': 'application/vnd.github+json'}
+    token = os.environ.get('GITHUB_TOKEN', '')
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    try:
+        raw = json.loads(fetch_text(
+            f'https://api.github.com/repos/{LOGO_PACK_REPO}/git/trees/{LOGO_PACK_BRANCH}?recursive=1',
+            timeout=60, headers=headers,
+        ))
+        paths = [
+            item['path'] for item in raw.get('tree', [])
+            if item.get('type') == 'blob'
+            and item['path'].lower().endswith(('.png', '.svg'))
+            and item['path'].startswith(('countries/', 'misc/'))
+        ]
+    except Exception as error:  # noqa: BLE001
+        log(f'Логотипы tv-logo: API недоступен ({error}), беру листинги папок')
+        for folder in LOGO_PACK_FOLDERS:
+            try:
+                html = fetch_text(
+                    f'https://github.com/{LOGO_PACK_REPO}/tree/{LOGO_PACK_BRANCH}/{folder}',
+                    timeout=60,
+                )
+                paths.extend(sorted(set(re.findall(
+                    r'"path":"(' + re.escape(folder) + r'/[^"/]+\.(?:png|svg))"', html, flags=re.I
+                ))))
+            except Exception as folder_error:  # noqa: BLE001
+                log(f'Логотипы tv-logo ({folder}): {folder_error}')
+    index: dict[str, str] = {}
+    for path in paths:
+        stem = path.rsplit('.', 1)[0].rsplit('/', 1)[-1].lower()
+        url = LOGO_PACK_CDN + path
+        for key in {stem, re.sub(r'-[a-z]{2}$', '', stem)}:
+            if key:
+                index.setdefault(key, url)
+    if index:
+        log(f'Логотипы tv-logo: {len(index)} ключей из {len(paths)} файлов')
+    return index
+
+
 def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
     if not path.exists():
         return []
@@ -508,8 +624,9 @@ def save_known_streams(path: Path, channels: list[Channel]) -> None:
         f'({sum(1 for item in state if item["alive"])} живых)')
 
 
-def fetch_text(url: str, timeout: int = 90) -> str:
-    request = Request(url, headers={'User-Agent': DEFAULT_UA})
+def fetch_text(url: str, timeout: int = 90, headers: dict | None = None) -> str:
+    merged = {'User-Agent': DEFAULT_UA, **(headers or {})}
+    request = Request(url, headers=merged)
     with urlopen(request, timeout=timeout) as response:
         raw = response.read()
     return raw.decode('utf-8-sig', errors='replace')
@@ -1191,11 +1308,6 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
         if channel.epg_id:
             attrs.append(f'tvg-id="{safe(channel.epg_id)}"')
         attrs.append(f'tvg-name="{safe(name)}"')
-        logo_source = str(settings.get('logo_source', 'auto')).lower()
-        prefer_epg_logo = logo_source == 'epg' or (
-            logo_source == 'auto'
-            and settings.get('use_epg_logo_for_matched', False)
-        )
         overrides = settings.get('_logo_overrides') or {
             canonical_key(name): url
             for name, url in settings.get('logo_overrides', {}).items() if url
@@ -1204,12 +1316,20 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
             overrides.get(canonical_key(name))
             or overrides.get(canonical_key(channel.tvg_name or channel.name))
         )
+        pack_url = ''
+        logo_pack = settings.get('_logo_pack') or {}
+        if logo_pack and not override:
+            for variant in (
+                logo_slug_variants(name, channel.epg_id or '')
+                + logo_slug_variants(channel.tvg_name or '', '')
+            ):
+                pack_url = logo_pack.get(variant, '')
+                if pack_url:
+                    break
         if override:
             attrs.append(f'tvg-logo="{safe(override)}"')
-        elif settings.get('logo_enabled', True) and channel.logo and not (
-            channel.epg_id and prefer_epg_logo
-        ):
-            attrs.append(f'tvg-logo="{safe(channel.logo)}"')
+        elif settings.get('logo_enabled', True) and (pack_url or channel.logo):
+            attrs.append(f'tvg-logo="{safe(pack_url or channel.logo)}"')
         attrs.append(f'group-title="{safe(channel.category or "Прочее")}"')
         lines.append(f'#EXTINF:-1 {" ".join(attrs)},{name}')
         if channel.user_agent:
@@ -1428,6 +1548,7 @@ def main() -> int:
     settings['_local_alive'] = load_local_alive(
         int(settings.get('local_alive_max_age_days', 30))
     )
+    settings['_logo_pack'] = load_logo_pack(settings)
     primary_path = ROOT / 'state' / 'channel_primary_urls.json'
     try:
         settings['_primary_urls'] = json.loads(primary_path.read_text(encoding='utf-8'))

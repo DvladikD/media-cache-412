@@ -129,6 +129,10 @@ manual = dict(settings)
 manual['category_exact_names'] = {'Москва': 'Релакс'}
 check('ручная категория важнее региона', build.assign_category(moscow, manual) == 'Релакс')
 
+check('транслит НТВ в слаг логотипа', 'ntv' in build.logo_slug_variants('НТВ'))
+check('транслит 2х2 в слаг логотипа', '2x2' in build.logo_slug_variants('2х2'))
+check('алиас Первый канал в слаг логотипа', 'channel-one' in build.logo_slug_variants('Первый канал'))
+
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:
     print(('OK   ' if ok else 'FAIL ') + label)
