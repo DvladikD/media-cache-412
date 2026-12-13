@@ -55,6 +55,10 @@ LOCAL_ALIVE_PATH = STATE_DIR / 'local_alive.json'
 UI_DIR = Path(__file__).resolve().parent / 'panel'
 MAX_BACKUPS = 80
 PLAYLIST_CACHE_SECONDS = 300
+STREAMS_CACHE_SECONDS = 300
+CACHE_DIR = STATE_DIR / 'cache'
+_cache_refreshing: set[str] = set()
+_cache_refreshing_lock = threading.Lock()
 
 _playlist_cache: dict = {'at': 0.0, 'channels': [], 'header': ''}
 _playlist_lock = threading.Lock()
@@ -94,6 +98,79 @@ def playlist_url(settings: dict) -> str:
     return base.rstrip('/') + '/playlist.m3u'
 
 
+def _download_deadline(url: str, deadline: float = 12.0) -> bytes:
+    """Скачивает целиком, но не дольше deadline секунд суммарно (не по сокету)."""
+    started = time.time()
+    request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    chunks: list[bytes] = []
+    with urlopen(request, timeout=10) as response:
+        while True:
+            if time.time() - started > deadline:
+                raise TimeoutError(f'скачивание дольше {deadline:.0f} с')
+            chunk = response.read(65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    return b''.join(chunks)
+
+
+def refresh_cache_async(url: str, cache_name: str, deadline: float = 180.0) -> None:
+    """Фоновая докачка в дисковый кэш: следующий запуск возьмёт уже её."""
+    with _cache_refreshing_lock:
+        if cache_name in _cache_refreshing:
+            return
+        _cache_refreshing.add(cache_name)
+
+    def worker() -> None:
+        try:
+            payload = _download_deadline(url, deadline)
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cache_path = CACHE_DIR / cache_name
+            temp = cache_path.with_suffix(cache_path.suffix + '.part')
+            temp.write_bytes(payload)
+            temp.replace(cache_path)
+            log(f'кэш обновлён: {cache_name} ({len(payload) // 1024} КБ)')
+        except Exception as error:  # noqa: BLE001
+            log(f'кэш {cache_name}: фоновая закачка не удалась: {error}')
+        finally:
+            with _cache_refreshing_lock:
+                _cache_refreshing.discard(cache_name)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def cached_text(
+    url: str, cache_name: str, fallback_path: Path | None = None,
+    deadline: float = 12.0, fresh: bool = False,
+) -> tuple[str, str]:
+    """Текст с GitHub; при медленной сети — дисковый кэш, затем локальный файл.
+
+    Обычная загрузка отдаёт кэш/локальный файл сразу и обновляет кэш в фоне;
+    fresh=True сначала пытается скачать со свежим дедлайном.
+    """
+    cache_path = CACHE_DIR / cache_name
+    if not fresh and cache_path.exists():
+        if time.time() - cache_path.stat().st_mtime > 300:
+            refresh_cache_async(url, cache_name)
+        return cache_path.read_text(encoding='utf-8', errors='replace'), 'cache'
+    if not fresh and fallback_path is not None and fallback_path.exists():
+        refresh_cache_async(url, cache_name)
+        return fallback_path.read_text(encoding='utf-8', errors='replace'), 'local'
+    try:
+        payload = _download_deadline(url, deadline)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        temp = cache_path.with_suffix(cache_path.suffix + '.part')
+        temp.write_bytes(payload)
+        temp.replace(cache_path)
+        return payload.decode('utf-8', errors='replace'), 'network'
+    except Exception:  # noqa: BLE001
+        if cache_path.exists():
+            return cache_path.read_text(encoding='utf-8', errors='replace'), 'cache'
+        if fallback_path is not None and fallback_path.exists():
+            return fallback_path.read_text(encoding='utf-8', errors='replace'), 'local'
+        raise
+
+
 def fetch_playlist(force: bool = False) -> dict:
     with _playlist_lock:
         fresh = time.time() - _playlist_cache['at'] < PLAYLIST_CACHE_SECONDS
@@ -101,16 +178,10 @@ def fetch_playlist(force: bool = False) -> dict:
             return _playlist_cache
         settings = load_settings()
         url = playlist_url(settings)
-        try:
-            request = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urlopen(request, timeout=90) as response:
-                text = response.read().decode('utf-8', errors='replace')
-        except Exception:  # noqa: BLE001
-            # GitHub недоступен — показываем последнюю локальную сборку.
-            local = ROOT / 'output' / 'playlist.m3u'
-            if not local.exists():
-                raise
-            text = local.read_text(encoding='utf-8', errors='replace')
+        # GitHub недоступен/медленный — дисковый кэш, затем последняя локальная сборка.
+        text, _source = cached_text(
+            url, 'playlist.m3u', ROOT / 'output' / 'playlist.m3u', fresh=force
+        )
         channels: list[dict] = []
         current: dict | None = None
         header = text.splitlines()[1] if len(text.splitlines()) > 1 else ''
@@ -215,10 +286,12 @@ def state_url(settings: dict) -> str:
 def parse_rejected(settings: dict) -> dict[str, dict]:
     """Причины отсева из последней опубликованной rejected.m3u."""
     url = playlist_url(settings).replace('playlist.m3u', 'rejected.m3u')
+    if not (CACHE_DIR / 'rejected.m3u').exists():
+        # Причины отсева не критичны: качаем в фоне, в следующий раз будут.
+        refresh_cache_async(url, 'rejected.m3u')
+        return {}
     try:
-        text = urlopen(
-            Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=60
-        ).read().decode('utf-8', errors='replace')
+        text, _source = cached_text(url, 'rejected.m3u', deadline=15.0)
     except Exception:  # noqa: BLE001
         return {}
     lines = text.splitlines()
@@ -271,7 +344,7 @@ def fetch_streams(force: bool = False) -> dict:
     with _streams_lock:
         if (
             _streams_cache['items']
-            and time.time() - _streams_cache['at'] < PLAYLIST_CACHE_SECONDS
+            and time.time() - _streams_cache['at'] < STREAMS_CACHE_SECONDS
             and not force
         ):
             return _streams_cache
@@ -279,14 +352,14 @@ def fetch_streams(force: bool = False) -> dict:
         raw: list = []
         origin = 'local'
         try:
-            request = Request(state_url(settings), headers={'User-Agent': 'Mozilla/5.0'})
-            raw = json.loads(urlopen(request, timeout=60).read().decode('utf-8'))
-            origin = 'github'
+            text, source = cached_text(
+                state_url(settings), 'known_streams.json',
+                STATE_DIR / 'known_streams.json', deadline=15.0, fresh=force,
+            )
+            raw = json.loads(text)
+            origin = 'github' if source == 'network' else 'local'
         except Exception:  # noqa: BLE001
-            try:
-                raw = json.loads((STATE_DIR / 'known_streams.json').read_text(encoding='utf-8'))
-            except (OSError, ValueError):
-                raw = []
+            raw = []
         rejected = parse_rejected(settings)
         published: dict[str, dict] = {}
         for channel in fetch_playlist()['channels']:
