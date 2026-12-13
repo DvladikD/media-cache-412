@@ -686,7 +686,7 @@ async function logoOverride(name) {
 function channelActions(channel, gid) {
     const multi = channel.streams.length > 1;
     return `<span class="row-actions">
-        ${multi ? iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"') : ''}
+        ${iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"')}
         ${multi ? iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
         ${channelMenu(channel)}
     </span>`;
@@ -1480,16 +1480,16 @@ function renderCompare(slot, urls, meta) {
             <span class="compare-head-actions">
                 <button class="small secondary" type="button" data-tip="Выключить звук у всех плееров" onclick="muteAll(this.closest('.compare-slot'))">🔇 Всё без звука</button>
                 <select class="compare-columns" data-tip="Сколько плееров в ряд">
-                    <option value="1">1 колонка</option>
+                    <option value="1"${urls.length === 1 ? ' selected' : ''}>1 колонка</option>
                     <option value="2">2 колонки</option>
                     <option value="3">3 колонки</option>
-                    <option value="4" selected>4 колонки</option>
+                    <option value="4"${urls.length === 1 ? '' : ' selected'}>4 колонки</option>
                 </select>
                 <button class="small secondary" type="button" data-tip="Перезапустить все плееры" onclick="restartCompare(this.closest('.compare-slot'))">Обновить все</button>
                 <button class="small danger" type="button" data-tip="Остановить все плееры" onclick="closeCompare(this.closest('.compare-slot'))">Закрыть все</button>
             </span>
         </div>
-        <div class="compare-grid columns-4">
+        <div class="compare-grid ${urls.length === 1 ? 'columns-1' : 'columns-4'}">
             ${urls.map((url, index) => {
                 const info = meta[url] || {};
                 return `
