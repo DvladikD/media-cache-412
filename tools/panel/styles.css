@@ -1733,7 +1733,8 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
    поэтому подсказка должна висеть на обёртке, а сама обёртка — перенимать
    flex-размеры контрола (правила ниже покрывают все контексты index.html). */
 .tip-host { display: inline-flex; align-items: center; min-width: 0; }
-.tip-host > input, .tip-host > select { width: 100%; min-width: 0; }
+.tip-host > input:not(.channel-select):not(.stream-select), .tip-host > select { width: 100%; min-width: 0; }
+.tip-host:has(> .channel-select), .tip-host:has(> .stream-select) { flex: 0 0 auto; }
 .tip-host > button { flex: 0 0 auto; }
 .toolbar-row > .tip-host { flex: 0 1 auto; }
 .toolbar-row > .tip-host:has(> input[type="search"]) { flex: 1 1 240px; min-width: 150px; }
