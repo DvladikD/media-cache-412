@@ -1226,6 +1226,29 @@ def git(args: list[str]) -> subprocess.CompletedProcess:
     )
 
 
+_await_cache: dict = {'at': 0.0, 'value': False, 'key': ''}
+
+
+def awaiting_build(header: str) -> bool:
+    """Настройки в git уже новее опубликованного плейлиста: сборка ещё не применила их."""
+    match = re.search(r'Generated (\S+)', header or '')
+    if not match:
+        return False
+    stamp = match.group(1)
+    now = time.time()
+    if _await_cache['key'] == stamp and now - _await_cache['at'] < 20:
+        return bool(_await_cache['value'])
+    try:
+        generated = datetime.fromisoformat(stamp).timestamp()
+        result = git(['log', '-1', '--format=%ct', '--', 'config/settings.json'])
+        committed = int((result.stdout or '').strip() or 0)
+    except (ValueError, OSError):
+        return False
+    value = committed > generated + 10
+    _await_cache.update({'at': now, 'value': value, 'key': stamp})
+    return value
+
+
 def git_summary() -> dict:
     status = git(['status', '--short'])
     diff = git(['diff', '--stat'])
@@ -1690,6 +1713,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                     }
                 self._json(200, {
                     'published': cached['header'],
+                    'awaitingBuild': awaiting_build(cached['header']),
                     'channels': len(cached['channels']),
                     'streams': sum(len(c['streams']) for c in cached['channels']),
                     'categories': settings.get('category_order', []),

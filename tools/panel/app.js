@@ -206,10 +206,13 @@ function manualChip(marks, extraClass = '') {
     if (!marks || !marks.length) return '';
     const pending = Boolean(state.overview?.pending
         && ((state.overview.pending.count ?? state.overview.pending.actions?.length ?? 0) > 0));
-    const stageClass = pending ? 'stage-saved' : 'stage-applied';
+    const awaiting = !pending && Boolean(state.overview?.awaitingBuild);
+    const stageClass = pending ? 'stage-saved' : (awaiting ? 'stage-awaiting' : 'stage-applied');
     const stageTip = pending
         ? 'Сохранено вручную, ещё не опубликовано'
-        : 'Настроено вручную и сохранено в настройках';
+        : awaiting
+            ? 'Опубликовано, ждёт пересборки плейлиста'
+            : 'Настроено вручную и сохранено в настройках';
     return `<span class="chip manual-mark ${stageClass} ${extraClass}" data-tip="${stageTip}: ${escapeAttr(marks.join(', '))}">✎ ${escapeHtml(marks.join(' · '))}</span>`;
 }
 
