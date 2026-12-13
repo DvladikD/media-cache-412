@@ -1247,7 +1247,7 @@ def publish(message: str) -> str:
     commit = git(['commit', '-m', message])
     if commit.returncode != 0:
         raise ValueError(commit.stderr.strip() or 'commit не удался')
-    pull = git(['pull', '--rebase', 'origin', 'main'])
+    pull = git(['pull', '--rebase', '--autostash', 'origin', 'main'])
     if pull.returncode != 0:
         git(['rebase', '--abort'])
         raise ValueError(pull.stderr.strip() or 'pull --rebase не удался')
