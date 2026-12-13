@@ -72,6 +72,15 @@ function saveGroupView(mode) {
     try { localStorage.setItem(GROUP_VIEW_STORAGE, mode); } catch (error) { /* ignore */ }
 }
 
+const LIST_SIZE_STORAGE = 'iptv.listSize';
+
+function applyListSize(size) {
+    document.body.dataset.listSize = size;
+    const select = $('list-size');
+    if (select) select.value = size;
+    try { localStorage.setItem(LIST_SIZE_STORAGE, size); } catch (error) { /* ignore */ }
+}
+
 function saveStreamView() {
     const view = { grouped: $('stream-grouped').checked };
     [
@@ -2346,6 +2355,10 @@ function bind() {
     $('draft-save').addEventListener('click', applyDraft);
     $('draft-cancel').addEventListener('click', cancelDraft);
     $('show-blacklist').addEventListener('click', showBlacklist);
+    let savedListSize = 'normal';
+    try { savedListSize = localStorage.getItem(LIST_SIZE_STORAGE) || 'normal'; } catch (error) { /* ignore */ }
+    applyListSize(['compact', 'normal', 'large'].includes(savedListSize) ? savedListSize : 'normal');
+    $('list-size').addEventListener('change', (event) => applyListSize(event.target.value));
     $('draft-toggle').addEventListener('click', toggleDraftList);
     $('pending-build').addEventListener('click', () => $('btn-publish').click());
     loadDraftFromStorage();
