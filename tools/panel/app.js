@@ -516,9 +516,9 @@ function renderOverview() {
 
     const bulkCategory = $('bulk-category');
     const bulkCurrent = bulkCategory.value;
-    bulkCategory.innerHTML = '<option value="">Категория…</option>' +
-        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
-        '<option value="__new__">✎ Новая категория…</option>';
+    bulkCategory.innerHTML = '<option value="" disabled hidden>Категория…</option>' +
+        '<option value="__new__">✎ Новая категория…</option>' +
+        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     bulkCategory.value = bulkCurrent;
 
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
@@ -1938,7 +1938,9 @@ async function pickNewCategory(select) {
         const option = document.createElement('option');
         option.value = entered;
         option.textContent = entered;
-        select.appendChild(option);
+        const before = select.querySelector('option[value="Разное"]')
+            || select.querySelector('option[value="__new__"]');
+        select.insertBefore(option, before || null);
     }
     select.value = entered;
     return entered;
