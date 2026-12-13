@@ -340,6 +340,41 @@ def stream_has_shift(url: str, name: str, stored_shift: int) -> bool:
     )
 
 
+_known_names_cache: dict = {'mtime': 0.0, 'map': {}}
+
+
+def prettify_key(key: str) -> str:
+    """Канонический ключ обратно в читаемый вид: «победаfd» -> «Победа FD»."""
+    text = str(key).strip()
+    match = re.search(r'(fhd|uhd|4k|h265|hevc|fd|hd|sd)(\d*)$', text)
+    if match and match.start() > 2:
+        text = text[:match.start()] + ' ' + text[match.start():].upper()
+    return text[:1].upper() + text[1:] if text else text
+
+
+def known_name_map() -> dict[str, str]:
+    """Канонический ключ имени -> исходное название из индекса потоков (для подсказок слияний)."""
+    cache_path = CACHE_DIR / 'known_streams.json'
+    path = cache_path if cache_path.exists() else STATE_DIR / 'known_streams.json'
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    if _known_names_cache['mtime'] == mtime:
+        return _known_names_cache['map']
+    try:
+        raw = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    mapping: dict[str, str] = {}
+    for item in raw if isinstance(raw, list) else []:
+        name = str(item.get('name') or '').strip()
+        if name:
+            mapping.setdefault(canonical_key(name), name)
+    _known_names_cache.update({'mtime': mtime, 'map': mapping})
+    return mapping
+
+
 def fetch_streams(force: bool = False) -> dict:
     """Единый индекс всех известных потоков: в плейлисте, вне его, мёртвые, исключённые."""
     with _streams_lock:
@@ -1772,10 +1807,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 excluded_keys = {
                     canonical_key(str(name)) for name in settings.get('exclude_channels', [])
                 }
-                merge_targets = {
-                    canonical_key(str(target))
-                    for target in (settings.get('name_overrides') or {}).values()
-                }
+                merge_sources: dict[str, list[str]] = {}
+                for src_key, target in (settings.get('name_overrides') or {}).items():
+                    merge_sources.setdefault(canonical_key(str(target)), []).append(str(src_key))
+                name_by_key = known_name_map()
 
                 def channel_marks(entry: dict) -> list[str]:
                     marks = []
@@ -1788,8 +1823,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                         marks.append('первым поток')
                     if key in logo_keys:
                         marks.append('логотип')
-                    if key in merge_targets:
-                        marks.append('слияние')
+                    if key in merge_sources:
+                        labels = [name_by_key.get(src) or prettify_key(src) for src in merge_sources[key]]
+                        marks.append('слияние: ' + ', '.join(labels))
                     return marks
                 grouped: dict[str, dict] = {}
                 for channel in cached['channels']:

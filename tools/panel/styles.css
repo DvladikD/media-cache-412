@@ -396,6 +396,9 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     background: var(--surface-3);
     color: var(--accent);
     white-space: nowrap;
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .manual-mark.stage-saved {
     border-color: rgba(180, 140, 232, 0.5);
