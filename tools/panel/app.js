@@ -417,6 +417,12 @@ function renderOverview() {
         o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     exportCategory.value = exportCurrent;
 
+    const bulkCategory = $('bulk-category');
+    const bulkCurrent = bulkCategory.value;
+    bulkCategory.innerHTML = '<option value="">Категория…</option>' +
+        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    bulkCategory.value = bulkCurrent;
+
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
         `<li><code>${escapeHtml(p)}</code>
             <button class="small danger-ghost" data-tip="Снять блокировку с этого источника" onclick="unblockUrl('${jsArg(p)}')">×</button>
@@ -2283,6 +2289,18 @@ function bind() {
         if (await confirmAction(`Исключить ${state.selected.size} каналов?`, true)) {
             act('exclude', { names: [...state.selected] });
         }
+    });
+    $('bulk-category-btn').addEventListener('click', async () => {
+        if (!state.selected.size) return toast('Ничего не выбрано', 'error');
+        const group = $('bulk-category').value;
+        if (!group) return toast('Выберите категорию', 'error');
+        if (!await confirmAction(`Сменить категорию ${state.selected.size} каналов на «${group}»?`)) return;
+        const names = [...state.selected];
+        names.forEach((name) => act('category', { name, group }));
+        state.selected.clear();
+        $('bulk-category').value = '';
+        renderChannels(state.channelsTotal ?? state.channels.length);
+        toast(`Категория «${group}» добавлена в черновик (${names.length})`, 'info');
     });
     $('bulk-clear').addEventListener('click', () => {
         state.selected.clear();
