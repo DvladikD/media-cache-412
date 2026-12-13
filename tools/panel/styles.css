@@ -768,28 +768,32 @@ details.only-included .compare-cell:not(.included) { display: none; }
 /* ── Channel list ──────────────────────────────────────── */
 .channel-list { display: flex; flex-direction: column; }
 
-.category-block { margin-bottom: var(--sp-5); }
+.category-block { margin-bottom: 20px; }
 .category-block:last-child { margin-bottom: 0; }
 .category-head {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: 6px 2px;
+    padding: 8px 4px 7px;
     background: var(--bg);
     border-bottom: 1px solid var(--border-soft);
     color: var(--muted);
     font-size: var(--fs-1);
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
 }
+.category-head .category-name { color: var(--text-dim); }
 .category-head .chip {
-    height: 16px;
-    padding: 0 5px;
-    background: transparent;
-    border-color: var(--border);
-    color: var(--muted-2);
-    font-size: 10px;
+    height: 18px;
+    padding: 0 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     letter-spacing: 0;
 }
 .category-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -826,17 +830,29 @@ details.channel-row {
 details.channel-row > summary {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
     min-height: 44px;
-    padding: 8px 10px 8px 4px;
+    padding: 7px 10px 7px 6px;
     border-radius: var(--r);
     list-style: none;
     cursor: pointer;
     font-size: 14px;
+    transition: background 0.12s;
 }
 details.channel-row > summary::-webkit-details-marker { display: none; }
-details.channel-row > summary:hover { background: var(--surface); }
-details.channel-row[open] > summary { background: var(--surface); }
+details.channel-row > summary:hover { background: var(--surface-2); }
+details.channel-row[open] > summary {
+    background: var(--surface);
+    box-shadow: inset 3px 0 0 var(--border-soft);
+}
+/* Отмеченная чекбоксом строка — лёгкий акцентный оттенок и планка слева. */
+details.channel-row:has(> summary .channel-select:checked) > summary {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+details.channel-row:has(> summary .channel-select:checked) > summary:hover {
+    background: rgba(111, 155, 255, 0.19);
+}
 
 .chevron {
     display: inline-flex;
@@ -859,6 +875,8 @@ details.channel-row[open] > summary { background: var(--surface); }
     stroke-linejoin: round;
 }
 details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted); }
+details.channel-row > summary:hover .chevron,
+details.stream-group > summary:hover .chevron { color: var(--muted); }
 
 .channel-logo-slot {
     display: flex;
@@ -868,21 +886,32 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
     width: 34px;
     height: 34px;
     overflow: hidden;
-    border-radius: 6px;
-    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    background: linear-gradient(180deg, var(--surface-2), var(--surface));
 }
-.channel-logo-slot:empty { background: var(--surface-2); opacity: 0.6; }
+/* Пустой слот — аккуратная плитка с точкой-заглушкой, а не «дыра». */
+.channel-logo-slot:empty::after {
+    content: "";
+    width: 34%;
+    height: 34%;
+    border-radius: 50%;
+    background: var(--border);
+}
 .channel-logo {
     display: block;
     width: 100%;
     height: 100%;
+    padding: 4px;
     object-fit: contain;
 }
 
 .channel-name {
     min-width: 0;
     overflow: hidden;
-    font-weight: 500;
+    color: var(--text);
+    font-weight: 600;
+    letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -915,34 +944,61 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
 details.channel-row > summary .row-actions { min-width: 122px; justify-content: flex-end; gap: 4px; }
 details.stream-group > summary .row-actions { min-width: 96px; justify-content: flex-end; gap: 4px; }
 
-.channel-select, .stream-select {
+/* Круглые чекбоксы. Галочка — SVG-фоном на самом элементе: ::after занят
+   подсказкой data-tip, а раньше их стили смешивались (подсказка крутилась). */
+.channel-select, .stream-select, .group-included-toggle,
+.bulk-bar input[type="checkbox"], #stream-grouped {
     appearance: none;
     -webkit-appearance: none;
     flex: 0 0 20px;
     width: 20px;
     height: 20px;
     margin: 0;
+    padding: 0;
     border-radius: 50%;
-    border: 1.5px solid var(--border);
-    background: var(--surface-2);
+    border: 1.5px solid #333f55;
+    background-color: var(--surface-2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     cursor: pointer;
-    position: relative;
-    transition: background 0.12s, border-color 0.12s;
+    transition: border-color 0.12s, background-color 0.12s, box-shadow 0.12s, opacity 0.12s;
 }
-.channel-select:hover, .stream-select:hover { border-color: var(--accent); }
-.channel-select:checked, .stream-select:checked { background: var(--accent); border-color: var(--accent); }
-.channel-select:checked::after, .stream-select:checked::after {
-    content: "";
-    position: absolute;
-    left: 6px;
-    top: 3px;
-    width: 5px;
-    height: 10px;
-    border: solid #fff;
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
+.channel-select:hover, .stream-select:hover, .group-included-toggle:hover,
+.bulk-bar input[type="checkbox"]:hover, #stream-grouped:hover {
+    border-color: var(--accent);
+    background-color: var(--surface-3);
 }
-.channel-row .channel-select { opacity: 0.4; transition: opacity 0.12s; }
+.channel-select:checked, .stream-select:checked, .group-included-toggle:checked,
+.bulk-bar input[type="checkbox"]:checked, #stream-grouped:checked {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1.4 5.4 4.5 8.3 10.6 1.7' fill='none' stroke='%23ffffff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 58% 58%;
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.bulk-bar input[type="checkbox"]:indeterminate, #stream-grouped:indeterminate {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M2 5h8' fill='none' stroke='%23ffffff' stroke-width='2.3' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 58% 58%;
+}
+.channel-select:focus-visible, .stream-select:focus-visible, .group-included-toggle:focus-visible,
+.bulk-bar input[type="checkbox"]:focus-visible, #stream-grouped:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4.5px var(--accent);
+}
+.channel-select:disabled, .stream-select:disabled { opacity: 0.35; cursor: not-allowed; }
+/* Вспомогательные круглые чекбоксы (плашка, фильтры групп, тулбар) — поменьше. */
+.bulk-bar input[type="checkbox"], .group-included-toggle, #stream-grouped {
+    flex-basis: 16px;
+    width: 16px;
+    height: 16px;
+}
+.channel-row .channel-select { opacity: 0.65; }
 .channel-row summary:hover .channel-select,
 .channel-row summary:focus-within .channel-select,
 .channel-select:checked { opacity: 1; }
@@ -952,20 +1008,40 @@ details.stream-group > summary .row-actions { min-width: 96px; justify-content: 
     height: 30px;
     padding: 0;
     justify-content: center;
+    flex: 0 0 auto;
     border-color: transparent;
     background: transparent;
     color: var(--muted);
-    border-radius: var(--r-sm);
+    border-radius: 8px;
+    transition: background 0.12s, color 0.12s, opacity 0.12s;
 }
 .icon-btn:hover { background: var(--surface-3); border-color: transparent; color: var(--text); }
-.icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.icon-btn svg {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
 .icon-btn:disabled { opacity: 0.3; }
 
+/* Кнопки строки проявляются при наведении, место под них уже зарезервировано
+   (.row-actions min-width) — текст при этом не сдвигается. */
 @media (hover: hover) {
-    details.channel-row > summary .row-actions > :not(.manual-mark):not(.draft-chip) { opacity: 0; transition: opacity 0.12s; }
+    details.channel-row > summary .row-actions > :not(.manual-mark):not(.draft-chip) {
+        opacity: 0;
+        transform: translateX(3px);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+    }
     details.channel-row > summary:hover .row-actions > :not(.manual-mark):not(.draft-chip),
     details.channel-row > summary:focus-within .row-actions > :not(.manual-mark):not(.draft-chip),
-    details.channel-row[open] > summary .row-actions > :not(.manual-mark):not(.draft-chip) { opacity: 1; }
+    details.channel-row[open] > summary .row-actions > :not(.manual-mark):not(.draft-chip) {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 /* Pop-up menu */
@@ -1001,9 +1077,10 @@ details.stream-group > summary .row-actions { min-width: 96px; justify-content: 
 /* Group body */
 .group-body { padding: 2px 0 var(--sp-2); }
 .channel-row .group-body, .stream-group .group-body {
-    margin: 0 var(--sp-2) var(--sp-2) 24px;
-    padding: 2px 0 var(--sp-2) var(--sp-3);
-    border-left: 1px solid var(--border-soft);
+    margin: 0 var(--sp-3) var(--sp-3) 28px;
+    padding: 4px 4px var(--sp-2) var(--sp-4);
+    border-left: 1px solid var(--border);
+    background: rgba(13, 17, 23, 0.5);
 }
 
 /* ── Stream groups & rows ─────────────────────────────── */
@@ -1014,21 +1091,27 @@ details.stream-group {
 details.stream-group > summary {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
     min-height: 46px;
     padding: 9px 10px;
     border-radius: var(--r);
     list-style: none;
     cursor: pointer;
+    transition: background 0.12s;
 }
 details.stream-group > summary::-webkit-details-marker { display: none; }
-details.stream-group > summary:hover { background: var(--surface); }
-details.stream-group[open] > summary { background: var(--surface); }
+details.stream-group > summary:hover { background: var(--surface-2); }
+details.stream-group[open] > summary {
+    background: var(--surface);
+    box-shadow: inset 3px 0 0 var(--border-soft);
+}
 .group-name {
     min-width: 0;
     overflow: hidden;
+    color: var(--text);
     font-size: 15px;
     font-weight: 600;
+    letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -1043,31 +1126,53 @@ details.stream-group[open] > summary { background: var(--surface); }
     font-size: var(--fs-2);
 }
 .stream-row:hover { background: var(--surface-2); }
+/* Отмеченный поток — в том же акценте, что и отмеченный канал. */
+.stream-row:has(> .stream-select:checked) {
+    background: rgba(111, 155, 255, 0.07);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+.stream-row:has(> .stream-select:checked):hover { background: rgba(111, 155, 255, 0.12); }
+/* Три размера списка: геометрия строк, логотипа, кнопок и круглых чекбоксов
+   (16 / 20 / 22px). Галочка масштабируется сама (SVG-фон в процентах). */
 body[data-list-size="compact"] { --fs-1: 10.5px; --fs-2: 11.5px; }
-body[data-list-size="compact"] details.channel-row > summary { min-height: 28px; padding: 2px 6px 2px 2px; font-size: 11.5px; }
-body[data-list-size="compact"] details.stream-group > summary { min-height: 30px; padding: 3px 6px; }
+body[data-list-size="compact"] .category-block { margin-bottom: var(--sp-4); }
+body[data-list-size="compact"] details.channel-row > summary { min-height: 28px; padding: 2px 6px 2px 2px; gap: 6px; font-size: 11.5px; }
+body[data-list-size="compact"] details.stream-group > summary { min-height: 30px; padding: 3px 6px; gap: 6px; }
 body[data-list-size="compact"] .group-name { font-size: 12px; }
 body[data-list-size="compact"] .stream-row { padding: 3px 4px; }
-body[data-list-size="compact"] .category-head { padding: 4px 2px; }
-body[data-list-size="compact"] .channel-logo-slot { flex-basis: 18px; width: 18px; height: 18px; }
-body[data-list-size="compact"] .icon-btn { width: 20px; height: 20px; }
+body[data-list-size="compact"] .category-head { padding: 5px 2px 4px; }
+body[data-list-size="compact"] .channel-logo-slot { flex-basis: 18px; width: 18px; height: 18px; border-radius: 5px; }
+body[data-list-size="compact"] .channel-logo { padding: 2px; }
+body[data-list-size="compact"] .group-meta { font-size: 10.5px; }
+body[data-list-size="compact"] .chevron { flex-basis: 16px; width: 16px; height: 16px; }
+body[data-list-size="compact"] .chevron svg { width: 13px; height: 13px; }
+body[data-list-size="compact"] .icon-btn { width: 20px; height: 20px; border-radius: 6px; }
 body[data-list-size="compact"] .icon-btn svg { width: 12px; height: 12px; }
+body[data-list-size="compact"] .stream-actions .icon-btn { width: 18px; height: 18px; }
+body[data-list-size="compact"] .stream-actions .icon-btn svg { width: 11px; height: 11px; }
 body[data-list-size="compact"] .channel-select, body[data-list-size="compact"] .stream-select { flex-basis: 16px; width: 16px; height: 16px; }
-body[data-list-size="compact"] .channel-select:checked::after, body[data-list-size="compact"] .stream-select:checked::after { left: 5px; top: 2px; width: 4px; height: 8px; }
 body[data-list-size="compact"] details.channel-row > summary .row-actions,
-body[data-list-size="compact"] details.stream-group > summary .row-actions { min-width: 0; }
+body[data-list-size="compact"] details.stream-group > summary .row-actions { min-width: 72px; }
 body[data-list-size="large"] { --fs-1: 14px; --fs-2: 16px; }
-body[data-list-size="large"] details.channel-row > summary { min-height: 56px; padding: 12px 12px 12px 6px; font-size: 16px; }
-body[data-list-size="large"] details.stream-group > summary { min-height: 58px; padding: 12px 10px; }
+body[data-list-size="large"] .category-block { margin-bottom: 24px; }
+body[data-list-size="large"] details.channel-row > summary { min-height: 56px; padding: 12px 12px 12px 6px; gap: 10px; font-size: 16px; }
+body[data-list-size="large"] details.stream-group > summary { min-height: 58px; padding: 12px 10px; gap: 10px; }
 body[data-list-size="large"] .group-name { font-size: 17px; }
 body[data-list-size="large"] .stream-row { padding: 12px 8px; }
 body[data-list-size="large"] .category-head { padding: 13px 2px; }
-body[data-list-size="large"] .channel-logo-slot { flex-basis: 44px; width: 44px; height: 44px; }
+body[data-list-size="large"] .channel-logo-slot { flex-basis: 44px; width: 44px; height: 44px; border-radius: 10px; }
+body[data-list-size="large"] .channel-logo { padding: 5px; }
+body[data-list-size="large"] .group-meta { font-size: 12.5px; }
+body[data-list-size="large"] .stream-url { font-size: 12px; }
 body[data-list-size="large"] .icon-btn { width: 34px; height: 34px; }
 body[data-list-size="large"] .icon-btn svg { width: 19px; height: 19px; }
+body[data-list-size="large"] .stream-actions .icon-btn { width: 28px; height: 28px; }
+body[data-list-size="large"] .stream-actions .icon-btn svg { width: 16px; height: 16px; }
 body[data-list-size="large"] .chevron { flex-basis: 20px; width: 20px; height: 20px; }
 body[data-list-size="large"] .chevron svg { width: 19px; height: 19px; }
 body[data-list-size="large"] .channel-select, body[data-list-size="large"] .stream-select { flex-basis: 22px; width: 22px; height: 22px; }
+body[data-list-size="large"] details.channel-row > summary .row-actions { min-width: 138px; }
+body[data-list-size="large"] details.stream-group > summary .row-actions { min-width: 118px; }
 .group-body .stream-row:first-child { border-top: none; }
 .stream-body { display: flex; flex-direction: column; flex: 1; gap: 2px; min-width: 0; }
 .stream-line {
@@ -1224,28 +1329,41 @@ body[data-list-size="large"] .channel-select, body[data-list-size="large"] .stre
     width: auto;
     max-width: 980px;
     margin: 0;
-    padding: var(--sp-2) 10px;
-    background: var(--surface-2);
+    padding: 10px 12px;
+    background: rgba(23, 28, 37, 0.94);
+    backdrop-filter: blur(6px);
     border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+    border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
     font-size: var(--fs-2);
+    animation: bulk-in 0.18s ease-out;
+}
+@keyframes bulk-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
 }
 .bulk-bar label {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
     color: var(--text-dim);
+    font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
 }
 .bulk-bar #selected-count,
 .bulk-bar #stream-selected-count {
-    color: var(--muted);
+    padding: 2px 9px;
+    background: var(--surface-3);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-.bulk-bar button { height: 24px; font-size: 11.5px; }
+.bulk-bar button { height: 26px; font-size: 12px; }
+.bulk-bar select { height: 26px; font-size: 12px; }
 .bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude { margin-left: auto; }
 
 /* ── Tooltips ─────────────────────────────────────────── */
@@ -1254,34 +1372,70 @@ body[data-list-size="large"] .channel-select, body[data-list-size="large"] .stre
 [data-tip]:focus-visible::after {
     content: attr(data-tip);
     position: absolute;
-    top: calc(100% + 6px);
+    top: calc(100% + 7px);
     left: 0;
-    z-index: 200;
+    z-index: 300;
     width: max-content;
-    max-width: 280px;
-    padding: 5px 8px;
-    background: #1b222d;
-    border: 1px solid var(--border);
-    border-radius: var(--r-sm);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+    max-width: min(280px, calc(100vw - 28px));
+    padding: 6px 9px;
+    background: #1c2431;
+    border: 1px solid #2e3a4e;
+    border-radius: var(--r);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
     color: var(--text);
     font-size: 11px;
     font-weight: 400;
-    line-height: 1.35;
+    line-height: 1.4;
     white-space: normal;
+    overflow-wrap: anywhere;
     pointer-events: none;
+    transform: none;
+    /* Появление с паузой: случайный проход мыши не вспыхивает подсказкой. */
+    animation: tip-in 0.14s ease 0.3s both;
+}
+[data-tip]:focus-visible::after { animation-delay: 0s; }
+@keyframes tip-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 /* Вложенные подсказки: показываем только самую внутреннюю, иначе тексты налезают друг на друга. */
 [data-tip]:has([data-tip]:hover)::after { content: none; }
+/* Правый край экрана: подсказка растёт влево от элемента, а не за край. */
 .top-actions [data-tip]:hover::after,
 .toolbar-row [data-tip]:hover::after,
+.top-actions [data-tip]:focus-visible::after,
+.toolbar-row [data-tip]:focus-visible::after,
 .filters [data-tip]:hover::after,
+.filters [data-tip]:focus-visible::after,
 .summary-actions [data-tip]:hover::after,
+.summary-actions [data-tip]:focus-visible::after,
 .row-actions [data-tip]:hover::after,
+.row-actions [data-tip]:focus-visible::after,
 .stream-actions [data-tip]:hover::after,
+.stream-actions [data-tip]:focus-visible::after,
 .compare-head [data-tip]:hover::after,
+.compare-head [data-tip]:focus-visible::after,
+.compare-head-actions [data-tip]:hover::after,
+.compare-head-actions [data-tip]:focus-visible::after,
 .compare-meta [data-tip]:hover::after,
-.bulk-bar [data-tip]:hover::after { right: 0; left: auto; }
+.compare-meta [data-tip]:focus-visible::after,
+.bulk-bar [data-tip]:hover::after,
+.bulk-bar [data-tip]:focus-visible::after { right: 0; left: auto; }
+/* Чекбоксы: подсказка сверху. Слева у канала — от левого края, чтобы не уехать
+   за экран; у потока (середина строки) — по центру чекбокса. */
+.channel-select[data-tip]:hover::after,
+.channel-select[data-tip]:focus-visible::after {
+    top: auto;
+    bottom: calc(100% + 8px);
+    left: -6px;
+}
+.stream-select[data-tip]:hover::after,
+.stream-select[data-tip]:focus-visible::after {
+    top: auto;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+}
 
 /* ── Modal dialogs ─────────────────────────────────────── */
 .modal-overlay {
