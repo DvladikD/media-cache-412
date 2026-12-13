@@ -39,10 +39,10 @@
     --r-sm: 5px;
     --r: 7px;
     --r-lg: 10px;
-    --fs-1: 11px;
-    --fs-2: 12px;
-    --fs-3: 13px;
-    --fs-4: 15px;
+    --fs-1: 12px;
+    --fs-2: 13px;
+    --fs-3: 14px;
+    --fs-4: 16px;
 
     /* Layout */
     --sidebar-w: 208px;
@@ -827,11 +827,12 @@ details.channel-row > summary {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    min-height: 36px;
-    padding: 5px 6px 5px 2px;
+    min-height: 44px;
+    padding: 8px 10px 8px 4px;
     border-radius: var(--r);
     list-style: none;
     cursor: pointer;
+    font-size: 14px;
 }
 details.channel-row > summary::-webkit-details-marker { display: none; }
 details.channel-row > summary:hover { background: var(--surface); }
@@ -841,16 +842,16 @@ details.channel-row[open] > summary { background: var(--surface); }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 14px;
-    width: 14px;
-    height: 14px;
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
     color: var(--muted-2);
     transition: transform 0.15s ease, color 0.15s;
     transform-origin: 50% 50%;
 }
 .chevron svg {
-    width: 14px;
-    height: 14px;
+    width: 17px;
+    height: 17px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.7;
@@ -863,11 +864,11 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: 6px;
     background: var(--surface-2);
 }
 .channel-logo-slot:empty { background: var(--surface-2); opacity: 0.6; }
@@ -910,11 +911,14 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
 }
 .row-actions { margin-left: auto; }
 .summary-actions { margin-left: auto; }
+/* Кнопкам в строках всегда зарезервировано место — название не налезает на них. */
+details.channel-row > summary .row-actions { min-width: 122px; justify-content: flex-end; gap: 4px; }
+details.stream-group > summary .row-actions { min-width: 96px; justify-content: flex-end; gap: 4px; }
 
 .channel-select, .stream-select {
-    flex: 0 0 13px;
-    width: 13px;
-    height: 13px;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
     margin: 0;
     cursor: pointer;
 }
@@ -924,8 +928,8 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
 .channel-select:checked { opacity: 1; }
 
 .icon-btn {
-    width: 24px;
-    height: 24px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     justify-content: center;
     border-color: transparent;
@@ -934,7 +938,7 @@ details[open] > summary .chevron { transform: rotate(90deg); color: var(--muted)
     border-radius: var(--r-sm);
 }
 .icon-btn:hover { background: var(--surface-3); border-color: transparent; color: var(--text); }
-.icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .icon-btn:disabled { opacity: 0.3; }
 
 @media (hover: hover) {
@@ -991,8 +995,8 @@ details.stream-group > summary {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    min-height: 38px;
-    padding: 6px;
+    min-height: 46px;
+    padding: 9px 10px;
     border-radius: var(--r);
     list-style: none;
     cursor: pointer;
@@ -1003,7 +1007,7 @@ details.stream-group[open] > summary { background: var(--surface); }
 .group-name {
     min-width: 0;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1014,7 +1018,7 @@ details.stream-group[open] > summary { background: var(--surface); }
     display: flex;
     align-items: flex-start;
     gap: var(--sp-2);
-    padding: 5px 4px;
+    padding: 8px 6px;
     border-top: 1px solid var(--border-soft);
     font-size: var(--fs-2);
 }
@@ -1025,12 +1029,23 @@ body[data-list-size="compact"] details.stream-group > summary { min-height: 30px
 body[data-list-size="compact"] .group-name { font-size: 12px; }
 body[data-list-size="compact"] .stream-row { padding: 3px 4px; }
 body[data-list-size="compact"] .category-head { padding: 4px 2px; }
-body[data-list-size="large"] { --fs-1: 13px; --fs-2: 14.5px; }
-body[data-list-size="large"] details.channel-row > summary { min-height: 46px; padding: 9px 8px 9px 2px; font-size: 14px; }
-body[data-list-size="large"] details.stream-group > summary { min-height: 48px; padding: 10px 8px; }
-body[data-list-size="large"] .group-name { font-size: 15px; }
-body[data-list-size="large"] .stream-row { padding: 9px 6px; }
-body[data-list-size="large"] .category-head { padding: 10px 2px; }
+body[data-list-size="compact"] .channel-logo-slot { flex-basis: 18px; width: 18px; height: 18px; }
+body[data-list-size="compact"] .icon-btn { width: 20px; height: 20px; }
+body[data-list-size="compact"] .icon-btn svg { width: 12px; height: 12px; }
+body[data-list-size="compact"] details.channel-row > summary .row-actions,
+body[data-list-size="compact"] details.stream-group > summary .row-actions { min-width: 0; }
+body[data-list-size="large"] { --fs-1: 14px; --fs-2: 16px; }
+body[data-list-size="large"] details.channel-row > summary { min-height: 56px; padding: 12px 12px 12px 6px; font-size: 16px; }
+body[data-list-size="large"] details.stream-group > summary { min-height: 58px; padding: 12px 10px; }
+body[data-list-size="large"] .group-name { font-size: 17px; }
+body[data-list-size="large"] .stream-row { padding: 12px 8px; }
+body[data-list-size="large"] .category-head { padding: 13px 2px; }
+body[data-list-size="large"] .channel-logo-slot { flex-basis: 44px; width: 44px; height: 44px; }
+body[data-list-size="large"] .icon-btn { width: 34px; height: 34px; }
+body[data-list-size="large"] .icon-btn svg { width: 19px; height: 19px; }
+body[data-list-size="large"] .chevron { flex-basis: 20px; width: 20px; height: 20px; }
+body[data-list-size="large"] .chevron svg { width: 19px; height: 19px; }
+body[data-list-size="large"] .channel-select, body[data-list-size="large"] .stream-select { flex-basis: 18px; width: 18px; height: 18px; }
 .group-body .stream-row:first-child { border-top: none; }
 .stream-body { display: flex; flex-direction: column; flex: 1; gap: 2px; min-width: 0; }
 .stream-line {
