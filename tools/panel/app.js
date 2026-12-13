@@ -168,11 +168,12 @@ function paintDraftMarks() {
             chip.className = 'draft-chip';
             chip.textContent = '✎ не сохранено';
             chip.title = 'Этого канала или потока касается несохранённое действие в черновике';
-            const nameEl = summary.querySelector('.channel-name, .group-name');
-            if (nameEl) {
-                nameEl.before(chip);
+            chip.style.marginLeft = 'auto';
+            const actions = summary.querySelector('.row-actions, .summary-actions');
+            if (actions) {
+                summary.insertBefore(chip, actions);
             } else {
-                summary.prepend(chip);
+                summary.appendChild(chip);
             }
         }
     };
@@ -202,7 +203,7 @@ function streamManualMarks(stream) {
     return marks;
 }
 
-function manualChip(marks) {
+function manualChip(marks, extraClass = '') {
     if (!marks || !marks.length) return '';
     const pending = Boolean(state.overview?.pending
         && ((state.overview.pending.count ?? state.overview.pending.actions?.length ?? 0) > 0));
@@ -210,7 +211,7 @@ function manualChip(marks) {
     const stageTip = pending
         ? 'Сохранено вручную, ещё не опубликовано'
         : 'Настроено вручную и сохранено в настройках';
-    return `<span class="chip manual-mark ${stageClass}" data-tip="${stageTip}: ${escapeAttr(marks.join(', '))}">✎ ${escapeHtml(marks.join(' · '))}</span>`;
+    return `<span class="chip manual-mark ${stageClass} ${extraClass}" data-tip="${stageTip}: ${escapeAttr(marks.join(', '))}">✎ ${escapeHtml(marks.join(' · '))}</span>`;
 }
 
 function renderDraftList() {
@@ -846,10 +847,10 @@ function renderChannelGroup(channel, index) {
         : '';
     return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
         <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
-            ${manualChip(channel.marks || [])}
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
+            ${manualChip(channel.marks || [], 'summary-mark')}
             ${channelActions(channel, gid)}
         </summary>
         <div class="compare-slot"></div>
@@ -1127,10 +1128,11 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const groupMarks = [...new Set(group.streams.flatMap((stream) => streamManualMarks(stream)))];
-    const head = `${manualChip(groupMarks)}<span class="group-name">${escapeHtml(group.name)}</span>
+    const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${epgSpan(groupEpg, group.name)}
         ${hint}
-        ${groupMeta(group)}`;
+        ${groupMeta(group)}
+        ${manualChip(groupMarks, 'summary-mark')}`;
     return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}">
         <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
         <div class="compare-slot"></div>
@@ -1154,7 +1156,6 @@ function renderStreamRow(stream, fallbackName = '') {
         <div class="stream-body">
             <div class="stream-line">
                 ${stream.customName ? `<span class="pill warn-pill" data-tip="Своё имя этого потока">→ ${escapeHtml(stream.customName)}</span>` : ''}
-                ${manualChip(streamManualMarks(stream))}
                 ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
                 ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
@@ -1165,6 +1166,7 @@ function renderStreamRow(stream, fallbackName = '') {
             <div class="url-line">
                 <code class="stream-url" title="${escapeAttr(stream.url)}">${escapeHtml(stream.url)}</code>
                 <div class="stream-actions">
+                    ${manualChip(streamManualMarks(stream))}
                     ${iconButton('Скопировать URL', ICON_COPY, `copyUrl('${jsArg(stream.url)}')`)}
                     <button class="icon-btn" type="button" ${vlcAvailable ? 'data-tip="Открыть поток в VLC"' : 'disabled data-tip="VLC не найден"'} onclick="openVlc('${jsArg(stream.url)}')">${ICON_PLAY}</button>
                     ${iconButton('В начало списка', ICON_UP, 'moveStreamTop(this)')}

@@ -402,6 +402,7 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     background: rgba(180, 140, 232, 0.12);
     color: #c9a6f2;
 }
+.summary-mark { margin-left: auto; }
 details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
 .stream-row.draft-touched,
 .compare-cell.draft-touched { box-shadow: inset 3px 0 0 var(--warn); }
