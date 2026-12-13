@@ -1928,6 +1928,22 @@ function bindStreams() {
     });
 }
 
+async function pickNewCategory(select) {
+    const entered = (await promptAction('Новая категория:', '', 'Название новой категории', categorySuggestions()))?.trim();
+    if (!entered) {
+        select.value = '';
+        return '';
+    }
+    if (![...select.options].some((option) => option.value === entered)) {
+        const option = document.createElement('option');
+        option.value = entered;
+        option.textContent = entered;
+        select.appendChild(option);
+    }
+    select.value = entered;
+    return entered;
+}
+
 function includeChannel(name) {
     act('include', { name });
 }
@@ -2402,12 +2418,17 @@ function bind() {
             act('exclude', { names: [...state.selected] });
         }
     });
+    $('bulk-category').addEventListener('change', async () => {
+        if ($('bulk-category').value === '__new__') {
+            await pickNewCategory($('bulk-category'));
+        }
+    });
     $('bulk-category-btn').addEventListener('click', async () => {
         if (!state.selected.size) return toast('Ничего не выбрано', 'error');
         let group = $('bulk-category').value;
         if (!group) return toast('Выберите категорию', 'error');
         if (group === '__new__') {
-            group = (await promptAction('Новая категория:', '', 'Название новой категории', categorySuggestions()))?.trim() || '';
+            group = await pickNewCategory($('bulk-category'));
             if (!group) return;
         }
         if (!await confirmAction(`Сменить категорию ${state.selected.size} каналов на «${group}»?`)) return;
