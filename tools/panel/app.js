@@ -633,9 +633,9 @@ function renderSettings(o) {
 
 function paintLogoOverrides() {
     $('logo-override-list').innerHTML = Object.entries(state.settingsDraft.logoOverrides).map(([name, url]) => `
-        <div class="edit-row"><span><strong>${escapeHtml(name)}</strong> → <span class="url">${escapeHtml(url)}</span></span>
-        <button class="small danger-ghost" onclick="removeLogoOverride('${jsArg(name)}')">Удалить</button></div>`).join('')
-        || '<div class="muted">Переопределений нет</div>';
+        <div class="edit-row"><span><strong>${escapeHtml(name)}</strong> → <span class="url" title="${escapeAttr(url)}">${escapeHtml(url)}</span></span>
+        <button class="small danger-ghost" aria-label="Удалить логотип канала ${escapeAttr(name)}" onclick="removeLogoOverride('${jsArg(name)}')">Удалить</button></div>`).join('')
+        || '<div class="muted settings-empty">Переопределений нет</div>';
 }
 
 function removeLogoOverride(name) {
@@ -645,16 +645,16 @@ function removeLogoOverride(name) {
 
 function paintSchedule() {
     $('schedule-list').innerHTML = state.settingsDraft.schedule.map((time) => `
-        <div class="edit-row"><span>${escapeHtml(time)} МСК</span>
-        <button class="small danger-ghost" onclick="removeSchedule('${jsArg(time)}')">Удалить</button></div>`).join('')
-        || '<div class="muted">Пока нет времён</div>';
+        <div class="edit-row time-chip"><span>${escapeHtml(time)} МСК</span>
+        <button type="button" class="small danger-ghost time-chip-remove" aria-label="Удалить время ${escapeAttr(time)}" onclick="removeSchedule('${jsArg(time)}')">×</button></div>`).join('')
+        || '<div class="muted settings-empty">Пока нет времён</div>';
 }
 
 function paintEpgExtras() {
     $('epg-extra-list').innerHTML = state.settingsDraft.epgExtras.map((url) => `
-        <div class="edit-row"><span class="url">${escapeHtml(url)}</span>
+        <div class="edit-row"><span class="url" title="${escapeAttr(url)}">${escapeHtml(url)}</span>
         <button class="small danger-ghost" onclick="removeEpgExtra('${jsArg(url)}')">Удалить</button></div>`).join('')
-        || '<div class="muted">Дополнительных источников нет</div>';
+        || '<div class="muted settings-empty">Дополнительных источников нет</div>';
 }
 
 function removeSchedule(time) {

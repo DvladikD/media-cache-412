@@ -269,7 +269,7 @@
             </section>
 
             <section id="tab-settings" class="tab">
-                <div class="card">
+                <div class="card settings-memo">
                     <details>
                         <summary><strong>Как работает бот и где что править (памятка)</strong></summary>
                         <div class="bot-help">
@@ -281,68 +281,97 @@
                     </details>
                 </div>
 
-                <div class="card">
-                    <h2>Расписание обновлений</h2>
-                    <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
+                <div class="card settings-card">
+                    <div class="settings-head">
+                        <h2>Расписание обновлений</h2>
+                        <p class="muted">Времена в МСК (UTC+3). GitHub Actions может запускать с задержкой 5–30 минут.</p>
+                    </div>
                     <div id="schedule-list" class="edit-list"></div>
-                    <div class="filters">
-                        <span class="tip-host" data-tip="Время нового запуска по Москве"><input id="new-time" type="time" aria-label="Время нового запуска (МСК)"></span>
-                        <button id="add-time" class="secondary" data-tip="Добавить это время в расписание">Добавить время</button>
-                        <label class="muted inline-field" data-tip="Интервал обновления в плеере, в часах">refresh, ч:
+                    <div class="settings-field">
+                        <label class="settings-label" for="new-time">Время нового запуска (МСК)</label>
+                        <div class="filters settings-add-row">
+                            <span class="tip-host" data-tip="Время нового запуска по Москве"><input id="new-time" type="time" aria-label="Время нового запуска (МСК)"></span>
+                            <button id="add-time" class="secondary" data-tip="Добавить это время в расписание">Добавить время</button>
+                        </div>
+                    </div>
+                    <div class="settings-foot">
+                        <label class="muted inline-field settings-refresh" data-tip="Интервал обновления в плеере, в часах">refresh, ч:
                             <input id="refresh-hours" type="number" min="1" max="24">
                         </label>
                         <button id="save-schedule" class="primary" data-tip="Сохранить расписание и переписать cron">Сохранить расписание</button>
                     </div>
                 </div>
 
-                <div class="card">
-                    <h2>EPG</h2>
-                    <p class="muted">Телегид: источники, шапка плейлиста, сдвиг времени и использование имён.</p>
-                    <div class="filters">
-                        <span class="tip-host" data-tip="Основной источник телегида"><input id="epg-main" class="wide-input" aria-label="Основной URL EPG" placeholder="Основной URL EPG"></span>
+                <div class="card settings-card">
+                    <div class="settings-head">
+                        <h2>EPG</h2>
+                        <p class="muted">Телегид: источники, шапка плейлиста, сдвиг времени и использование имён.</p>
+                    </div>
+                    <div class="settings-field">
+                        <label class="settings-label" for="epg-main">Основной URL EPG</label>
+                        <div class="filters settings-add-row">
+                            <span class="tip-host" data-tip="Основной источник телегида"><input id="epg-main" class="wide-input" aria-label="Основной URL EPG" placeholder="Основной URL EPG"></span>
+                        </div>
                     </div>
                     <div id="epg-extra-list" class="edit-list"></div>
-                    <div class="filters">
-                        <span class="tip-host" data-tip="Запасной источник EPG"><input id="new-epg-extra" class="wide-input" aria-label="Дополнительный URL EPG" placeholder="Дополнительный URL"></span>
-                        <button id="add-epg-extra" class="secondary" data-tip="Добавить запасной источник">Добавить</button>
+                    <div class="settings-field">
+                        <label class="settings-label" for="new-epg-extra">Дополнительный URL EPG</label>
+                        <div class="filters settings-add-row">
+                            <span class="tip-host" data-tip="Запасной источник EPG"><input id="new-epg-extra" class="wide-input" aria-label="Дополнительный URL EPG" placeholder="Дополнительный URL"></span>
+                            <button id="add-epg-extra" class="secondary" data-tip="Добавить запасной источник">Добавить</button>
+                        </div>
                     </div>
-                    <div class="filters">
-                        <label class="inline-field" data-tip="Добавлять url-tvg в шапку плейлиста">
+                    <div class="settings-checks">
+                        <label class="inline-field settings-check" data-tip="Добавлять url-tvg в шапку плейлиста">
                             <input id="epg-in-header" type="checkbox"> ссылка EPG в шапке
                         </label>
-                        <label class="inline-field" data-tip="Сдвиг времени программ, в минутах">сдвиг:
+                        <label class="inline-field settings-offset" data-tip="Сдвиг времени программ, в минутах">сдвиг:
                             <input id="epg-offset" type="number" min="-720" max="720"> мин
                         </label>
-                        <label class="inline-field" data-tip="Сопоставлять каналы с EPG по именам и категориям">
+                        <label class="inline-field settings-check" data-tip="Сопоставлять каналы с EPG по именам и категориям">
                             <input id="epg-use-names" type="checkbox"> использовать для имён
                         </label>
+                    </div>
+                    <div class="settings-foot">
                         <button id="save-epg" class="primary" data-tip="Сохранить настройки EPG">Сохранить EPG</button>
                     </div>
                 </div>
 
-                <div class="card">
-                    <h2>Логотипы каналов</h2>
-                    <p class="muted">Какой логотип брать и показывать ли его в списке.</p>
+                <div class="card settings-card">
+                    <div class="settings-head">
+                        <h2>Логотипы каналов</h2>
+                        <p class="muted">Какой логотип брать и показывать ли его в списке.</p>
+                    </div>
                     <div class="radio-row">
                         <label data-tip="Логотип EPG, если он есть, иначе из плейлиста"><input type="radio" name="logo-source" value="auto"> Авто</label>
                         <label data-tip="Всегда логотип из EPG"><input type="radio" name="logo-source" value="epg"> Из EPG</label>
                         <label data-tip="Всегда логотип из источника"><input type="radio" name="logo-source" value="playlist"> Из плейлиста</label>
                     </div>
-                    <div class="filters">
-                        <label class="inline-field" data-tip="Публиковать tvg-logo">
+                    <div class="settings-checks">
+                        <label class="inline-field settings-check" data-tip="Публиковать tvg-logo">
                             <input id="logo-enabled" type="checkbox"> показывать логотипы
                         </label>
-                        <label class="inline-field" data-tip="Показывать логотип в этом списке каналов">
+                        <label class="inline-field settings-check" data-tip="Показывать логотип в этом списке каналов">
                             <input id="logo-preview" type="checkbox"> предпросмотр в списке
                         </label>
                     </div>
                     <div id="logo-override-list" class="edit-list"></div>
-                    <div class="filters">
-                        <span class="tip-host" data-tip="Имя канала"><input id="logo-override-name" aria-label="Канал для логотипа" placeholder="Канал…"></span>
-                        <span class="tip-host" data-tip="Прямая ссылка на картинку"><input id="logo-override-url" class="wide-input" aria-label="URL логотипа" placeholder="URL логотипа…"></span>
-                        <button id="add-logo-override" class="secondary" data-tip="Добавить или заменить логотип канала">Добавить</button>
+                    <div class="settings-field">
+                        <div class="settings-override-grid">
+                            <div class="settings-override-cell">
+                                <label class="settings-label" for="logo-override-name">Канал для логотипа</label>
+                                <span class="tip-host" data-tip="Имя канала"><input id="logo-override-name" aria-label="Канал для логотипа" placeholder="Канал…"></span>
+                            </div>
+                            <div class="settings-override-cell">
+                                <label class="settings-label" for="logo-override-url">URL логотипа</label>
+                                <span class="tip-host" data-tip="Прямая ссылка на картинку"><input id="logo-override-url" class="wide-input" aria-label="URL логотипа" placeholder="URL логотипа…"></span>
+                            </div>
+                            <button id="add-logo-override" class="secondary" data-tip="Добавить или заменить логотип канала">Добавить</button>
+                        </div>
                     </div>
-                    <button id="save-logos" class="primary" data-tip="Сохранить настройки логотипов">Сохранить логотипы</button>
+                    <div class="settings-foot">
+                        <button id="save-logos" class="primary" data-tip="Сохранить настройки логотипов">Сохранить логотипы</button>
+                    </div>
                 </div>
             </section>
 
