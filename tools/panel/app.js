@@ -168,10 +168,9 @@ function paintDraftMarks() {
             chip.className = 'draft-chip';
             chip.textContent = '✎ не сохранено';
             chip.title = 'Этого канала или потока касается несохранённое действие в черновике';
-            chip.style.marginLeft = 'auto';
             const actions = summary.querySelector('.row-actions, .summary-actions');
             if (actions) {
-                summary.insertBefore(chip, actions);
+                actions.prepend(chip);
             } else {
                 summary.appendChild(chip);
             }
@@ -811,6 +810,7 @@ async function logoOverride(name) {
 function channelActions(channel, gid) {
     const multi = channel.streams.length > 1;
     return `<span class="row-actions">
+        ${manualChip(channel.marks || [])}
         ${iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"')}
         ${multi ? iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`) : ''}
         ${channelMenu(channel)}
@@ -850,7 +850,6 @@ function renderChannelGroup(channel, index) {
             <span class="channel-name">${escapeHtml(channel.name)}</span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
-            ${manualChip(channel.marks || [], 'summary-mark')}
             ${channelActions(channel, gid)}
         </summary>
         <div class="compare-slot"></div>
@@ -1051,8 +1050,9 @@ function groupMeta(group) {
     return `<span class="group-meta">${items.join('')}</span>`;
 }
 
-function groupActions(groupName) {
+function groupActions(groupName, marks = []) {
     return `<span class="summary-actions">
+        ${manualChip(marks)}
         ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, 'probeGroup(event, this)')}
         ${menuButton([
@@ -1131,10 +1131,9 @@ function renderStreamGroup(group, index) {
     const head = `<span class="group-name">${escapeHtml(group.name)}</span>
         ${epgSpan(groupEpg, group.name)}
         ${hint}
-        ${groupMeta(group)}
-        ${manualChip(groupMarks, 'summary-mark')}`;
+        ${groupMeta(group)}`;
     return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}">
-        <summary>${CHEVRON}${head}${groupActions(group.name)}</summary>
+        <summary>${CHEVRON}${head}${groupActions(group.name, groupMarks)}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
     </details>`;
