@@ -55,6 +55,7 @@ LOCAL_ALIVE_PATH = STATE_DIR / 'local_alive.json'
 UI_DIR = Path(__file__).resolve().parent / 'panel'
 MAX_BACKUPS = 80
 PLAYLIST_CACHE_SECONDS = 300
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 STREAMS_CACHE_SECONDS = 300
 CACHE_DIR = STATE_DIR / 'cache'
 _cache_refreshing: set[str] = set()
@@ -870,7 +871,7 @@ def undo_last() -> str:
 def run_selftest() -> tuple[bool, str]:
     result = subprocess.run(
         [sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'selftest.py')],
-        cwd=ROOT, capture_output=True, text=True,
+        cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW,
         encoding='utf-8', errors='replace', timeout=120,
     )
     output = ((result.stdout or '') + (result.stderr or '')).strip().splitlines()[-1:] or ['']
@@ -1220,6 +1221,7 @@ def apply_action(body: dict) -> str:
 def git(args: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
         ['git', *args], cwd=ROOT, capture_output=True, text=True,
+        creationflags=NO_WINDOW,
         encoding='utf-8', errors='replace', timeout=120,
     )
 
@@ -1249,9 +1251,10 @@ def publish(message: str) -> str:
     if pull.returncode != 0:
         git(['rebase', '--abort'])
         raise ValueError(pull.stderr.strip() or 'pull --rebase не удался')
+    helper = Path(sys.executable).with_name('pythonw.exe')
     push = subprocess.run(
-        ['git', '-c', 'credential.helper=!python E:/tmp/gitcred.py', 'push', 'origin', 'HEAD:main'],
-        cwd=ROOT, capture_output=True, text=True,
+        ['git', '-c', f'credential.helper=!{helper} E:/tmp/gitcred.py', 'push', 'origin', 'HEAD:main'],
+        cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW,
         encoding='utf-8', errors='replace', timeout=180,
     )
     if push.returncode != 0:
@@ -1266,7 +1269,7 @@ def run_build(no_probe: bool = True) -> dict:
         command.append('--no-probe')
     started = time.time()
     result = subprocess.run(
-        command, cwd=ROOT, capture_output=True, text=True,
+        command, cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW,
         encoding='utf-8', errors='replace', timeout=3600,
     )
     output = ((result.stdout or '') + (result.stderr or '')).splitlines()
