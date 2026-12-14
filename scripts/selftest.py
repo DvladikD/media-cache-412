@@ -132,6 +132,10 @@ check('ручная категория важнее региона', build.assig
 check('транслит НТВ в слаг логотипа', 'ntv' in build.logo_slug_variants('НТВ'))
 check('транслит 2х2 в слаг логотипа', '2x2' in build.logo_slug_variants('2х2'))
 check('алиас Первый канал в слаг логотипа', 'channel-one' in build.logo_slug_variants('Первый канал'))
+check(
+    'иконка EPG достаётся из XML канала',
+    build.epg_icon_url('<channel id="x"><icon src="https://e/1.png"/></channel>') == 'https://e/1.png',
+)
 
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:

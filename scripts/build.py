@@ -558,6 +558,13 @@ def load_logo_pack(settings: dict) -> dict[str, str]:
                 ))))
             except Exception as folder_error:  # noqa: BLE001
                 log(f'Логотипы tv-logo ({folder}): {folder_error}')
+    def _pack_priority(path: str) -> int:
+        for rank, folder in enumerate(LOGO_PACK_FOLDERS):
+            if path.startswith(folder + '/'):
+                return rank
+        return len(LOGO_PACK_FOLDERS) if path.startswith('countries/') else len(LOGO_PACK_FOLDERS) + 1
+
+    paths.sort(key=lambda p: (_pack_priority(p), p))
     index: dict[str, str] = {}
     for path in paths:
         stem = path.rsplit('.', 1)[0].rsplit('/', 1)[-1].lower()
@@ -703,14 +710,20 @@ def parse_m3u(text: str, source: str) -> list[Channel]:
     return channels
 
 
+def epg_icon_url(channel_xml: str) -> str:
+    match = re.search(r'<icon[^>]+src="([^"]+)"', channel_xml or '')
+    return match.group(1) if match else ''
+
+
 def load_epg_channels(
     epg_path: Path,
-) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, str], dict[str, str]]:
+) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, str], dict[str, str], dict[str, str]]:
     """Читает только блок <channel> в начале XMLTV (до первого <programme>)."""
     by_id: dict[str, list[str]] = {}
     raw_by_id: dict[str, list[str]] = {}
     xml_by_id: dict[str, str] = {}
     tv_attrs: dict[str, str] = {}
+    icons_by_id: dict[str, str] = {}
 
     with gzip.open(epg_path, 'rb') as source:
         context = ET.iterparse(source, events=('start', 'end'))
@@ -733,10 +746,13 @@ def load_epg_channels(
                     by_id[channel_id] = names
                     raw_by_id[channel_id] = raw_names
                     xml_by_id[channel_id] = ET.tostring(element, encoding='unicode')
+                    icon = epg_icon_url(xml_by_id[channel_id])
+                    if icon:
+                        icons_by_id[channel_id] = icon
                 element.clear()
 
     log(f'EPG: прочитано {len(by_id)} каналов')
-    return by_id, raw_by_id, xml_by_id, tv_attrs
+    return by_id, raw_by_id, xml_by_id, tv_attrs, icons_by_id
 
 
 def load_epg_categories(epg_path: Path, settings: dict) -> dict[str, set[str]]:
@@ -1326,10 +1342,11 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
                 pack_url = logo_pack.get(variant, '')
                 if pack_url:
                     break
+        epg_icon = (settings.get('_epg_icons') or {}).get(channel.epg_id or '', '')
         if override:
             attrs.append(f'tvg-logo="{safe(override)}"')
-        elif settings.get('logo_enabled', True) and (pack_url or channel.logo):
-            attrs.append(f'tvg-logo="{safe(pack_url or channel.logo)}"')
+        elif settings.get('logo_enabled', True) and (pack_url or epg_icon or channel.logo):
+            attrs.append(f'tvg-logo="{safe(pack_url or epg_icon or channel.logo)}"')
         attrs.append(f'group-title="{safe(channel.category or "Прочее")}"')
         lines.append(f'#EXTINF:-1 {" ".join(attrs)},{name}')
         if channel.user_agent:
@@ -1564,7 +1581,8 @@ def main() -> int:
         nullcontext(args.epg_file.resolve()) if args.epg_file else _download_epg(settings)
     )
     with epg_context as epg_path:
-        by_id, raw_by_id, xml_by_id, tv_attrs = load_epg_channels(epg_path)
+        by_id, raw_by_id, xml_by_id, tv_attrs, icons_by_id = load_epg_channels(epg_path)
+        settings['_epg_icons'] = icons_by_id
         name_to_ids, _name_keys = build_name_index(by_id)
         token_index = build_token_index(name_to_ids)
         priority_names = {canonical_key(name) for name in settings.get('priority_channels', [])}
