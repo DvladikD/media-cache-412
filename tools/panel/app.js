@@ -2164,6 +2164,14 @@ function bindStreams() {
         if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
         if (await confirmAction(`Добавить в чёрный список ${state.streamSelected.size} URL?`, true)) {
             streamAct('exclude-url', { urls: [...state.streamSelected] });
+            state.streamSelected.clear();
+            document.querySelectorAll('#stream-list .stream-select').forEach((input) => { input.checked = false; });
+            $('stream-selected-count').textContent = '0 выбрано';
+            const streamSelectAll = $('stream-select-all');
+            if (streamSelectAll) {
+                streamSelectAll.checked = false;
+                streamSelectAll.indeterminate = false;
+            }
         }
     });
     $('stream-bulk-force').addEventListener('click', async () => {
@@ -2706,6 +2714,10 @@ function bind() {
         if (!state.selected.size) return toast('Ничего не выбрано', 'error');
         if (await confirmAction(`Добавить в чёрный список ${state.selected.size} каналов?`, true)) {
             act('exclude', { names: [...state.selected] });
+            state.selected.clear();
+            document.querySelectorAll('#channel-list .channel-select').forEach((input) => { input.checked = false; });
+            document.querySelectorAll('#channel-list .channel-row.is-selected').forEach((row) => row.classList.remove('is-selected'));
+            updateBulk();
         }
     });
     $('bulk-category').addEventListener('change', async () => {
