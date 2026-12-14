@@ -2118,10 +2118,31 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     transition: opacity 0.18s ease, transform 0.18s ease;
     animation: toast-in 0.16s ease-out;
 }
-.toast.exit { opacity: 0; transform: translateY(4px); }
+.toast.exit { opacity: 0; transform: translateX(-10px); }
 @keyframes toast-in {
-    from { opacity: 0; transform: translateY(4px); }
+    from { opacity: 0; transform: translateX(-10px); }
     to { opacity: 1; transform: none; }
+}
+
+/* Стек уведомлений слева внизу у списка: несколько тостов стопкой,
+   появление слева, клик по тосту закрывает его досрочно. */
+.toast-stack {
+    position: fixed;
+    left: calc(var(--sidebar-w) + var(--sp-4));
+    bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
+    z-index: 300;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: min(420px, calc(100vw - var(--sidebar-w) - 32px));
+    pointer-events: none;
+}
+.toast-stack .toast {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    pointer-events: auto;
+    cursor: pointer;
 }
 
 /* Превью категории: sticky-сдвиг раньше не учитывал плашки в шапке — с одной
@@ -2175,7 +2196,7 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     details.stream-group > summary .summary-actions { min-width: 92px; }
     /* Плашка массовых действий выше на планшете (2 ряда) — тост над ней,
        а конец страницы можно доскроллить из-под плашки. */
-    .toast { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+    .toast-stack { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); left: calc(var(--sidebar-w) + 12px); max-width: calc(100vw - var(--sidebar-w) - 24px); }
     main:has(.bulk-bar:not(.hidden)) { padding-bottom: 140px; }
 }
 
@@ -2204,7 +2225,7 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     .bulk-bar { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 8px; padding: 8px 10px; }
     .bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude { margin-left: 0; }
     /* Узкий экран: тост выше трёхрядной плашки; конец страницы — из-под неё. */
-    .toast { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+    .toast-stack { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
     main:has(.bulk-bar:not(.hidden)) { padding-bottom: 180px; }
     /* Строка потока на 320-360px: URL и чип отметок не должны выталкивать
        кнопки за край — действия переносятся на следующую строку в пределах url-line. */

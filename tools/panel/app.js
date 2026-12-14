@@ -32,11 +32,22 @@ async function api(path, options = {}) {
 }
 
 function toast(message, kind = 'info') {
-    const node = $('toast');
-    node.textContent = message;
+    const stack = $('toast-stack');
+    const node = document.createElement('div');
     node.className = `toast ${kind}`;
-    clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => node.classList.add('hidden'), 4000);
+    node.textContent = message;
+    node.title = 'Скрыть уведомление';
+    stack.appendChild(node);
+    while (stack.children.length > 4) stack.firstElementChild.remove();
+    let gone = false;
+    const dismiss = () => {
+        if (gone) return;
+        gone = true;
+        node.classList.add('exit');
+        setTimeout(() => node.remove(), 180);
+    };
+    node.addEventListener('click', dismiss, { once: true });
+    setTimeout(dismiss, 4000);
 }
 
 const ACTION_LABELS = {
