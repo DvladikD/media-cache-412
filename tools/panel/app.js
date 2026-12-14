@@ -62,6 +62,7 @@ const ACTION_LABELS = {
     'settings-update-epg': 'EPG', 'settings-update-logos': 'логотипы',
     'rename-stream': 'переименование потока',
     'add-stream': 'новый поток',
+    'candidate-add': 'новый кандидат', 'source-add': 'новый источник',
 };
 
 // Человеческие подписи причин отсева — fallback, если сервер прислал только код
@@ -171,6 +172,7 @@ function updateDraftBar() {
     renderDraftList();
     saveDraftToStorage();
     paintDraftMarks();
+    paintPlaylistDraftMarks();
 }
 
 function draftNameKey(value) {
@@ -549,11 +551,15 @@ function setupSourceSearchBody(ctx) {
                 <button id="source-search-probe-all" type="button" class="small secondary" data-tip="Проверить доступность всех найденных потоков (до 60)" disabled>Проверить все</button>
             </div>
             <div id="source-search-list" class="source-search-list"></div>
-            <button id="source-search-rejected" type="button" class="source-search-link" data-tip="Открыть отсечённые потоки этого канала на вкладке «Все потоки»">Показать все отсечённые потоки канала</button>
+            <div class="source-search-links">
+                <button id="source-search-rejected" type="button" class="source-search-link" data-tip="Открыть отсечённые потоки этого канала на вкладке «Все потоки»">Показать все отсечённые потоки канала</button>
+                <button id="source-search-playlists" type="button" class="source-search-link" data-tip="Открыть поиск новых плейлистов на вкладке «Источники»">Искать новые плейлисты с этим каналом</button>
+            </div>
             <p class="muted small source-search-note">Проверка показывает только доступность; финальную проверку сделает сборка плейлиста.</p>
         </div>`;
     $('source-search-probe-all')?.addEventListener('click', (event) => probeAllSourceCandidates(event.currentTarget));
     $('source-search-rejected')?.addEventListener('click', showRejectedStreamsForChannel);
+    $('source-search-playlists')?.addEventListener('click', showPlaylistSearchForChannel);
 }
 
 function sourceSearchListNode() {
@@ -759,6 +765,224 @@ function showRejectedStreamsForChannel() {
     $('stream-sort').value = 'name';
     saveStreamView();
     loadStreams();
+}
+
+// ── Поиск новых плейлистов (Источники) ───────────────────────────────────────
+let playlistSearchCtx = {
+    results: [],
+    seq: 0,
+    q: '',
+    tvgId: '',
+};
+
+function draftPlaylistType(url) {
+    if (!url) return '';
+    for (const item of state.draft) {
+        if ((item.type === 'candidate-add' || item.type === 'source-add')
+            && (item.payload || {}).url === url) return item.type;
+    }
+    return '';
+}
+
+function paintPlaylistDraftMarks() {
+    const box = $('playlist-search-results');
+    if (!box || !playlistSearchCtx.results.length) return;
+    renderPlaylistResults();
+}
+
+function resolvePlaylistTvgId(q) {
+    if (!q) return '';
+    const byName = (name, tvgId) => tvgId && sameChannelName(name, q) ? tvgId : '';
+    for (const channel of state.channels || []) {
+        const found = byName(channel.name, channel.tvgId || '');
+        if (found) return found;
+    }
+    for (const group of state.streamGroups || []) {
+        const found = byName(group.name, group.tvgId || '');
+        if (found) return found;
+    }
+    return '';
+}
+
+function playlistStatsText(item, q) {
+    if (item.total === null || item.total === undefined) return '';
+    const parts = [`Всего потоков: ${item.total}`];
+    if (String(q || '').trim() && item.matched !== null && item.matched !== undefined) {
+        parts.push(`по вашему каналу: ${item.matched}`);
+    }
+    if (item.fresh !== null && item.fresh !== undefined) parts.push(`новых: ${item.fresh}`);
+    if (item.relevant !== null && item.relevant !== undefined) parts.push(`релевантных: ${item.relevant}`);
+    return parts.join(' · ');
+}
+
+function playlistAliveText(item) {
+    const alive = item.aliveSample;
+    if (!alive || alive.tested === null || alive.tested === undefined) return '';
+    return `живых в выборке: ${alive.alive ?? 0}/${alive.tested}`;
+}
+
+function playlistSourceBadge(source) {
+    if (source === 'github-search') {
+        return '<span class="chip blue" data-tip="Найден поиском по GitHub">GitHub</span>';
+    }
+    if (source === 'iptv-org') {
+        return '<span class="chip" data-tip="Из каталога iptv-org">iptv-org</span>';
+    }
+    return source ? `<span class="chip">${escapeHtml(source)}</span>` : '';
+}
+
+function playlistRow(item, index) {
+    const url = String(item.url || '');
+    const name = String(item.name || url);
+    const draftType = draftPlaylistType(url);
+    const isAdded = Boolean(draftType);
+    const addDisabled = isAdded || item.alreadyCandidate ? ' disabled' : '';
+    let draftMark = '';
+    if (draftType === 'candidate-add') {
+        draftMark = '<span class="chip ok" data-tip="Этот плейлист уже добавлен в черновик как новый кандидат">✓ В черновике (кандидат)</span>';
+    } else if (draftType === 'source-add') {
+        draftMark = '<span class="chip ok" data-tip="Этот плейлист уже добавлен в черновик как новый источник">✓ В черновике (источник)</span>';
+    }
+    const alreadyBadge = item.alreadyCandidate && !isAdded
+        ? '<span class="chip warn" data-tip="Этот плейлист уже в кандидатах watchdog">Уже кандидат</span>'
+        : '';
+    const stats = playlistStatsText(item, playlistSearchCtx.q);
+    const aliveText = playlistAliveText(item);
+    const samples = Array.isArray(item.sampleNames)
+        ? item.sampleNames.filter(Boolean).join(', ')
+        : '';
+    return `<div class="source-candidate playlist-row${isAdded ? ' is-added' : ''}" data-url="${escapeAttr(url)}">
+        <div class="source-candidate-main">
+            <div class="source-candidate-line">
+                <span class="source-candidate-name playlist-name" title="${escapeAttr(name)}">${escapeHtml(name)}</span>
+                ${playlistSourceBadge(item.source)}
+                ${alreadyBadge}
+                ${draftMark}
+            </div>
+            <code class="stream-url playlist-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
+            ${stats ? `<div class="muted small playlist-stats">${escapeHtml(stats)}</div>` : ''}
+            ${aliveText ? `<div class="muted small playlist-stats">${escapeHtml(aliveText)}</div>` : ''}
+            ${samples ? `<div class="muted small playlist-samples">${escapeHtml(samples)}</div>` : ''}
+        </div>
+        <div class="source-candidate-actions playlist-actions">
+            <button type="button" class="small secondary" data-tip="Скачать плейлист и посчитать потоки и живые адреса в выборке" onclick="checkPlaylist(this, ${index})">Проверить</button>
+            <button type="button" class="small secondary" data-tip="В кандидаты: watchdog проверит плейлист и добавит источником через ~3 дня, если пройдёт проверку" onclick="addPlaylistCandidate(this, ${index})"${addDisabled}>+ Кандидат</button>
+            <button type="button" class="small primary" data-tip="Сразу в источники: после сохранения и публикации потоки плейлиста появятся в сборке" onclick="addPlaylistSource(this, ${index})"${addDisabled}>+ Источник</button>
+        </div>
+    </div>`;
+}
+
+function renderPlaylistResults() {
+    const box = $('playlist-search-results');
+    if (!box) return;
+    if (!playlistSearchCtx.results.length) {
+        box.innerHTML = '<div class="empty-state">Ничего не нашлось — попробуйте другой запрос или пустой поиск</div>';
+        return;
+    }
+    box.innerHTML = playlistSearchCtx.results.map((item, index) => playlistRow(item, index)).join('');
+}
+
+async function runPlaylistSearch(options = {}) {
+    const input = $('playlist-search-q');
+    if (options.q !== undefined && input) input.value = options.q;
+    const q = options.q !== undefined
+        ? String(options.q || '')
+        : (input?.value || '');
+    const tvgId = options.tvgId !== undefined
+        ? String(options.tvgId || '')
+        : resolvePlaylistTvgId(q.trim());
+    const ctx = playlistSearchCtx;
+    const seq = (ctx.seq += 1);
+    ctx.q = q;
+    ctx.tvgId = tvgId;
+    const button = $('playlist-search-btn');
+    if (button) button.disabled = true;
+    const box = $('playlist-search-results');
+    if (box) {
+        box.innerHTML = '<div class="empty-state loading"><span class="spinner" aria-hidden="true"></span>Ищу плейлисты…</div>';
+    }
+    try {
+        const params = new URLSearchParams({ q, tvgId: tvgId || '' });
+        const result = await api(`/api/playlist-search?${params.toString()}`);
+        if (seq !== ctx.seq) return;
+        ctx.results = Array.isArray(result.results) ? result.results : [];
+        if (result.tvgId) ctx.tvgId = String(result.tvgId);
+        if (result.note) {
+            const note = $('playlist-search-note');
+            if (note) note.textContent = result.note;
+        }
+        renderPlaylistResults();
+    } catch (error) {
+        if (seq !== ctx.seq) return;
+        ctx.results = [];
+        if (box) {
+            box.innerHTML = `<div class="empty-state">Не удалось найти плейлисты: ${escapeHtml(error.message)}
+                <button type="button" class="small secondary" data-tip="Повторить поиск плейлистов" onclick="runPlaylistSearch()">Повторить</button></div>`;
+        }
+    } finally {
+        if (button && seq === playlistSearchCtx.seq) button.disabled = false;
+    }
+}
+
+async function checkPlaylist(button, index) {
+    const item = playlistSearchCtx.results[index];
+    if (!item?.url) return;
+    const q = $('playlist-search-q')?.value || '';
+    let tvgId = resolvePlaylistTvgId(q.trim());
+    if (!tvgId && playlistSearchCtx.tvgId
+        && draftNameKey(q) === draftNameKey(playlistSearchCtx.q)) {
+        tvgId = playlistSearchCtx.tvgId;
+    }
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Проверяю…';
+    }
+    try {
+        const params = new URLSearchParams({ url: item.url, q, tvgId: tvgId || '' });
+        const result = await api(`/api/playlist-check?${params.toString()}`);
+        ['total', 'fresh', 'relevant', 'matched', 'aliveSample', 'sampleNames'].forEach((key) => {
+            if (key in result) item[key] = result[key];
+        });
+        if (result.alreadyCandidate !== undefined) item.alreadyCandidate = result.alreadyCandidate;
+        playlistSearchCtx.q = q;
+        playlistSearchCtx.tvgId = tvgId || playlistSearchCtx.tvgId;
+        renderPlaylistResults();
+    } catch (error) {
+        toast(error.message, 'error');
+        if (button?.isConnected) {
+            button.disabled = false;
+            button.textContent = 'Проверить';
+        }
+    }
+}
+
+function addPlaylistToDraft(type, index) {
+    const item = playlistSearchCtx.results[index];
+    if (!item?.url || item.alreadyCandidate || draftPlaylistType(item.url)) return;
+    queueDraftAction(type, { url: item.url });
+    updateDraftBar();
+    toast(type === 'candidate-add' ? 'Добавлено в черновик: новый кандидат' : 'Добавлено в черновик: новый источник', 'ok');
+    renderPlaylistResults();
+}
+
+function addPlaylistCandidate(button, index) {
+    addPlaylistToDraft('candidate-add', index);
+}
+
+function addPlaylistSource(button, index) {
+    addPlaylistToDraft('source-add', index);
+}
+
+function showPlaylistSearchForChannel() {
+    const ctx = sourceSearchCtx;
+    const name = ctx?.name || '';
+    const tvgId = ctx?.tvgId || '';
+    closeModal(null);
+    document.querySelector('.tabs button[data-tab="sources"]')?.click();
+    const input = $('playlist-search-q');
+    if (input) input.value = name;
+    document.querySelector('.playlist-card')?.scrollIntoView({ block: 'start' });
+    runPlaylistSearch({ q: name, tvgId });
 }
 
 async function refresh(force = false, keepDraft = false, announce = false) {
@@ -3180,6 +3404,13 @@ function bind() {
         if (pattern) {
             act('block-url', { pattern });
             $('block-pattern').value = '';
+        }
+    });
+    $('playlist-search-btn')?.addEventListener('click', () => runPlaylistSearch());
+    $('playlist-search-q')?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            runPlaylistSearch();
         }
     });
     $('export-mode').addEventListener('change', updateExportLink);

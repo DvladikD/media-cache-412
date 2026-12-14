@@ -196,6 +196,15 @@
                     <h2>Источники плейлиста</h2>
                     <ul id="source-list" class="plain-list"></ul>
                 </div>
+                <div class="card playlist-card">
+                    <h2>Новые плейлисты</h2>
+                    <div class="filters playlist-search-row">
+                        <span class="tip-host" data-tip="Название канала для поиска, или пусто — все новые плейлисты"><input id="playlist-search-q" class="wide-input" type="search" aria-label="Название канала для поиска новых плейлистов" placeholder="Название канала — например, Первый канал (пусто = все новые)"></span>
+                        <button id="playlist-search-btn" class="primary" data-tip="Найти новые плейлисты в каталоге iptv-org и, если задан токен, на GitHub">Найти новые плейлисты</button>
+                    </div>
+                    <p id="playlist-search-note" class="muted small playlist-note">Ищем по каталогу iptv-org, а если задан токен GITHUB_TOKEN — также по GitHub. Из найденного плейлиста потоки подтянутся после добавления источником и сборки.</p>
+                    <div id="playlist-search-results" class="playlist-results"></div>
+                </div>
                 <div class="card">
                     <h2>Экспорт</h2>
                     <div class="filters">

@@ -49,6 +49,8 @@ from build import (  # noqa: E402
 
 SETTINGS_PATH = ROOT / 'config' / 'settings.json'
 FAVORITES_PATH = ROOT / 'config' / 'favorites.m3u'
+SOURCES_PATH = ROOT / 'config' / 'sources.txt'
+CANDIDATES_PATH = ROOT / 'config' / 'source_candidates.txt'
 UPDATE_WORKFLOW = ROOT / '.github' / 'workflows' / 'update.yml'
 SCHEDULE_START = '# PANEL-SCHEDULE-START'
 SCHEDULE_END = '# PANEL-SCHEDULE-END'
@@ -960,6 +962,12 @@ def backup_target(name: str) -> Path:
         return FAVORITES_PATH
     if name.startswith('update'):
         return UPDATE_WORKFLOW
+    if name.startswith('source_candidates'):
+        return CANDIDATES_PATH
+    if name.startswith('disabled_sources'):
+        return ROOT / 'config' / 'disabled_sources.txt'
+    if name.startswith('sources'):
+        return SOURCES_PATH
     return ROOT / 'config' / 'disabled_sources.txt'
 
 
@@ -1067,6 +1075,7 @@ def settings_match_head() -> bool:
             'diff', '--quiet', 'HEAD', '--',
             'config/settings.json', '.github/workflows/update.yml',
             'config/disabled_sources.txt',
+            'config/sources.txt', 'config/source_candidates.txt',
         ])
         return result.returncode == 0
     except Exception:  # noqa: BLE001
@@ -1570,6 +1579,52 @@ def apply_action(body: dict) -> str:
         mark_pending(['add-stream'])
         return f'Добавлено: {name}'
 
+    if action in ('candidate-add', 'source-add'):
+        url = str(body.get('url', '')).strip()
+        parsed_url = urlparse(url)
+        if (
+            parsed_url.scheme.lower() not in ('http', 'https')
+            or not parsed_url.netloc
+            or any(char.isspace() for char in url)
+        ):
+            raise ValueError('Нужен URL http/https')
+        if action == 'candidate-add':
+            target_path = CANDIDATES_PATH
+            buffer_key = 'candidatesAppend'
+        else:
+            target_path = SOURCES_PATH
+            buffer_key = 'sourcesAppend'
+        existing_text = (
+            target_path.read_text(encoding='utf-8')
+            if target_path.exists() else ''
+        )
+        pending_append = (
+            (_batch.get(buffer_key, '') or '') if _batch is not None else ''
+        )
+        existing_lines = {
+            line.strip()
+            for line in (existing_text + '\n' + pending_append).splitlines()
+            if line.strip() and not line.strip().startswith('#')
+        }
+        if url in existing_lines:
+            return f'Уже есть: {url}'
+        payload = {'url': url}
+        if _batch is not None:
+            buffered = _batch.get(buffer_key, '') or ''
+            if buffered and not buffered.endswith('\n'):
+                buffered += '\n'
+            _batch[buffer_key] = buffered + url + '\n'
+            _batch['entries'].append({'action': action, 'payload': payload})
+            return f'Добавлено: {url}'
+        backup = backup_file(target_path, action)
+        base_text = existing_text
+        if base_text and not base_text.endswith('\n'):
+            base_text += '\n'
+        atomic_write_text(target_path, base_text + url + '\n')
+        append_journal(action, payload, backup)
+        mark_pending([action])
+        return f'Добавлено: {url}'
+
     raise ValueError(f'Неизвестное действие: {action}')
 
 
@@ -1757,6 +1812,8 @@ def _apply_batch(actions: list[dict]) -> str:
         'schedule': None,
         'disabled': None,
         'favoritesAppend': '',
+        'candidatesAppend': '',
+        'sourcesAppend': '',
         'messages': [],
     }
     try:
@@ -1818,6 +1875,38 @@ def _apply_batch(actions: list[dict]) -> str:
                     favorites_append += '\n'
                 atomic_write_text(
                     FAVORITES_PATH, current_favorites + favorites_append
+                )
+            if _batch.get('candidatesAppend'):
+                candidates_backup = backup_file(CANDIDATES_PATH, 'batch-candidate')
+                if candidates_backup:
+                    extras.append(candidates_backup)
+                current_candidates = (
+                    CANDIDATES_PATH.read_text(encoding='utf-8')
+                    if CANDIDATES_PATH.exists() else ''
+                )
+                if current_candidates and not current_candidates.endswith('\n'):
+                    current_candidates += '\n'
+                candidates_append = _batch['candidatesAppend']
+                if not candidates_append.endswith('\n'):
+                    candidates_append += '\n'
+                atomic_write_text(
+                    CANDIDATES_PATH, current_candidates + candidates_append
+                )
+            if _batch.get('sourcesAppend'):
+                sources_backup = backup_file(SOURCES_PATH, 'batch-source-add')
+                if sources_backup:
+                    extras.append(sources_backup)
+                current_sources = (
+                    SOURCES_PATH.read_text(encoding='utf-8')
+                    if SOURCES_PATH.exists() else ''
+                )
+                if current_sources and not current_sources.endswith('\n'):
+                    current_sources += '\n'
+                sources_append = _batch['sourcesAppend']
+                if not sources_append.endswith('\n'):
+                    sources_append += '\n'
+                atomic_write_text(
+                    SOURCES_PATH, current_sources + sources_append
                 )
         except Exception:
             if backup:
@@ -2246,6 +2335,466 @@ def source_search(query_text: str, wanted_tvg_id: str = '') -> dict:
     }
 
 
+_CIS_PREFIXES = ('ru', 'by', 'ua', 'kz', 'am', 'az', 'ge', 'kg', 'md', 'tj', 'tm', 'uz')
+_CYRILLIC_RE = re.compile(r'[\u0400-\u04ff]')
+_CIS_ID_RE = re.compile(r'\.(ru|by|ua|kz|am|az|ge|kg|md|tj|tm|uz)@', re.I)
+
+
+def _read_url_lines(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    return [
+        line.strip()
+        for line in path.read_text(encoding='utf-8').splitlines()
+        if line.strip() and not line.strip().startswith('#')
+    ]
+
+
+def _known_stream_urls() -> set[str]:
+    try:
+        settings = load_settings()
+        known_text, _known_source = cached_text(
+            state_url(settings), 'known_streams.json',
+            STATE_DIR / 'known_streams.json', deadline=15.0,
+        )
+        known_raw = json.loads(known_text)
+    except Exception:  # noqa: BLE001
+        return set()
+    if not isinstance(known_raw, list):
+        return set()
+    return {
+        str(entry.get('url', '')).strip()
+        for entry in known_raw
+        if isinstance(entry, dict) and str(entry.get('url', '')).strip()
+    }
+
+
+def _cached_playlist_text(
+    url: str, deadline: float = 20.0, deadline_end: float | None = None
+) -> str:
+    """Плейлист из того же кэша sources (TTL 7 дней), что и source_search."""
+    sources_dir = CACHE_DIR / 'sources'
+    cache_path = sources_dir / (
+        f"{hashlib.sha1(url.encode('utf-8')).hexdigest()[:16]}.m3u"
+    )
+    try:
+        fresh = (
+            cache_path.exists()
+            and time.time() - cache_path.stat().st_mtime < 7 * 24 * 3600
+        )
+    except OSError:
+        fresh = False
+    if fresh:
+        return cache_path.read_bytes().decode('utf-8-sig', errors='replace')
+    if deadline_end is not None:
+        remaining = deadline_end - time.time()
+        effective = min(deadline, remaining)
+    else:
+        effective = deadline
+    if effective <= 0:
+        if cache_path.exists():
+            return cache_path.read_bytes().decode('utf-8-sig', errors='replace')
+        raise TimeoutError('Превышен общий дедлайн скачивания плейлиста')
+    try:
+        payload = _download_deadline(url, deadline=effective)
+        sources_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            _write_cache_atomic(cache_path, payload)
+        except Exception:  # noqa: BLE001 - кэш не критичен
+            pass
+    except Exception:  # noqa: BLE001
+        if cache_path.exists():
+            return cache_path.read_bytes().decode('utf-8-sig', errors='replace')
+        raise
+    return payload.decode('utf-8-sig', errors='replace')
+
+
+def _entry_relevant(entry) -> bool:
+    name = getattr(entry, 'name', '') or ''
+    tvg_name = getattr(entry, 'tvg_name', '') or ''
+    tvg_id = getattr(entry, 'tvg_id', '') or ''
+    return bool(
+        _CYRILLIC_RE.search(name)
+        or _CYRILLIC_RE.search(tvg_name)
+        or _CIS_ID_RE.search(tvg_id)
+        or _CIS_ID_RE.search(name)
+        or _CIS_ID_RE.search(tvg_name)
+    )
+
+
+def _raw_from_html(html_url: str) -> str:
+    match = re.match(r'https://github\.com/([^/]+)/([^/]+)/blob/([^/]+)/(.+)$', html_url)
+    if not match:
+        return ''
+    owner, repo, branch, path = match.groups()
+    if not path.lower().endswith(('.m3u', '.m3u8')):
+        return ''
+    return f'https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}'
+
+
+def _iptv_org_candidates_jsdelivr() -> list[dict]:
+    """Фолбэк листинга, когда api.github.com без токена отдаёт rate-limit (403)."""
+    request = Request(
+        'https://data.jsdelivr.com/v1/packages/gh/iptv-org/iptv@master',
+        headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'},
+    )
+    with urlopen(request, timeout=30) as response:
+        payload = json.loads(response.read().decode('utf-8', errors='replace'))
+    streams = None
+    for item in payload.get('files', []) if isinstance(payload, dict) else []:
+        if isinstance(item, dict) and item.get('name') == 'streams':
+            streams = item
+            break
+    if streams is None:
+        return []
+    results: list[dict] = []
+    for item in streams.get('files') or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get('name') or '')
+        if not name.lower().endswith(('.m3u', '.m3u8')):
+            continue
+        results.append({
+            'name': name,
+            'download_url': (
+                'https://raw.githubusercontent.com/iptv-org/iptv/master/streams/'
+                + quote(name)
+            ),
+        })
+    return results
+
+
+def _iptv_org_candidates() -> list[dict]:
+    cache_path = CACHE_DIR / 'iptv-streams-list.json'
+    data = None
+    try:
+        fresh = (
+            cache_path.exists()
+            and time.time() - cache_path.stat().st_mtime < 6 * 3600
+        )
+    except OSError:
+        fresh = False
+    if fresh:
+        try:
+            data = json.loads(cache_path.read_text(encoding='utf-8'))
+        except Exception:  # noqa: BLE001
+            data = None
+    if data is None:
+        try:
+            request = Request(
+                'https://api.github.com/repos/iptv-org/iptv/contents/streams',
+                headers={
+                    'User-Agent': 'Mozilla/5.0',
+                    'Accept': 'application/vnd.github+json',
+                },
+            )
+            with urlopen(request, timeout=30) as response:
+                payload = response.read()
+            data = json.loads(payload.decode('utf-8', errors='replace'))
+            try:
+                _write_cache_atomic(cache_path, payload)
+            except Exception:  # noqa: BLE001 - кэш не критичен
+                pass
+        except Exception:  # noqa: BLE001
+            if cache_path.exists():
+                try:
+                    data = json.loads(cache_path.read_text(encoding='utf-8'))
+                except Exception:  # noqa: BLE001
+                    data = []
+            else:
+                data = []
+            if not data:
+                try:
+                    fallback = _iptv_org_candidates_jsdelivr()
+                except Exception:  # noqa: BLE001
+                    fallback = []
+                if fallback:
+                    data = fallback
+                    try:
+                        _write_cache_atomic(
+                            cache_path,
+                            json.dumps(data, ensure_ascii=False).encode('utf-8'),
+                        )
+                    except Exception:  # noqa: BLE001 - кэш не критичен
+                        pass
+    if not isinstance(data, list):
+        try:
+            data = _iptv_org_candidates_jsdelivr()
+        except Exception:  # noqa: BLE001
+            return []
+        if not isinstance(data, list):
+            return []
+    results: list[dict] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get('name') or '')
+        lowered = name.lower()
+        if not lowered.endswith(('.m3u', '.m3u8')):
+            continue
+        if not lowered.startswith(_CIS_PREFIXES):
+            continue
+        url = str(item.get('download_url') or '').strip()
+        if not url:
+            continue
+        results.append({'url': url, 'source': 'iptv-org', 'name': name})
+    return results
+
+
+def _github_search_candidates(q: str, token: str) -> tuple[list[dict], str]:
+    if q:
+        queries = [f'extension:m3u "{q}"', f'extension:m3u8 "{q}"']
+    else:
+        try:
+            cfg = json.loads(
+                (ROOT / 'config' / 'watchdog.json').read_text(encoding='utf-8')
+            )
+        except Exception:  # noqa: BLE001
+            cfg = {}
+        queries = (
+            [str(item) for item in cfg.get('discovery_queries', []) if str(item).strip()]
+            if isinstance(cfg, dict) else []
+        )
+    found: list[dict] = []
+    note = ''
+    for query in queries:
+        api_url = 'https://api.github.com/search/code?q=' + quote(query) + '&per_page=20'
+        request = Request(
+            api_url,
+            headers={
+                'User-Agent': 'Mozilla/5.0',
+                'Accept': 'application/vnd.github+json',
+                'Authorization': f'Bearer {token}',
+            },
+        )
+        try:
+            with urlopen(request, timeout=30) as response:
+                payload = json.loads(response.read().decode('utf-8', errors='replace'))
+        except HTTPError as error:
+            if error.code in (403, 429):
+                note = (
+                    f'GitHub Code Search недоступен: rate-limit (HTTP {error.code})'
+                    ' — показаны частичные результаты'
+                )
+                break
+            note = (
+                f'GitHub Code Search недоступен: HTTP {error.code}'
+                ' — показаны частичные результаты'
+            )
+            continue
+        except Exception:  # noqa: BLE001
+            continue
+        items = payload.get('items') if isinstance(payload, dict) else []
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            html_url = str(item.get('html_url') or '')
+            raw = _raw_from_html(html_url)
+            if not raw:
+                continue
+            name = str(item.get('name') or '').strip()
+            if not name:
+                name = html_url.rstrip('/').rsplit('/', 1)[-1] or raw.rsplit('/', 1)[-1]
+            found.append({'url': raw, 'source': 'github-search', 'name': name})
+    return found, note
+
+
+def playlist_search(query_text: str, wanted_tvg_id: str = '') -> dict:
+    """Ищет новые плейлисты (iptv-org + опционально GitHub Code Search)."""
+    q = (query_text or '').strip()
+    tvg_id = (wanted_tvg_id or '').strip()
+    token = (os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or '').strip()
+    token_used = bool(token)
+    existing_sources = set(_read_url_lines(SOURCES_PATH))
+    existing_candidates = set(_read_url_lines(CANDIDATES_PATH))
+    by_url: dict[str, dict] = {}
+
+    def add_candidate(candidate: dict) -> None:
+        url = str(candidate.get('url') or '').strip()
+        if not url or url in existing_sources or url in by_url:
+            return
+        by_url[url] = {
+            'url': url,
+            'source': candidate.get('source', ''),
+            'name': str(candidate.get('name') or '') or url,
+            'total': None,
+            'matched': None,
+            'fresh': None,
+            'relevant': None,
+            'alreadyCandidate': url in existing_candidates,
+        }
+
+    for candidate in _iptv_org_candidates():
+        add_candidate(candidate)
+    github_note = ''
+    if token:
+        gh_candidates, github_note = _github_search_candidates(q, token)
+        for candidate in gh_candidates:
+            add_candidate(candidate)
+    results = list(by_url.values())
+    if q:
+        iptv_results = [item for item in results if item['source'] == 'iptv-org']
+        if iptv_results:
+            known_urls = _known_stream_urls()
+            wanted_lower = tvg_id.lower()
+            deadline_end = time.time() + 120.0
+
+            def compute(result_item: dict):
+                url = result_item['url']
+                try:
+                    text = _cached_playlist_text(
+                        url, deadline=20.0, deadline_end=deadline_end
+                    )
+                    entries = parse_m3u(text, url)
+                except Exception:  # noqa: BLE001
+                    return result_item, None
+                matched = 0
+                fresh = 0
+                relevant = 0
+                for entry in entries:
+                    entry_url = (entry.url or '').strip()
+                    if entry_url and entry_url not in known_urls:
+                        fresh += 1
+                    if _entry_relevant(entry):
+                        relevant += 1
+                    exact_tvg = bool(
+                        wanted_lower
+                        and (entry.tvg_id or '').strip().lower() == wanted_lower
+                    )
+                    if exact_tvg or match_score(
+                        q, entry.name, entry.tvg_name, entry_url, entry.tvg_id
+                    ) >= 40:
+                        matched += 1
+                return result_item, {
+                    'total': len(entries),
+                    'matched': matched,
+                    'fresh': fresh,
+                    'relevant': relevant,
+                }
+
+            executor = ThreadPoolExecutor(max_workers=8)
+            try:
+                futures = [executor.submit(compute, item) for item in iptv_results]
+                try:
+                    for future in as_completed(futures, timeout=135):
+                        try:
+                            result_item, stats = future.result()
+                        except Exception:  # noqa: BLE001
+                            continue
+                        if stats:
+                            result_item.update(stats)
+                except TimeoutError:
+                    pass
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
+
+    def sort_key(item: dict):
+        matched = item['matched'] if item['matched'] is not None else -1
+        fresh = item['fresh'] if item['fresh'] is not None else -1
+        return (-matched, -fresh, item['url'])
+
+    results.sort(key=sort_key)
+    results = results[:25]
+    if not token_used:
+        note = (
+            'GitHub Code Search недоступен без токена GITHUB_TOKEN'
+            ' — показан только каталог iptv-org'
+        )
+    elif github_note:
+        note = github_note
+    else:
+        note = ''
+    return {
+        'q': q,
+        'tvgId': tvg_id,
+        'tokenUsed': token_used,
+        'note': note,
+        'results': results,
+    }
+
+
+def playlist_check(url: str, query_text: str = '', wanted_tvg_id: str = '') -> dict:
+    """Статистика одного плейлиста + живая проба нескольких потоков."""
+    clean_url = (url or '').strip()
+    q = (query_text or '').strip()
+    tvg_id = (wanted_tvg_id or '').strip()
+    try:
+        text = _cached_playlist_text(clean_url, deadline=60.0)
+    except Exception as error:  # noqa: BLE001
+        return {'error': f'Не удалось скачать плейлист: {error}'[:500]}
+    entries = parse_m3u(text, clean_url)
+    known_urls = _known_stream_urls()
+    wanted_lower = tvg_id.lower()
+    fresh_entries = []
+    matched_entries = []
+    relevant = 0
+    for entry in entries:
+        entry_url = (entry.url or '').strip()
+        if entry_url and entry_url not in known_urls:
+            fresh_entries.append(entry)
+        if _entry_relevant(entry):
+            relevant += 1
+        exact_tvg = bool(
+            wanted_lower and (entry.tvg_id or '').strip().lower() == wanted_lower
+        )
+        if not q and not tvg_id:
+            is_matched = True
+        elif exact_tvg:
+            is_matched = True
+        elif q:
+            is_matched = match_score(
+                q, entry.name, entry.tvg_name, entry_url, entry.tvg_id
+            ) >= 40
+        else:
+            is_matched = False
+        if is_matched:
+            matched_entries.append(entry)
+    pool_entries = matched_entries if matched_entries else fresh_entries
+    sample_urls = [
+        (entry.url or '').strip()
+        for entry in pool_entries[:8]
+        if (entry.url or '').strip().lower().startswith(('http://', 'https://'))
+    ]
+
+    def quick_probe(probe_target: str) -> bool:
+        try:
+            request = Request(
+                probe_target,
+                headers={'User-Agent': 'Mozilla/5.0', 'Accept': '*/*'},
+            )
+            with urlopen(request, timeout=8) as response:
+                return response.status in (200, 206) and bool(response.read(128))
+        except Exception:  # noqa: BLE001
+            return False
+
+    alive = 0
+    if sample_urls:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for future in as_completed(
+                [pool.submit(quick_probe, item) for item in sample_urls]
+            ):
+                try:
+                    if future.result():
+                        alive += 1
+                except Exception:  # noqa: BLE001
+                    pass
+    names_source = matched_entries if matched_entries else entries
+    sample_names = [
+        (entry.tvg_name or entry.name or entry.url or '').strip()
+        for entry in names_source[:5]
+    ]
+    sample_names = [name for name in sample_names if name]
+    return {
+        'url': clean_url,
+        'total': len(entries),
+        'fresh': len(fresh_entries),
+        'relevant': relevant,
+        'matched': len(matched_entries),
+        'aliveSample': {'alive': alive, 'tested': len(sample_urls)},
+        'sampleNames': sample_names,
+    }
+
+
 def probe_url(url: str) -> dict:
     started = time.time()
     last_error: Exception | None = None
@@ -2492,6 +3041,36 @@ class PanelHandler(BaseHTTPRequestHandler):
                     )
                     return
                 self._json(200, source_search(q_value, tvg_value))
+                return
+            if parsed.path == '/api/playlist-search':
+                q_value = query.get('q', '')
+                tvg_value = query.get('tvgId', '')
+                if len(q_value) > 120 or len(tvg_value) > 120:
+                    self._json(
+                        400,
+                        {'error': 'Параметры q и tvgId должны быть длиной до 120 символов'},
+                    )
+                    return
+                self._json(200, playlist_search(q_value, tvg_value))
+                return
+            if parsed.path == '/api/playlist-check':
+                check_url = query.get('url', '')
+                q_value = query.get('q', '')
+                tvg_value = query.get('tvgId', '')
+                parsed_check = urlparse(check_url)
+                if (
+                    parsed_check.scheme.lower() not in ('http', 'https')
+                    or not parsed_check.netloc
+                    or any(char.isspace() for char in check_url)
+                    or len(q_value) > 120
+                    or len(tvg_value) > 120
+                ):
+                    self._json(
+                        400,
+                        {'error': 'Нужен URL http/https, q и tvgId длиной до 120 символов'},
+                    )
+                    return
+                self._json(200, playlist_check(check_url, q_value, tvg_value))
                 return
             if parsed.path == '/api/epg-now':
                 ids = [item for item in query.get('ids', '').split(',') if item]

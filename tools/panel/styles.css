@@ -2005,6 +2005,8 @@ button.source-search-link {
     text-align: left;
 }
 button.source-search-link:hover { background: transparent; border-color: transparent; color: var(--accent-hover); text-decoration: underline; }
+.source-search-links { display: flex; flex-wrap: wrap; gap: 2px var(--sp-5); margin-top: 10px; }
+.source-search-links button.source-search-link { margin-top: 0; }
 .source-search-note { margin-top: var(--sp-2); }
 button.find-streams-btn { flex: 0 0 auto; }
 
@@ -2017,6 +2019,35 @@ button.find-streams-btn { flex: 0 0 auto; }
     .source-candidate-actions > .tip-host { flex: 1 1 auto; }
     .source-candidate-actions > .tip-host > button { width: 100%; }
     button.find-streams-btn { padding: 0 7px; font-size: 11.5px; }
+}
+
+/* ── Новые плейлисты (Источники) ──────────────────────────
+   Строки переиспользуют разметку .source-candidate (та же сетка,
+   бейджи и кнопки), здесь — только плейлист-специфика. */
+.playlist-card { scroll-margin-top: calc(var(--topbar-h) + var(--sp-3)); }
+.playlist-note { margin-bottom: var(--sp-2); }
+.playlist-results {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: var(--sp-2);
+}
+.playlist-results .empty-state { margin-top: 0; }
+.playlist-results:empty { display: none; }
+/* URL обрезается с хвостом: виден конец адреса (имя файла), многоточие — слева. */
+.playlist-url {
+    direction: rtl;
+    text-align: left;
+    font-size: 10.5px;
+}
+.playlist-stats { font-variant-numeric: tabular-nums; }
+.playlist-samples { overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+    .playlist-row { flex-direction: column; gap: var(--sp-2); }
+    .playlist-actions { justify-content: flex-start; width: 100%; }
+    .playlist-actions > button { flex: 1 1 auto; }
+    .playlist-search-row > button { flex: 1 1 100%; }
 }
 
 /* ── Toast & build output ─────────────────────────────── */
