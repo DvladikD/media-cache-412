@@ -705,6 +705,40 @@ main {
     white-space: nowrap;
 }
 
+/* Сегмент вида списка каналов — в том же стиле, что источник логотипа
+   (#tab-settings .radio-row): одна «таблетка» с пилюлями, выбранная подсвечена. */
+.channels-view-switch {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    max-width: 100%;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    background: var(--bg-soft);
+}
+.channels-view-switch button {
+    height: auto;
+    padding: 4px 12px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    transition: background 0.14s, color 0.14s;
+}
+.channels-view-switch button:hover { background: transparent; border-color: transparent; color: var(--text); }
+.channels-view-switch button[aria-pressed="true"], .channels-view-switch button.active {
+    background: var(--surface-3);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.channels-view-switch button:active { transform: none; }
+
 .filter-panel { margin-top: var(--sp-2); }
 .filter-panel summary {
     display: flex;
@@ -1174,6 +1208,10 @@ details.only-included .compare-cell:not(.included) { display: none; }
 
 /* ── Channel list ──────────────────────────────────────── */
 .channel-list { display: flex; flex-direction: column; }
+/* Плоский вид («Все списком»): строки — прямые дети #channel-list, без
+   обёрток категорий; контейнер без собственной рамки, чтобы не было двойных
+   бордеров с бордерами строк .channel-row (как в категориях). */
+.channel-list.channels-flat > details.channel-row:last-child { border-bottom: none; }
 
 .category-block { margin-bottom: 20px; }
 .category-block:last-child { margin-bottom: 0; }
@@ -2454,6 +2492,10 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     input.channel-select, input.stream-select { flex-basis: 20px; width: 20px; height: 20px; }
     body[data-list-size="compact"] input.channel-select,
     body[data-list-size="compact"] input.stream-select { flex-basis: 20px; width: 20px; height: 20px; }
+    /* Сегмент вида на узком экране занимает свою строку и тянется на всю
+       ширину тулбара, пилюли делятся поровну — ряд не ломается. */
+    .channels-view-switch { display: flex; flex: 1 1 220px; max-width: 100%; }
+    .channels-view-switch button { flex: 1 1 0; padding: 4px 6px; font-size: var(--fs-1); }
     /* Подсказка на узком экране не закрывает почти всю ширину. */
     [data-tip]:hover::after,
     [data-tip]:focus-visible::after,
