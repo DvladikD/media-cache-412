@@ -61,7 +61,34 @@ const ACTION_LABELS = {
     'category-order': 'порядок категорий', 'settings-update': 'расписание',
     'settings-update-epg': 'EPG', 'settings-update-logos': 'логотипы',
     'rename-stream': 'переименование потока',
+    'add-stream': 'новый поток',
 };
+
+// Человеческие подписи причин отсева — fallback, если сервер прислал только код
+// (актуально для rejected-only потоков и кандидатов source-search).
+const REASON_LABELS = {
+    probe: 'Не проходит проверку',
+    decode: 'Не декодируется',
+    black: 'Чёрный экран',
+    static: 'Застывший кадр',
+    hls: 'Просроченный или архив',
+    language: 'Не русский язык',
+    region: 'Региональный канал',
+    geoblock: 'Заглушка провайдера',
+    soft: 'Скрыт вручную',
+    excluded: 'Исключено вручную',
+    '': 'Недоступен',
+};
+
+function streamReasonLabel(reason, label) {
+    if (label) return label;
+    if (reason && state.streamReasonLabels && state.streamReasonLabels[reason]) {
+        return state.streamReasonLabels[reason];
+    }
+    if (reason && REASON_LABELS[reason]) return REASON_LABELS[reason];
+    // Сервер мог прислать уже человеческий текст вместо кода — показываем как есть.
+    return reason || '';
+}
 
 function queueAction(type, payload = {}) {
     state.draft.push({ type, payload, label: ACTION_LABELS[type] || type });
@@ -303,6 +330,7 @@ function closeModal(value) {
     modalVisibleSuggestions = [];
     modalActive = -1;
     $('modal-suggestions').classList.add('hidden');
+    clearSourceSearchModal();
     $('modal-overlay').classList.add('hidden');
     document.body.style.overflow = '';
     document.removeEventListener('keydown', modalKeydown, true);
@@ -373,6 +401,9 @@ function modalKeydown(event) {
 
 function showModal({ title = '', message = '', input = false, value = '', placeholder = '', okText = 'OK', cancelText = 'Отмена', danger = false, suggestions = [] } = {}) {
     if (modalResolve) closeModal(null);
+    clearSourceSearchModal();
+    $('modal-ok').classList.remove('hidden');
+    $('modal-cancel').classList.remove('hidden');
     modalReturnFocus = document.activeElement;
     $('modal-title').textContent = title;
     const messageNode = $('modal-message');

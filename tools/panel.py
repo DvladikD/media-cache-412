@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import shutil
 import subprocess
@@ -42,6 +43,7 @@ from build import (  # noqa: E402
     SHIFT_RE,
     canonical_key,
     normalize,
+    parse_m3u,
     strip_ekanon_prefix,
 )
 
@@ -536,6 +538,35 @@ def _build_streams(force: bool = False) -> dict:
             'url': url, 'tvg_name': channel['name'], 'alive': True,
             'source': 'playlist', 'last_seen': '',
         })
+    # В rejected.m3u группа — это подпись причины (REASON_LABELS), а не код:
+    # обратный словарь возвращает исходный код, чтобы поле reason совпадало
+    # с reject_reason из known_streams и работало с REASON_LABELS на фронте.
+    label_to_code = {label: code for code, label in REASON_LABELS.items() if label}
+
+    def rejected_code(info: dict) -> str:
+        label_text = str(info.get('reason') or '').strip()
+        if not label_text:
+            return ''
+        if label_text in REASON_LABELS:
+            return label_text
+        if label_text in label_to_code:
+            return label_to_code[label_text]
+        return label_text
+
+    # Rejected-only потоки: URL только из rejected.m3u тоже попадают в индекс
+    # (known и опубликованный плейлист выше по приоритету — setdefault через проверку).
+    for url, info in rejected.items():
+        if url in by_url:
+            continue
+        by_url[url] = {
+            'url': url,
+            'tvg_name': info.get('name') or '',
+            'alive': False,
+            'source': info.get('source') or '',
+            'last_seen': info.get('lastSeen') or '',
+            'tvg_id': info.get('tvgId') or '',
+            'reject_reason': rejected_code(info),
+        }
     items = []
     for url, item in by_url.items():
         rejected_info = rejected.get(url, {})
@@ -545,14 +576,16 @@ def _build_streams(force: bool = False) -> dict:
         in_playlist = url in published
         alive = bool(item.get('alive')) or in_playlist or url in local_alive_urls
         code = '' if in_playlist else str(item.get('reject_reason') or '')
+        if not in_playlist and not code and rejected_info.get('reason'):
+            code = rejected_code(rejected_info)
         label = '' if in_playlist else (
             REASON_LABELS.get(code) or rejected_info.get('reason') or code or 'Недоступен'
         )
-        blocked = any(pattern in url.lower() for pattern in block_patterns)
+        blocked = any(pattern in url.lower() for pattern in block_patterns) or code == 'geoblock'
         excluded = (
             blocked
             or url in exclude_urls
-            or code == 'excluded'
+            or code in ('excluded', 'soft')
             or rejected_info.get('reason') == 'Исключено вручную'
             or canonical_key(name) in excluded_names
         )
@@ -1466,6 +1499,77 @@ def apply_action(body: dict) -> str:
         save_settings(settings, action, {'url': url, 'name': name})
         return f'Поток переименован: {name}' if name else 'Переименование потока снято'
 
+    if action == 'add-stream':
+        url = str(body.get('url', '')).strip()
+        name = str(body.get('name', '')).strip()
+        group = str(body.get('group', '') or '').strip()
+        tvg_id = str(body.get('tvgId') or body.get('tvg-id') or '').strip()
+        referrer = str(body.get('referrer', '') or '').strip()
+        user_agent = str(body.get('userAgent', '') or '').strip()
+        parsed_url = urlparse(url)
+        if (
+            parsed_url.scheme.lower() not in ('http', 'https')
+            or not parsed_url.netloc
+            or any(char.isspace() for char in url)
+        ):
+            raise ValueError('Нужен URL http/https')
+        if not name:
+            raise ValueError('Нужно имя канала')
+
+        def safe_attr(value: str) -> str:
+            return value.replace('\r', ' ').replace('\n', ' ').replace('"', "'")
+
+        favorites_text = (
+            FAVORITES_PATH.read_text(encoding='utf-8')
+            if FAVORITES_PATH.exists() else ''
+        )
+        pending_append = (
+            (_batch.get('favoritesAppend', '') or '') if _batch is not None else ''
+        )
+        existing_lines = {
+            line.strip()
+            for line in (favorites_text + '\n' + pending_append).splitlines()
+        }
+        if url in existing_lines:
+            return f'Уже добавлен: {name}'
+
+        display_name = name.replace('\r', ' ').replace('\n', ' ')
+        lines = [
+            f'#EXTINF:-1 group-title="{safe_attr(group or "Разное")}" '
+            f'tvg-id="{safe_attr(tvg_id)}" '
+            f'tvg-name="{safe_attr(display_name)}",{display_name}'
+        ]
+        if referrer:
+            lines.append(
+                f'#EXTVLCOPT:http-referrer={referrer.replace(chr(13), " ").replace(chr(10), " ")}'
+            )
+        if user_agent:
+            lines.append(
+                f'#EXTVLCOPT:http-user-agent={user_agent.replace(chr(13), " ").replace(chr(10), " ")}'
+            )
+        lines.append(url)
+        append_text = '\n'.join(lines) + '\n'
+        payload = {'name': name, 'url': url}
+        if _batch is not None:
+            buffered = _batch.get('favoritesAppend', '') or ''
+            if buffered and not buffered.endswith('\n'):
+                buffered += '\n'
+            _batch['favoritesAppend'] = buffered + append_text
+            _batch['entries'].append({'action': action, 'payload': payload})
+            return f'Добавлено: {name}'
+
+        backup = backup_file(FAVORITES_PATH, 'add-stream')
+        if favorites_text.strip():
+            base_text = favorites_text
+            if not base_text.endswith('\n'):
+                base_text += '\n'
+        else:
+            base_text = '#EXTM3U\n'
+        atomic_write_text(FAVORITES_PATH, base_text + append_text)
+        append_journal('add-stream', payload, backup)
+        mark_pending(['add-stream'])
+        return f'Добавлено: {name}'
+
     raise ValueError(f'Неизвестное действие: {action}')
 
 
@@ -1652,6 +1756,7 @@ def _apply_batch(actions: list[dict]) -> str:
         'entries': [],
         'schedule': None,
         'disabled': None,
+        'favoritesAppend': '',
         'messages': [],
     }
     try:
@@ -1698,6 +1803,22 @@ def _apply_batch(actions: list[dict]) -> str:
                 if disabled_backup:
                     extras.append(disabled_backup)
                 atomic_write_text(disabled_path, _batch['disabled'])
+            if _batch.get('favoritesAppend'):
+                favorites_backup = backup_file(FAVORITES_PATH, 'batch-favorites')
+                if favorites_backup:
+                    extras.append(favorites_backup)
+                current_favorites = (
+                    FAVORITES_PATH.read_text(encoding='utf-8')
+                    if FAVORITES_PATH.exists() else '#EXTM3U\n'
+                )
+                if current_favorites and not current_favorites.endswith('\n'):
+                    current_favorites += '\n'
+                favorites_append = _batch['favoritesAppend']
+                if not favorites_append.endswith('\n'):
+                    favorites_append += '\n'
+                atomic_write_text(
+                    FAVORITES_PATH, current_favorites + favorites_append
+                )
         except Exception:
             if backup:
                 shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
@@ -1902,6 +2023,227 @@ def start_transcode(url: str) -> dict:
         time.sleep(0.3)
     stop_transcode(session_id)
     raise ValueError('ffmpeg не смог начать перекодирование потока')
+
+
+def _enabled_sources() -> list[str]:
+    """config/sources.txt минус config/disabled_sources.txt (как в overview)."""
+
+    def read_entries(path: Path) -> list[str]:
+        if not path.exists():
+            return []
+        return [
+            line.strip()
+            for line in path.read_text(encoding='utf-8').splitlines()
+            if line.strip() and not line.strip().startswith('#')
+        ]
+
+    disabled = set(read_entries(ROOT / 'config' / 'disabled_sources.txt'))
+    enabled = [
+        entry for entry in read_entries(ROOT / 'config' / 'sources.txt')
+        if entry not in disabled
+    ]
+    return list(dict.fromkeys(enabled))
+
+
+def source_search(query_text: str, wanted_tvg_id: str = '') -> dict:
+    """Ищет потоки канала q во внешних источниках (config/sources.txt)."""
+    settings = load_settings()
+    q = (query_text or '').strip()
+    tvg_id = (wanted_tvg_id or '').strip()
+    wanted_lower = tvg_id.lower()
+    sources = _enabled_sources()
+    sources_dir = CACHE_DIR / 'sources'
+
+    try:
+        playlist_urls = {
+            url
+            for channel in fetch_playlist()['channels']
+            for url in channel['streams']
+        }
+    except Exception:  # noqa: BLE001 - без плейлиста уровень будет ниже, поиск не падаем
+        playlist_urls = set()
+    known_urls: set[str] = set()
+    try:
+        known_text, _known_source = cached_text(
+            state_url(settings), 'known_streams.json',
+            STATE_DIR / 'known_streams.json', deadline=15.0,
+        )
+        known_raw = json.loads(known_text)
+        if isinstance(known_raw, list):
+            known_urls = {
+                str(entry.get('url', '')).strip()
+                for entry in known_raw
+                if isinstance(entry, dict) and str(entry.get('url', '')).strip()
+            }
+    except Exception:  # noqa: BLE001
+        known_urls = set()
+    try:
+        rejected_urls = set(parse_rejected(settings).keys())
+    except Exception:  # noqa: BLE001
+        rejected_urls = set()
+    block_patterns = [
+        str(pattern).lower() for pattern in settings.get('url_block_patterns', [])
+        if str(pattern)
+    ]
+
+    def known_level(url: str) -> tuple[str, int]:
+        if url in playlist_urls:
+            return 'playlist', 0
+        if url in known_urls:
+            return 'known', 1
+        if url in rejected_urls:
+            return 'rejected', 2
+        return 'new', 3
+
+    deadline_end = time.time() + 120.0
+
+    def process(source: str) -> tuple[str, list[dict], bool, bool]:
+        is_http = urlparse(source).scheme.lower() in ('http', 'https')
+        from_cache = False
+        try:
+            if is_http:
+                cache_path = sources_dir / (
+                    f"{hashlib.sha1(source.encode('utf-8')).hexdigest()[:16]}.m3u"
+                )
+                fresh = False
+                try:
+                    fresh = (
+                        cache_path.exists()
+                        and time.time() - cache_path.stat().st_mtime < 7 * 24 * 3600
+                    )
+                except OSError:
+                    fresh = False
+                if fresh:
+                    text_bytes = cache_path.read_bytes()
+                    from_cache = True
+                else:
+                    remaining = deadline_end - time.time()
+                    if remaining <= 0:
+                        if not cache_path.exists():
+                            return source, [], False, False
+                        text_bytes = cache_path.read_bytes()
+                        from_cache = True
+                    else:
+                        try:
+                            text_bytes = _download_deadline(
+                                source, deadline=min(20.0, remaining)
+                            )
+                            sources_dir.mkdir(parents=True, exist_ok=True)
+                            try:
+                                _write_cache_atomic(cache_path, text_bytes)
+                            except Exception:  # noqa: BLE001 - кэш не критичен
+                                pass
+                            from_cache = True
+                        except Exception:  # noqa: BLE001
+                            if not cache_path.exists():
+                                return source, [], False, False
+                            text_bytes = cache_path.read_bytes()
+                            from_cache = True
+            else:
+                local_path = Path(source)
+                if not local_path.is_absolute():
+                    local_path = ROOT / local_path
+                text_bytes = local_path.read_bytes()
+            text = text_bytes.decode('utf-8-sig', errors='replace')
+            entries = parse_m3u(text, source)
+        except Exception:  # noqa: BLE001 - провалы источников пропускаем молча
+            return source, [], False, False
+
+        if is_http:
+            short_source = urlparse(source).netloc or Path(urlparse(source).path).name
+        else:
+            short_source = Path(source).name
+        candidates: list[dict] = []
+        for entry in entries:
+            curl = (entry.url or '').strip()
+            if not curl.lower().startswith(('http://', 'https://')):
+                continue
+            display_name = (entry.tvg_name or entry.name or '').strip() or curl
+            exact_tvg = bool(
+                wanted_lower and (entry.tvg_id or '').strip().lower() == wanted_lower
+            )
+            raw_score = match_score(q, display_name, entry.tvg_name, curl, entry.tvg_id)
+            if not exact_tvg and raw_score < 40:
+                continue
+            score = max(raw_score, 100) if exact_tvg else raw_score
+            level, rank = known_level(curl)
+            candidates.append({
+                'name': display_name,
+                'url': curl,
+                'source': short_source,
+                'tvgId': entry.tvg_id or '',
+                'groupName': entry.group or '',
+                'alreadyKnown': level,
+                'blocked': any(pattern in curl.lower() for pattern in block_patterns),
+                'score': score,
+                '_exact': exact_tvg,
+                '_rank': rank,
+            })
+        return source, candidates, True, from_cache
+
+    best: dict[str, dict] = {}
+    sources_ok = 0
+    cached_files = 0
+    if sources:
+        executor = ThreadPoolExecutor(max_workers=8)
+        try:
+            futures = [executor.submit(process, source) for source in sources]
+            try:
+                for future in as_completed(futures, timeout=135):
+                    try:
+                        _source, candidates, ok, from_cache = future.result()
+                    except Exception:  # noqa: BLE001
+                        continue
+                    if ok:
+                        sources_ok += 1
+                    if from_cache:
+                        cached_files += 1
+                    for candidate in candidates:
+                        existing = best.get(candidate['url'])
+                        if existing is None:
+                            best[candidate['url']] = candidate
+                            continue
+                        new_key = (
+                            0 if candidate['_exact'] else 1,
+                            candidate['_rank'], -candidate['score'],
+                        )
+                        old_key = (
+                            0 if existing['_exact'] else 1,
+                            existing['_rank'], -existing['score'],
+                        )
+                        if new_key < old_key:
+                            best[candidate['url']] = candidate
+            except TimeoutError:
+                pass
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+    ordered = sorted(
+        best.values(),
+        key=lambda item: (
+            0 if item['_exact'] else 1,
+            item['_rank'], -item['score'],
+            item['name'].lower(), item['url'],
+        ),
+    )
+    results = [
+        {
+            key: candidate[key]
+            for key in (
+                'name', 'url', 'source', 'tvgId', 'groupName',
+                'alreadyKnown', 'blocked', 'score',
+            )
+        }
+        for candidate in ordered[:200]
+    ]
+    return {
+        'q': q,
+        'tvgId': tvg_id,
+        'results': results,
+        'sourcesOk': sources_ok,
+        'sourcesTotal': len(sources),
+        'cachedFiles': cached_files,
+    }
 
 
 def probe_url(url: str) -> dict:
@@ -2139,6 +2481,17 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == '/api/players':
                 self._json(200, available_players())
+                return
+            if parsed.path == '/api/source-search':
+                q_value = query.get('q', '')
+                tvg_value = query.get('tvgId', '')
+                if not q_value.strip() or len(q_value) > 120 or len(tvg_value) > 120:
+                    self._json(
+                        400,
+                        {'error': 'Нужен параметр q длиной до 120 символов'},
+                    )
+                    return
+                self._json(200, source_search(q_value, tvg_value))
                 return
             if parsed.path == '/api/epg-now':
                 ids = [item for item in query.get('ids', '').split(',') if item]
