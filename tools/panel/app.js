@@ -458,6 +458,309 @@ function categorySuggestions() {
     return [...(state.overview?.categories || [])];
 }
 
+// ── Поиск новых потоков для канала (source-search) ──────────────────────────
+// Модалка переиспользует общую promise-систему showModal/closeModal: Esc,
+// клик по оверлею и × закрывают её там же, где обычные confirm/prompt.
+let sourceSearchCtx = null;
+
+const SOURCE_KNOWN_BADGES = {
+    playlist: { label: 'В плейлисте', cls: 'ok' },
+    known: { label: 'Уже известен', cls: '' },
+    rejected: { label: 'Отсечён', cls: 'warn' },
+    new: { label: 'Новый адрес', cls: 'blue' },
+};
+
+function clearSourceSearchModal() {
+    const body = $('source-search-body');
+    if (body) {
+        body.classList.add('hidden');
+        body.innerHTML = '';
+    }
+    document.querySelector('.modal-card')?.classList.remove('modal-card--wide');
+    $('modal-ok')?.classList.remove('hidden');
+    $('modal-cancel')?.classList.remove('hidden');
+    sourceSearchCtx = null;
+}
+
+function canonicalChannelKey(value) {
+    const quality = new Set(['fd', 'hd', 'fhd', 'uhd', '4k', 'sd', 'h265', 'hevc']);
+    const tokens = draftNameKey(value)
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    while (tokens.length > 1 && quality.has(tokens[tokens.length - 1])) tokens.pop();
+    return tokens.join(' ');
+}
+
+function sameChannelName(a, b) {
+    return canonicalChannelKey(a) !== '' && canonicalChannelKey(a) === canonicalChannelKey(b);
+}
+
+function draftHasStream(url) {
+    return state.draft.some((item) => {
+        if (!['add-stream', 'force-include', 'rename-stream'].includes(item.type)) return false;
+        const payload = item.payload || {};
+        return payload.url === url || (payload.urls || []).includes(url);
+    });
+}
+
+// Несколько действий кандидата кладём в черновик одним updateDraftBar и одним тостом.
+function queueDraftAction(type, payload) {
+    state.draft.push({ type, payload, label: ACTION_LABELS[type] || type });
+}
+
+function openSourceSearch(event, name, tvgId = '', group = '') {
+    event?.preventDefault();
+    event?.stopPropagation();
+    const ctx = {
+        name: String(name || ''),
+        tvgId: String(tvgId || ''),
+        group: String(group || ''),
+        results: [],
+        addedUrls: new Set(),
+        sourcesOk: undefined,
+        sourcesTotal: undefined,
+        seq: 0,
+    };
+    const modalPromise = showModal({ title: `Новые потоки: ${ctx.name}`, okText: 'Закрыть', cancelText: 'Закрыть' });
+    // После showModal: он сам сбрасывает source-search состояние (clearSourceSearchModal).
+    sourceSearchCtx = ctx;
+    modalPromise.then(() => {
+        if (sourceSearchCtx === ctx) clearSourceSearchModal();
+    });
+    setupSourceSearchBody(ctx);
+    loadSourceSearch(ctx);
+    $('modal-close')?.focus();
+}
+
+function setupSourceSearchBody(ctx) {
+    document.querySelector('.modal-card')?.classList.add('modal-card--wide');
+    $('modal-ok').classList.add('hidden');
+    const cancel = $('modal-cancel');
+    cancel.textContent = 'Закрыть';
+    cancel.classList.remove('hidden');
+    const body = $('source-search-body');
+    body.classList.remove('hidden');
+    body.innerHTML = `
+        <div class="source-search">
+            <div class="source-search-toolbar">
+                <span id="source-search-meta" class="muted small">Ищу в источниках…</span>
+                <button id="source-search-probe-all" type="button" class="small secondary" data-tip="Проверить доступность всех найденных потоков (до 60)" disabled>Проверить все</button>
+            </div>
+            <div id="source-search-list" class="source-search-list"></div>
+            <button id="source-search-rejected" type="button" class="source-search-link" data-tip="Открыть отсечённые потоки этого канала на вкладке «Все потоки»">Показать все отсечённые потоки канала</button>
+            <p class="muted small source-search-note">Проверка показывает только доступность; финальную проверку сделает сборка плейлиста.</p>
+        </div>`;
+    $('source-search-probe-all')?.addEventListener('click', (event) => probeAllSourceCandidates(event.currentTarget));
+    $('source-search-rejected')?.addEventListener('click', showRejectedStreamsForChannel);
+}
+
+function sourceSearchListNode() {
+    return $('source-search-list');
+}
+
+function setSourceSearchMeta(text) {
+    const meta = $('source-search-meta');
+    if (meta) meta.textContent = text;
+}
+
+function setProbeAllEnabled(enabled) {
+    const button = $('source-search-probe-all');
+    if (button) button.disabled = !enabled;
+}
+
+async function loadSourceSearch(ctx) {
+    const seq = (ctx.seq += 1);
+    setSourceSearchMeta('Ищу в источниках…');
+    setProbeAllEnabled(false);
+    const list = sourceSearchListNode();
+    if (list) {
+        list.innerHTML = '<div class="empty-state loading"><span class="spinner" aria-hidden="true"></span>Ищу в источниках… (первый поиск может занять до минуты)</div>';
+    }
+    try {
+        const params = new URLSearchParams({ q: ctx.name, tvgId: ctx.tvgId || '' });
+        const result = await api(`/api/source-search?${params.toString()}`);
+        if (ctx !== sourceSearchCtx || seq !== ctx.seq) return;
+        ctx.results = Array.isArray(result.results) ? result.results : [];
+        ctx.sourcesOk = result.sourcesOk;
+        ctx.sourcesTotal = result.sourcesTotal;
+        ctx.results.forEach((item) => {
+            if (item.url && draftHasStream(item.url)) ctx.addedUrls.add(item.url);
+        });
+        const metaParts = [`Найдено: ${ctx.results.length}`];
+        if (ctx.sourcesTotal !== undefined && ctx.sourcesTotal !== null) {
+            metaParts.push(`источники ${ctx.sourcesOk ?? '?'} из ${ctx.sourcesTotal}`);
+        }
+        setSourceSearchMeta(metaParts.join(' · '));
+        setProbeAllEnabled(ctx.results.length > 0);
+        renderSourceSearchResults(ctx);
+    } catch (error) {
+        if (ctx !== sourceSearchCtx || seq !== ctx.seq) return;
+        setSourceSearchMeta('Поиск по источникам');
+        setProbeAllEnabled(false);
+        const node = sourceSearchListNode();
+        if (node) {
+            node.innerHTML = `<div class="empty-state">Не удалось выполнить поиск: ${escapeHtml(error.message)}
+                <button type="button" class="small secondary" data-tip="Повторить поиск в источниках" onclick="retrySourceSearch()">Повторить</button></div>`;
+        }
+    }
+}
+
+function retrySourceSearch() {
+    if (sourceSearchCtx) loadSourceSearch(sourceSearchCtx);
+}
+
+function renderSourceSearchResults(ctx) {
+    const list = sourceSearchListNode();
+    if (!list) return;
+    if (!ctx.results.length) {
+        list.innerHTML = '<div class="empty-state">Ничего не нашлось — попробуйте посмотреть отсечённые потоки ниже</div>';
+        return;
+    }
+    list.innerHTML = ctx.results.map((item, index) => sourceCandidateRow(item, index, ctx)).join('');
+}
+
+function sourceCandidateRow(item, index, ctx) {
+    const url = String(item.url || '');
+    const known = SOURCE_KNOWN_BADGES[item.alreadyKnown] || { label: item.alreadyKnown || 'Неизвестный', cls: '' };
+    const reasonText = item.alreadyKnown === 'rejected'
+        ? streamReasonLabel(item.reason, item.reasonLabel)
+        : '';
+    const probe = state.probeResults[url];
+    const probeLine = probe
+        ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}" data-url="${escapeAttr(url)}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
+        : `<div class="probe-line" data-url="${escapeAttr(url)}"></div>`;
+    const metaParts = [];
+    if (item.source) metaParts.push(`Источник: ${item.source}`);
+    if (item.groupName && item.groupName !== ctx.name) metaParts.push(String(item.groupName));
+    if (typeof item.score === 'number') metaParts.push(`оценка ${item.score}`);
+    const isAdded = ctx.addedUrls.has(url) || draftHasStream(url);
+    let addAction;
+    if (item.blocked) {
+        addAction = `<span class="tip-host" data-tip="Провайдер блокирует этот адрес — добавить в плейлист нельзя"><button type="button" class="small secondary" disabled>+ В плейлист</button></span>`;
+    } else if (item.alreadyKnown === 'playlist') {
+        addAction = '<span class="chip ok" data-tip="Этот поток уже в плейлисте">✓ Уже в плейлисте</span>';
+    } else if (isAdded) {
+        addAction = '<button type="button" class="small secondary" disabled data-tip="Этот поток уже добавлен в черновик">✓ В черновике</button>';
+    } else {
+        addAction = `<button type="button" class="small primary" data-tip="Добавить этот поток в черновик плейлиста" onclick="addSourceCandidate(this, ${index})">+ В плейлист</button>`;
+    }
+    return `<div class="source-candidate${isAdded ? ' is-added' : ''}" data-url="${escapeAttr(url)}">
+        <div class="source-candidate-main">
+            <div class="source-candidate-line">
+                <span class="source-candidate-name" title="${escapeAttr(item.name || url)}">${escapeHtml(item.name || url)}</span>
+                <span class="chip ${known.cls}">${escapeHtml(known.label)}</span>
+                ${item.blocked ? '<span class="badge warn" data-tip="Провайдер блокирует этот адрес">Заблокирован провайдером</span>' : ''}
+                ${reasonText ? `<span class="pill muted-pill" data-tip="Причина, почему поток был отсечён">${escapeHtml(reasonText)}</span>` : ''}
+            </div>
+            ${metaParts.length ? `<div class="muted small source-candidate-meta">${escapeHtml(metaParts.join(' · '))}</div>` : ''}
+            <code class="stream-url source-candidate-url" title="${escapeAttr(url)}">${escapeHtml(url)}</code>
+            ${probeLine}
+        </div>
+        <div class="source-candidate-actions">
+            <button type="button" class="small secondary" data-tip="Проверить, отвечает ли поток" onclick="probeSourceCandidate(this, ${index})">Проверить</button>
+            ${addAction}
+        </div>
+    </div>`;
+}
+
+async function probeSourceCandidate(button, index) {
+    const ctx = sourceSearchCtx;
+    const item = ctx?.results[index];
+    if (!item?.url) return;
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Проверяю…';
+    }
+    await probeOne(item.url);
+    if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = 'Проверить';
+    }
+}
+
+async function probeAllSourceCandidates(button) {
+    const ctx = sourceSearchCtx;
+    if (!ctx || state.probeBusy) {
+        if (state.probeBusy) toast('Проверка уже идёт…', 'info');
+        return;
+    }
+    const urls = ctx.results.slice(0, 60).map((item) => item.url).filter(Boolean);
+    if (!urls.length) return;
+    state.probeBusy = true;
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Проверяю…';
+    }
+    toast(`Проверяю ${urls.length}…`, 'info');
+    try {
+        const result = await api('/api/probe-batch', { method: 'POST', body: JSON.stringify({ urls }) });
+        result.results.forEach((item) => {
+            state.probeResults[item.url] = item;
+            updateProbeLine(item.url, item);
+        });
+        const alive = result.results.filter((item) => item.ok).length;
+        toast(`Отвечают ${alive} из ${result.results.length}`, alive ? 'ok' : 'error');
+    } catch (error) {
+        toast(error.message, 'error');
+    } finally {
+        state.probeBusy = false;
+        if (button?.isConnected) {
+            button.disabled = false;
+            button.textContent = 'Проверить все';
+        }
+    }
+}
+
+function addSourceCandidate(button, index) {
+    const ctx = sourceSearchCtx;
+    const item = ctx?.results[index];
+    if (!ctx || !item?.url || item.blocked || item.alreadyKnown === 'playlist') return;
+    if (ctx.addedUrls.has(item.url) || draftHasStream(item.url)) return;
+    if (item.alreadyKnown === 'new') {
+        queueDraftAction('add-stream', {
+            url: item.url,
+            name: ctx.name,
+            group: ctx.group || item.groupName || '',
+            tvgId: ctx.tvgId || item.tvgId || '',
+        });
+        queueDraftAction('force-include', { urls: [item.url], name: ctx.name });
+    } else {
+        if (!sameChannelName(item.name, ctx.name)) {
+            queueDraftAction('rename-stream', { url: item.url, name: ctx.name });
+        }
+        queueDraftAction('force-include', { urls: [item.url], name: ctx.name });
+    }
+    ctx.addedUrls.add(item.url);
+    updateDraftBar();
+    toast('Добавлено в черновик', 'ok');
+    if (button?.isConnected) {
+        button.disabled = true;
+        button.textContent = '✓ В черновике';
+        button.classList.remove('primary');
+        button.classList.add('secondary');
+        button.dataset.tip = 'Этот поток уже добавлен в черновик';
+        button.closest('.source-candidate')?.classList.add('is-added');
+    }
+}
+
+function showRejectedStreamsForChannel() {
+    const ctx = sourceSearchCtx;
+    const name = ctx?.name || '';
+    closeModal(null);
+    document.querySelector('.tabs button[data-tab="streams"]')?.click();
+    state.streamStatusOverride = '';
+    ['stream-host', 'stream-score'].forEach((id) => { $(id).value = ''; });
+    ['stream-status', 'stream-reason', 'stream-alive', 'stream-source', 'stream-group',
+        'stream-epg', 'stream-shift', 'stream-ext'].forEach((id) => { $(id).value = ''; });
+    $('stream-search').value = name;
+    $('stream-grouped').checked = true;
+    $('stream-sort').value = 'name';
+    saveStreamView();
+    loadStreams();
+}
+
 async function refresh(force = false, keepDraft = false, announce = false) {
     const button = $('btn-refresh');
     const original = button?.textContent;
@@ -905,6 +1208,7 @@ async function logoOverride(name) {
 function channelActions(channel, gid) {
     return `<span class="row-actions">
         ${manualChip(channel.marks || [])}
+        <button type="button" class="small secondary find-streams-btn" data-tip="Найти новые потоки для этого канала в источниках и отсечённых" onclick="openSourceSearch(event, '${jsArg(channel.name)}', '${jsArg(channel.tvgId || '')}', '${jsArg(channel.group || '')}')">🔎 Найти потоки</button>
         ${iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`)}
         ${channelMenu(channel)}
@@ -1096,6 +1400,7 @@ async function loadStreams(force = false) {
         state.streamGroups = result.groups || [];
         state.streamItems = result.items || [];
         state.streamOrigin = result.origin;
+        state.streamReasonLabels = result.reasonLabels || {};
         const visible = new Set(visibleStreamUrls());
         [...state.streamSelected].forEach((url) => { if (!visible.has(url)) state.streamSelected.delete(url); });
         fillSelect('stream-status', result.facets.status, result.statusLabels || {});
@@ -1163,9 +1468,10 @@ function groupMeta(group) {
     return `<span class="group-meta">${items.join('')}</span>`;
 }
 
-function groupActions(groupName, marks = []) {
+function groupActions(groupName, marks = [], searchCtx = {}) {
     return `<span class="summary-actions">
         ${manualChip(marks)}
+        <button type="button" class="small secondary find-streams-btn" data-tip="Найти новые потоки для этого канала в источниках и отсечённых" onclick="openSourceSearch(event, '${jsArg(groupName)}', '${jsArg(searchCtx.tvgId || '')}', '${jsArg(searchCtx.category || '')}')">🔎 Найти потоки</button>
         ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, 'probeGroup(event, this)')}
         ${menuButton([
@@ -1217,6 +1523,7 @@ function renderStreamGroup(group, index) {
             inPlaylist: stream.inPlaylist,
             status: stream.status,
             statusLabel: stream.statusLabel,
+            reason: stream.reason,
             reasonLabel: stream.reasonLabel,
             softExcluded: stream.softExcluded,
             excluded: stream.excluded,
@@ -1246,7 +1553,10 @@ function renderStreamGroup(group, index) {
         ${hint}
         ${groupMeta(group)}`;
     return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}">
-        <summary>${CHEVRON}${head}${groupActions(group.name, groupMarks)}</summary>
+        <summary>${CHEVRON}${head}${groupActions(group.name, groupMarks, {
+            tvgId: groupEpg || mostCommon(group.streams.map((stream) => stream.tvgId)),
+            category: mostCommon(group.streams.map((stream) => stream.group)),
+        })}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
     </details>`;
@@ -1255,6 +1565,14 @@ function renderStreamGroup(group, index) {
 function renderStreamRow(stream, fallbackName = '') {
     const probe = state.probeResults[stream.url];
     const vlcAvailable = Boolean(state.overview?.players?.vlc);
+    // Rejected-only потоки (dead/excluded/blocked без плейлиста): пилюля причины
+    // видна и по коду причины, и по статусу — иначе остаётся только точка статуса.
+    const reasonText = streamReasonLabel(stream.reason, stream.reasonLabel)
+        || stream.statusLabel
+        || stream.status
+        || '';
+    const showReasonPill = !stream.inPlaylist
+        && (Boolean(stream.reason) || ['dead', 'excluded', 'blocked'].includes(stream.status));
     const probeLine = probe
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
@@ -1268,7 +1586,7 @@ function renderStreamRow(stream, fallbackName = '') {
         <div class="stream-body">
             <div class="stream-line">
                 ${stream.customName ? `<span class="pill warn-pill" data-tip="Своё имя этого потока">→ ${escapeHtml(stream.customName)}</span>` : ''}
-                ${stream.reason ? `<span class="pill">${escapeHtml(stream.reasonLabel)}</span>` : ''}
+                ${showReasonPill ? `<span class="pill" data-tip="Причина, почему поток не в плейлисте">${escapeHtml(reasonText)}</span>` : ''}
                 ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                 <span class="pill muted-pill">${escapeHtml(stream.ext)}</span>
@@ -1899,7 +2217,7 @@ function renderCompare(slot, urls, meta) {
                         <span class="pill">#${index + 1}</span>
                         ${info.inPlaylist ? '<span class="chip ok">в плейлисте</span>' : ''}
                         ${info.status && !info.inPlaylist ? `<span class="status s-${escapeAttr(info.status)}">${escapeHtml(info.statusLabel || info.status)}</span>` : ''}
-                        ${!info.inPlaylist && info.reasonLabel ? `<span class="pill muted-pill">${escapeHtml(info.reasonLabel)}</span>` : ''}
+                        ${!info.inPlaylist && (info.reasonLabel || info.reason) ? `<span class="pill muted-pill">${escapeHtml(streamReasonLabel(info.reason, info.reasonLabel))}</span>` : ''}
                         ${info.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
                         ${info.ext ? `<span class="pill muted-pill">${escapeHtml(info.ext)}</span>` : ''}
                         ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
@@ -2656,6 +2974,7 @@ function bind() {
         closeModal($('modal-input').classList.contains('hidden') ? true : $('modal-input').value);
     });
     $('modal-cancel').addEventListener('click', () => closeModal(null));
+    $('modal-close')?.addEventListener('click', () => closeModal(null));
     $('modal-input').addEventListener('input', () => {
         modalActive = -1;
         renderModalSuggestions();

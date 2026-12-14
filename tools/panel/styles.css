@@ -1917,6 +1917,108 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     color: #fff;
 }
 
+/* Шапка модалки: заголовок + ×; × закрывает любую модалку тем же closeModal. */
+.modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin-bottom: 10px;
+}
+.modal-head .modal-title { margin-bottom: 0; min-width: 0; overflow-wrap: anywhere; }
+.modal-close { flex: 0 0 auto; margin: -5px -6px 0 0; font-size: 17px; line-height: 1; }
+.modal-card--wide { width: min(720px, 100%); }
+
+/* ── Поиск новых потоков (source-search) ───────────────────
+   Широкая карточка той же модалки: тулбар и подвал закреплены,
+   скроллится только список кандидатов. */
+.source-search-body { margin-bottom: var(--sp-3); }
+.source-search-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+    margin-bottom: var(--sp-2);
+}
+.source-search-toolbar .muted { min-width: 0; }
+#source-search-probe-all { flex: 0 0 auto; }
+.source-search-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    max-height: min(52vh, 520px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding-right: 2px;
+}
+.source-search-list .empty-state { margin-top: 0; }
+.source-candidate {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--r);
+}
+.source-candidate:hover { background: var(--surface-2); }
+.source-candidate.is-added { box-shadow: inset 3px 0 0 var(--ok); }
+.source-candidate-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.source-candidate-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.source-candidate-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: var(--fs-2);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.source-candidate-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-candidate-url { font-size: 10.5px; }
+.source-candidate-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    flex: 0 0 auto;
+}
+.source-candidate-actions .chip { white-space: nowrap; }
+/* Подсказки у правого края модалки растут влево, иначе уезжают за карточку. */
+.source-search-toolbar [data-tip]:hover::after,
+.source-search-toolbar [data-tip]:focus-visible::after,
+.source-candidate-actions [data-tip]:hover::after,
+.source-candidate-actions [data-tip]:focus-visible::after,
+.source-candidate-actions .tip-host:focus-within::after { right: 0; left: auto; }
+button.source-search-link {
+    height: auto;
+    margin-top: 10px;
+    padding: 2px 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--accent);
+    font-size: var(--fs-2);
+    text-align: left;
+}
+button.source-search-link:hover { background: transparent; border-color: transparent; color: var(--accent-hover); text-decoration: underline; }
+.source-search-note { margin-top: var(--sp-2); }
+button.find-streams-btn { flex: 0 0 auto; }
+
+@media (max-width: 640px) {
+    .modal-card--wide { padding: 14px; }
+    .source-search-list { max-height: min(58vh, 520px); }
+    .source-candidate { flex-direction: column; gap: var(--sp-2); }
+    .source-candidate-actions { justify-content: flex-start; width: 100%; }
+    .source-candidate-actions > button { flex: 1 1 auto; }
+    .source-candidate-actions > .tip-host { flex: 1 1 auto; }
+    .source-candidate-actions > .tip-host > button { width: 100%; }
+    button.find-streams-btn { padding: 0 7px; font-size: 11.5px; }
+}
+
 /* ── Toast & build output ─────────────────────────────── */
 .toast {
     position: fixed;
