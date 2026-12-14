@@ -18,6 +18,11 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 const CHANNELS_LIMIT = 5000;
+// «Без категории»: в селектах — sentinel (пустой value занят плейсхолдером),
+// в модалке одной категории — подпись; в действие уходит category: "".
+const NO_CATEGORY_LABEL = '— Без категории —';
+const NO_CATEGORY_SELECT_VALUE = '__none_category__';
+const NO_CATEGORY_FILTER_VALUE = '__none__';
 
 async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -56,6 +61,7 @@ const ACTION_LABELS = {
     'unblock-url': 'снятие блокировки', 'force-include': 'возврат URL',
     'exclude-url': 'URL в чёрный список', 'soft-exclude-url': 'скрыть поток',
     'soft-include-url': 'вернуть поток', 'reorder-streams': 'порядок потоков',
+    'channel-order': 'порядок каналов', 'channel-order-reset': 'сброс порядка каналов',
     'logo-override': 'логотип', 'source-toggle': 'источник',
     'category-create': 'новая категория', 'category-rename': 'переименование категории',
     'category-order': 'порядок категорий', 'settings-update': 'расписание',
@@ -458,6 +464,48 @@ function channelNameSuggestions(exclude = '') {
 
 function categorySuggestions() {
     return [...(state.overview?.categories || [])];
+}
+
+function channelsHaveNoCategory(list) {
+    return (list || []).some((channel) => {
+        const group = channel?.group;
+        return group === undefined || group === null || String(group).trim() === '';
+    });
+}
+
+function overviewHasNoCategory(overview) {
+    const o = overview || {};
+    if (o.hasUncategorized || o.hasNoCategory) return true;
+    if ((o.uncategorizedCount || 0) > 0 || (o.noCategoryCount || 0) > 0) return true;
+    if ((o.categories || []).includes('')) return true;
+    if (o.categoryCounts && (o.categoryCounts[''] || 0) > 0) return true;
+    return false;
+}
+
+// Опция «— Без категории —» (__none__) в фильтре вкладки «Каналы» (#group-filter
+// используется только там). Появляется, как только среди загруженных каналов
+// встретилась пустая группа, и остаётся до перезагрузки страницы: текущий
+// поднабор каналов её отсутствие не доказывает.
+function updateNoCategoryFilterOption() {
+    const filter = $('group-filter');
+    if (!filter) return;
+    if (filter.value === NO_CATEGORY_FILTER_VALUE
+        || channelsHaveNoCategory(state.channels)
+        || overviewHasNoCategory(state.overview)) {
+        state.hasNoCategoryChannels = true;
+    }
+    const existing = filter.querySelector(`option[value="${NO_CATEGORY_FILTER_VALUE}"]`);
+    if (state.hasNoCategoryChannels) {
+        if (!existing) {
+            const option = document.createElement('option');
+            option.value = NO_CATEGORY_FILTER_VALUE;
+            option.textContent = NO_CATEGORY_LABEL;
+            filter.insertBefore(option, filter.options[1] || null);
+        }
+    } else if (existing) {
+        existing.remove();
+        if (filter.value === NO_CATEGORY_FILTER_VALUE) filter.value = '';
+    }
 }
 
 // ── Поиск новых потоков для канала (source-search) ──────────────────────────
@@ -1111,8 +1159,14 @@ function renderOverview() {
 
     const filter = $('group-filter');
     const current = filter.value;
+    const showNoCategory = current === NO_CATEGORY_FILTER_VALUE
+        || Boolean(state.hasNoCategoryChannels)
+        || channelsHaveNoCategory(state.channels)
+        || overviewHasNoCategory(o);
+    if (showNoCategory) state.hasNoCategoryChannels = true;
     filter.innerHTML = '<option value="">Все категории</option>' +
-        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        (showNoCategory ? `<option value="${NO_CATEGORY_FILTER_VALUE}">${NO_CATEGORY_LABEL}</option>` : '') +
+        o.categories.filter((c) => c !== '').map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     filter.value = current;
 
     const exportCategory = $('export-category');
@@ -1124,8 +1178,9 @@ function renderOverview() {
     const bulkCategory = $('bulk-category');
     const bulkCurrent = bulkCategory.value;
     bulkCategory.innerHTML = '<option value="" disabled hidden>Категория…</option>' +
+        `<option value="${NO_CATEGORY_SELECT_VALUE}">${NO_CATEGORY_LABEL}</option>` +
         '<option value="__new__">✎ Новая категория…</option>' +
-        o.categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        o.categories.filter((c) => c !== '').map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     bulkCategory.value = bulkCurrent;
 
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
@@ -1334,6 +1389,7 @@ async function loadChannels(reset = true, force = false) {
         const result = await api(`/api/channels?q=${encodeURIComponent(term)}&group=${encodeURIComponent(group)}&limit=${CHANNELS_LIMIT}${force ? '&force=1' : ''}`);
         if (seq !== state.channelsSeq) return;
         state.channels = result.channels;
+        if (channelsHaveNoCategory(state.channels)) state.hasNoCategoryChannels = true;
         if (reset) state.selected.clear();
         state.channelsTotal = result.total;
         renderChannels(result.total);
@@ -1442,7 +1498,11 @@ function channelActions(channel, gid) {
 }
 
 function channelMeta(channel) {
-    return `<span class="group-meta"><span class="meta-item">${escapeHtml(channel.group || 'без категории')}</span><span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span></span>`;
+    const group = String(channel.group || '').trim();
+    const groupItem = group
+        ? `<span class="meta-item">${escapeHtml(group)}</span>`
+        : '<span class="meta-item muted">Без категории</span>';
+    return `<span class="group-meta">${groupItem}<span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span></span>`;
 }
 
 function renderChannelGroup(channel, index) {
@@ -1469,8 +1529,8 @@ function renderChannelGroup(channel, index) {
     const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
         ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
-    return `<details class="channel-row${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
-        <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
+    return `<details class="channel-row channel-item${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" draggable="false" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
+        <summary><span class="drag-handle channel-drag-handle" draggable="false" data-tip="Зажмите и перетащите, чтобы изменить порядок канала" aria-hidden="true" onclick="event.preventDefault();event.stopPropagation()">⠿</span>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="tip-host name-host" data-tip="${escapeAttr(channel.name)}"><span class="channel-name">${escapeHtml(channel.name)}</span></span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
@@ -1566,6 +1626,7 @@ function renderChannels(total) {
     fillLazyBodies('channel-list');
     decorateEpg($('channel-list'));
     updateBulk();
+    updateNoCategoryFilterOption();
     paintDraftMarks();
 }
 
@@ -1957,6 +2018,114 @@ function queueRowOrder() {
     if (urls.length > 1) {
         streamAct('reorder-streams', { urls });
     }
+}
+
+function visibleChannelNames() {
+    const list = $('channel-list');
+    if (!list) return [];
+    return [...list.querySelectorAll('.channel-item[data-channel-name]')]
+        .filter((el) => !el.closest('.category-block.collapsed') && el.getClientRects().length)
+        .map((el) => el.dataset.channelName)
+        .filter(Boolean);
+}
+
+function queueChannelOrder() {
+    const item = state.dragChannel;
+    if (!item || state.channelOrderQueued) return;
+    state.channelOrderQueued = true;
+    state.dragChannel = null;
+    state.dragChannelArmed = null;
+    item.classList.remove('dragging');
+    item.draggable = false;
+    const names = visibleChannelNames();
+    if (names.length < 2) return;
+    if (state.dragChannelOrder?.length
+        && names.join('\u0001') === state.dragChannelOrder.join('\u0001')) return;
+    queueDraftAction('channel-order', { names });
+    updateDraftBar();
+    toast('Порядок каналов добавлен в черновик', 'info');
+}
+
+function bindChannelDrag() {
+    const list = $('channel-list');
+    if (!list) return;
+    // Drag только за ручку: pointerdown на ручке включает draggable на строке
+    // канала. Кнопки, чекбокс и видео внутри строки drag сами не стартуют
+    // (у строки draggable="false", пока ручку не нажали).
+    list.addEventListener('pointerdown', (event) => {
+        const handle = event.target.closest('.channel-drag-handle');
+        if (!handle) return;
+        const item = handle.closest('.channel-item');
+        if (!item) return;
+        item.draggable = true;
+        state.dragChannelArmed = item;
+    });
+    // Клик по ручке без перетаскивания: снять «вооружённый» draggable.
+    // Если drag уже начался (движение мыши → dragstart), pointerup его не трогает.
+    const disarmChannelDrag = () => {
+        const armed = state.dragChannelArmed;
+        if (armed && !state.dragChannel) {
+            armed.draggable = false;
+            state.dragChannelArmed = null;
+        }
+    };
+    document.addEventListener('pointerup', disarmChannelDrag);
+    document.addEventListener('pointercancel', disarmChannelDrag);
+    // Клик по ручке не должен сворачивать/разворачивать summary канала.
+    list.addEventListener('click', (event) => {
+        if (!event.target.closest('.channel-drag-handle')) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+    document.addEventListener('dragstart', (event) => {
+        const item = event.target;
+        if (!item?.classList?.contains('channel-item')) return;
+        if (state.dragChannelArmed !== item) {
+            event.preventDefault();
+            return;
+        }
+        state.dragChannel = item;
+        state.channelOrderQueued = false;
+        state.dragChannelOrder = visibleChannelNames();
+        item.classList.add('dragging');
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', item.dataset.channelName || '');
+    });
+    document.addEventListener('dragover', (event) => {
+        if (!state.dragChannel) return;
+        const target = event.target.closest('.channel-item');
+        const holder = $('channel-list');
+        if (!target || target === state.dragChannel || !holder?.contains(target)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        const rect = target.getBoundingClientRect();
+        const after = (event.clientY - rect.top) > rect.height / 2;
+        // Между категориями — просто вставляем рядом с целевым каналом:
+        // элемент (в т.ч. раскрытый, с играющим плеером) лишь перемещается в DOM.
+        if (target.parentElement !== state.dragChannel.parentElement) {
+            if (after) target.after(state.dragChannel);
+            else target.before(state.dragChannel);
+            return;
+        }
+        // Внутри одного контейнера — тем же приёмом, что у потоков:
+        // считаем итоговый порядок целиком и двигаем только перетаскиваемую строку.
+        const container = state.dragChannel.parentElement;
+        const current = [...container.children]
+            .filter((child) => child.classList?.contains('channel-item'));
+        const order = current.filter((child) => child !== state.dragChannel);
+        const targetIndex = order.indexOf(target);
+        if (targetIndex < 0) return;
+        order.splice(targetIndex + (after ? 1 : 0), 0, state.dragChannel);
+        if (order.every((child, index) => child === current[index])) return;
+        const position = order.indexOf(state.dragChannel);
+        container.insertBefore(state.dragChannel, order[position + 1] || null);
+    });
+    document.addEventListener('drop', (event) => {
+        if (!state.dragChannel) return;
+        event.preventDefault();
+        queueChannelOrder();
+    });
+    document.addEventListener('dragend', () => queueChannelOrder());
 }
 
 function renumberCompareCells(container) {
@@ -2894,10 +3063,20 @@ async function moveStream(url, current, inPlaylist) {
 }
 
 async function setCategory(name) {
-    const entered = await promptAction(`Категория для «${name}»:`, '', 'Существующая категория', categorySuggestions());
-    const group = entered?.trim() || '';
-    if (!group) return;
-    if (!(state.overview?.categories || []).includes(group)) {
+    // Подсказка «— Без категории —» первой в списке: выбор её (или ввод этой
+    // подписи) означает смену категории на пустую (group: "").
+    const entered = await promptAction(
+        `Категория для «${name}»:`,
+        '',
+        'Существующая категория или «— Без категории —»',
+        [NO_CATEGORY_LABEL, ...categorySuggestions()],
+    );
+    if (entered === null) return;
+    const trimmed = entered.trim();
+    const isNone = trimmed === NO_CATEGORY_LABEL || trimmed === NO_CATEGORY_SELECT_VALUE;
+    const group = isNone ? '' : trimmed;
+    if (!isNone && !group) return;
+    if (!isNone && !(state.overview?.categories || []).includes(group)) {
         act('category-create', { name: group });
     }
     act('category', { name, group });
@@ -3258,6 +3437,7 @@ function bind() {
     bindStreams();
     bindStreamDrag();
     bindCategoryDrag();
+    bindChannelDrag();
     bindExpand('channels-expand', 'channel-list');
     bindExpand('stream-expand', 'stream-list');
     ['channel-list', 'stream-list'].forEach((listId) => {
@@ -3313,6 +3493,12 @@ function bind() {
     });
     $('search').addEventListener('input', debounce(() => loadChannels(), 300));
     $('group-filter').addEventListener('change', () => loadChannels());
+    $('channel-order-reset')?.addEventListener('click', async () => {
+        if (!await confirmAction('Убрать ручной порядок каналов и вернуть сортировку по категориям и алфавиту?')) return;
+        queueDraftAction('channel-order-reset', {});
+        updateDraftBar();
+        toast('Сброс порядка каналов добавлен в черновик', 'info');
+    });
     $('btn-refresh').addEventListener('click', () => refresh(true, false, true));
     $('btn-undo').addEventListener('click', async () => {
         if (state.undoBusy) return;
@@ -3373,22 +3559,26 @@ function bind() {
     });
     $('bulk-category-btn').addEventListener('click', async () => {
         if (!state.selected.size) return toast('Ничего не выбрано', 'error');
-        let group = $('bulk-category').value;
-        if (!group) return toast('Выберите категорию', 'error');
+        const rawGroup = $('bulk-category').value;
+        if (!rawGroup) return toast('Выберите категорию', 'error');
+        // Sentinel «— Без категории —» уходит в действие как пустая строка.
+        const isNone = rawGroup === NO_CATEGORY_SELECT_VALUE;
+        let group = isNone ? '' : rawGroup;
         if (group === '__new__') {
             group = await pickNewCategory($('bulk-category'));
             if (!group) return;
         }
-        if (!await confirmAction(`Сменить категорию ${state.selected.size} каналов на «${group}»?`)) return;
+        const label = isNone ? NO_CATEGORY_LABEL : group;
+        if (!await confirmAction(`Сменить категорию ${state.selected.size} каналов на «${label}»?`)) return;
         const names = [...state.selected];
-        if (!(state.overview?.categories || []).includes(group)) {
+        if (!isNone && !(state.overview?.categories || []).includes(group)) {
             act('category-create', { name: group });
         }
         names.forEach((name) => act('category', { name, group }));
         state.selected.clear();
         $('bulk-category').value = '';
         renderChannels(state.channelsTotal ?? state.channels.length);
-        toast(`Категория «${group}» добавлена в черновик (${names.length})`, 'info');
+        toast(`Категория «${label}» добавлена в черновик (${names.length})`, 'info');
     });
     $('bulk-clear').addEventListener('click', () => {
         state.selected.clear();

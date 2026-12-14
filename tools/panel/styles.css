@@ -360,9 +360,35 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 .drag-handle:active { cursor: grabbing; }
 .stream-row[draggable="true"],
-.compare-cell[draggable="true"] { cursor: grab; }
+.compare-cell[draggable="true"],
+.channel-row[draggable="true"] { cursor: grab; }
 .stream-row[draggable="true"]:active,
-.compare-cell[draggable="true"]:active { cursor: grabbing; }
+.compare-cell[draggable="true"]:active,
+.channel-row[draggable="true"]:active { cursor: grabbing; }
+/* Ручка канала — первый элемент summary; строка становится draggable
+   только после pointerdown на ней (см. bindChannelDrag в app.js). */
+details.channel-row > summary .channel-drag-handle {
+    flex: 0 0 20px;
+    width: 20px;
+    min-height: 26px;
+    border-radius: var(--r-sm);
+    font-size: 14px;
+    letter-spacing: 0;
+    touch-action: none;
+}
+details.channel-row > summary .channel-drag-handle:hover { background: var(--surface-3); color: var(--text); }
+details.channel-row.dragging { opacity: 0.55; }
+body[data-list-size="compact"] details.channel-row > summary .channel-drag-handle {
+    flex-basis: 16px;
+    width: 16px;
+    min-height: 20px;
+    font-size: 12px;
+}
+body[data-list-size="large"] details.channel-row > summary .channel-drag-handle {
+    flex-basis: 24px;
+    width: 24px;
+    font-size: 16px;
+}
 
 /* Черновик и неопубликованные правки — компактные чипы в первой строке шапки. */
 .draft-bar {
@@ -2185,7 +2211,7 @@ body[data-list-size="large"] .channel-list details.stream-group {
 /* Наведённая/открытая строка — всегда без containment: подсказки внутри
    не должны клиппиться границами строки (content-visibility в Firefox). */
 .channel-list details.channel-row:hover, .channel-list details.channel-row:focus-within,
-.channel-list details.channel-row[open],
+.channel-list details.channel-row[open], .channel-list details.channel-row.dragging,
 .channel-list details.stream-group:hover, .channel-list details.stream-group:focus-within,
 .channel-list details.stream-group[open] {
     content-visibility: visible;
@@ -2390,6 +2416,14 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     }
     /* Узкая строка: название ужимается flex-ом, кнопки остаются в доступе. */
     details.channel-row > summary { gap: 6px; padding: 6px 8px 6px 2px; }
+    /* Ручка перетаскивания не должна ломать узкую строку: уже и ниже. */
+    details.channel-row > summary .channel-drag-handle {
+        flex-basis: 16px;
+        width: 16px;
+        min-height: 22px;
+        font-size: 12px;
+    }
+    body[data-list-size="large"] details.channel-row > summary .channel-drag-handle { flex-basis: 18px; width: 18px; }
     details.stream-group > summary { gap: 6px; padding: 8px; }
     details.channel-row > summary .row-actions,
     details.stream-group > summary .row-actions,

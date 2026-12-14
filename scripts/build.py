@@ -1425,7 +1425,9 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
             attrs.append(f'tvg-logo="{safe(override)}"')
         elif settings.get('logo_enabled', True) and (pack_url or ww_url or epg_icon or channel.logo):
             attrs.append(f'tvg-logo="{safe(pack_url or ww_url or epg_icon or channel.logo)}"')
-        attrs.append(f'group-title="{safe(channel.category or "Прочее")}"')
+        # Пустая категория («без категории» вручную) — group-title не пишем вовсе.
+        if channel.category:
+            attrs.append(f'group-title="{safe(channel.category)}"')
         lines.append(f'#EXTINF:-1 {" ".join(attrs)},{name}')
         if channel.user_agent:
             lines.append(f'#EXTVLCOPT:http-user-agent={channel.user_agent}')
@@ -2110,14 +2112,29 @@ def main() -> int:
         prepared = kept_prepared
 
         category_order = settings.get('category_order', [])
+        # Ручной порядок из панели: перечисленные каналы идут первыми
+        # в заданной последовательности независимо от категории.
+        manual_index: dict[str, int] = {}
+        raw_channel_order = settings.get('channel_order', [])
+        if isinstance(raw_channel_order, list):
+            for index, raw_name in enumerate(raw_channel_order):
+                if not isinstance(raw_name, str) or not raw_name.strip():
+                    continue
+                key = canonical_key(raw_name)
+                if key and key not in manual_index:
+                    manual_index[key] = index
 
-        def order_key(item: dict) -> tuple[int, str]:
+        def order_key(item: dict) -> tuple[int, int, str]:
             category = item['category']
             try:
                 position = category_order.index(category)
             except ValueError:
                 position = len(category_order)
-            return position, item['name'].lower()
+            return (
+                manual_index.get(canonical_key(item['name']), len(manual_index)),
+                position,
+                item['name'].lower(),
+            )
 
         prepared.sort(key=order_key)
         final_streams: list[Channel] = []

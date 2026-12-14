@@ -1261,12 +1261,18 @@ def apply_action(body: dict) -> str:
 
     if action == 'category':
         name = str(body.get('name', '')).strip()
-        group = str(body.get('group', '')).strip()
-        if not name or not group:
+        # «Без категории» = пустая строка: различаем отсутствие ключа
+        # (payload.get('category') is None) и явный category="".
+        if body.get('category') is not None:
+            raw_group = body.get('category')
+        else:
+            raw_group = body.get('group')
+        if not name or raw_group is None:
             raise ValueError('Нужны канал и категория')
+        group = str(raw_group).strip()
         settings.setdefault('category_exact_names', {})[name] = group
         save_settings(settings, action, {'name': name, 'group': group})
-        return f'{name} → {group}'
+        return f'{name} → {group}' if group else f'{name} → без категории'
 
     if action == 'prefer':
         name = str(body.get('name', '')).strip()
@@ -1348,6 +1354,56 @@ def apply_action(body: dict) -> str:
         settings['category_order'] = order
         save_settings(settings, action, {'order': order})
         return 'Порядок категорий сохранён'
+
+    if action == 'channel-order':
+        raw_names = body.get('names')
+        if not isinstance(raw_names, list):
+            raise ValueError('Нужен список имён каналов')
+        if len(raw_names) > 3000:
+            raise ValueError('Слишком длинный список каналов')
+        visible: list[str] = []
+        visible_keys: set[str] = set()
+        for item in raw_names:
+            if not isinstance(item, str):
+                raise ValueError('Имена каналов должны быть строками')
+            clean = item.strip()
+            if not clean:
+                continue
+            key = canonical_key(clean)
+            if key and key not in visible_keys:
+                visible_keys.add(key)
+                visible.append(clean)
+        if not visible:
+            raise ValueError('Пустой порядок каналов')
+        old_order = settings.get('channel_order', [])
+        if not isinstance(old_order, list):
+            old_order = []
+        result: list[str] = []
+        seen_keys: set[str] = set()
+        inserted = False
+        for old_name in old_order:
+            if not isinstance(old_name, str) or not old_name.strip():
+                continue
+            old_key = canonical_key(old_name)
+            if not old_key or old_key in seen_keys:
+                continue
+            seen_keys.add(old_key)
+            if old_key in visible_keys:
+                if not inserted:
+                    result.extend(visible)
+                    inserted = True
+                continue
+            result.append(old_name.strip())
+        if not inserted:
+            result.extend(visible)
+        settings['channel_order'] = result
+        save_settings(settings, action, {'names': visible})
+        return 'Порядок каналов сохранён'
+
+    if action == 'channel-order-reset':
+        settings['channel_order'] = []
+        save_settings(settings, action, {'names': []})
+        return 'Ручной порядок каналов сброшен'
 
     if action == 'source-toggle':
         source = str(body.get('source', '')).strip()
@@ -3286,7 +3342,10 @@ class PanelHandler(BaseHTTPRequestHandler):
                 wanted, tokens = _prepared_query(query_text)
                 scored = []
                 for entry in grouped:
-                    if group and entry['group'] != group:
+                    if group == '__none__':
+                        if entry.get('group'):
+                            continue
+                    elif group and entry['group'] != group:
                         continue
                     if query_text.strip():
                         if '_keys' in entry:
