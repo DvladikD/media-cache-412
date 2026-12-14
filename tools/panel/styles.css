@@ -364,27 +364,57 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
 .stream-row[draggable="true"]:active,
 .compare-cell[draggable="true"]:active { cursor: grabbing; }
 
+/* Черновик и неопубликованные правки — компактные чипы в первой строке шапки. */
 .draft-bar {
-    display: flex;
-    gap: 10px;
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    padding: 8px 16px;
-    background: #182235;
-    border-bottom: 1px solid var(--accent);
+    gap: 8px;
+    max-width: 100%;
+    padding: 3px 4px 3px 12px;
+    background: rgba(111, 155, 255, 0.12);
+    border: 1px solid rgba(111, 155, 255, 0.45);
+    border-radius: 999px;
     font-size: 12.5px;
+    white-space: nowrap;
 }
-.draft-actions { margin-left: auto; display: flex; gap: 6px; }
+#draft-summary { font-weight: 600; color: #9db9f2; }
+.draft-labels {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+.draft-actions { display: inline-flex; gap: 4px; align-items: center; }
+.draft-bar button, .pending-bar button {
+    height: 24px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: 999px;
+}
+.draft-bar button.secondary {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+}
+.draft-bar button.secondary:hover { background: rgba(111, 155, 255, 0.16); color: var(--text); border-color: transparent; }
 
 .draft-list {
-    flex-basis: 100%;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 12px;
+    width: min(520px, calc(100vw - 24px));
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-height: 180px;
+    max-height: min(320px, 60vh);
     overflow: auto;
-    padding-top: 6px;
-    border-top: 1px dashed var(--border);
+    overscroll-behavior: contain;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+    z-index: 60;
 }
 
 .draft-item {
@@ -430,15 +460,37 @@ details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
 .compare-cell.draft-touched { box-shadow: inset 3px 0 0 var(--warn); }
 
 .pending-bar {
-    display: flex;
-    gap: 10px;
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    padding: 8px 16px;
-    background: #2b2416;
-    border-bottom: 1px solid var(--warn);
+    gap: 8px;
+    max-width: 100%;
+    padding: 3px 4px 3px 12px;
+    background: rgba(215, 162, 63, 0.12);
+    border: 1px solid rgba(215, 162, 63, 0.5);
+    border-radius: 999px;
     color: #e8be6a;
     font-size: 12.5px;
+    white-space: nowrap;
+}
+#pending-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pending-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--warn);
+    animation: pending-pulse 1.6s ease-in-out infinite;
+}
+@keyframes pending-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pending-dot { animation: none; }
 }
 
 .bot-help { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
@@ -537,13 +589,29 @@ details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-4);
-    height: var(--topbar-h);
-    padding: 0 var(--sp-5);
+    min-height: var(--topbar-h);
+    padding: 4px var(--sp-5);
     background: var(--bg);
     border-bottom: 1px solid var(--border-soft);
 }
-.page-title { font-size: var(--fs-3); font-weight: 600; letter-spacing: 0.01em; }
-.top-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: nowrap; }
+.page-title { font-size: var(--fs-3); font-weight: 600; letter-spacing: 0.01em; flex: 0 0 auto; }
+.chrome-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.top-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: nowrap; flex: 0 0 auto; }
+@media (max-width: 900px) {
+    .topbar { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 8px; }
+    .chrome-status { order: 3; flex-basis: 100%; }
+    .draft-list { right: 8px; left: 8px; width: auto; }
+}
+@media (max-width: 640px) {
+    .draft-labels { display: none; }
+}
 
 main {
     width: 100%;
@@ -1940,29 +2008,11 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
    меньше, поэтому анимация просто доходит до естественной высоты быстрее.
    Во время открытия overflow:hidden вешает только keyframe bar-clip на 0.18с —
    после анимации overflow снова visible, и подсказки кнопок не клипятся. */
-.draft-bar, .pending-bar {
-    transition: max-height 0.18s ease, padding-top 0.18s ease, padding-bottom 0.18s ease,
-        border-bottom-width 0.18s ease, opacity 0.18s ease, visibility 0s linear 0s;
-}
-.draft-bar { max-height: 480px; }
-.pending-bar { max-height: 240px; }
-.draft-bar:not(.hidden), .pending-bar:not(.hidden) { animation: bar-clip 0.18s linear; }
-@keyframes bar-clip {
-    from { overflow: hidden; }
-    to { overflow: hidden; }
-}
-.draft-bar.hidden, .pending-bar.hidden {
-    display: flex !important;
-    visibility: hidden;
-    opacity: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-bottom-width: 0;
-    max-height: 0;
-    overflow: hidden;
-    pointer-events: none;
-    transition: max-height 0.18s ease, padding-top 0.18s ease, padding-bottom 0.18s ease,
-        border-bottom-width 0.18s ease, opacity 0.18s ease, visibility 0s linear 0.18s;
+/* Чипы черновика/pending в шапке: появление лёгкой анимацией, скрытие — обычным .hidden. */
+.draft-bar:not(.hidden), .pending-bar:not(.hidden) { animation: chip-in 0.18s ease-out; }
+@keyframes chip-in {
+    from { opacity: 0; transform: translateY(-2px); }
+    to { opacity: 1; transform: none; }
 }
 
 /* Длинные списки: строки вне экрана браузер не раскладывает и не рисует

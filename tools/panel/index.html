@@ -109,6 +109,22 @@
         <div class="chrome">
             <header class="topbar">
                 <div id="page-title" class="page-title">Каналы</div>
+                <div class="chrome-status">
+                    <div id="draft-bar" class="draft-bar hidden" role="region" aria-label="Черновик изменений">
+                        <span id="draft-summary">0 действий в черновике</span>
+                        <span id="draft-labels" class="draft-labels muted"></span>
+                        <span class="draft-actions">
+                            <button id="draft-toggle" class="secondary" aria-controls="draft-list" data-tip="Показать все действия черновика">Действия</button>
+                            <button id="draft-cancel" class="secondary" data-tip="Отменить весь черновик">Сбросить</button>
+                            <button id="draft-save" class="primary" data-tip="Применить все действия одним сохранением">Сохранить</button>
+                        </span>
+                    </div>
+                    <div id="pending-bar" class="pending-bar hidden" role="region" aria-label="Неопубликованные изменения">
+                        <span class="pending-dot" aria-hidden="true"></span>
+                        <span id="pending-text" aria-live="polite"></span>
+                        <button id="pending-build" class="primary" data-tip="Отправить сохранённые правки на GitHub">Опубликовать</button>
+                    </div>
+                </div>
                 <div class="top-actions">
                     <button id="btn-refresh" class="secondary" data-tip="Перечитать плейлист и состояние">Обновить</button>
                     <button id="btn-build" class="secondary" data-tip="Собрать плейлист локально без проверки потоков">Собрать</button>
@@ -116,24 +132,7 @@
                     <button id="btn-undo" class="danger-ghost" data-tip="Отменить последнюю правку">Отменить</button>
                 </div>
             </header>
-
-            <div id="draft-bar" class="draft-bar hidden" role="region" aria-label="Черновик изменений">
-                <span id="draft-summary">0 действий в черновике</span>
-                <span id="draft-labels" class="muted"></span>
-                <span class="draft-actions">
-                    <button id="draft-toggle" class="secondary" aria-controls="draft-list" data-tip="Показать все действия черновика">Действия</button>
-                    <button id="draft-save" class="primary" data-tip="Применить все действия одним сохранением">Сохранить</button>
-                    <button id="draft-cancel" class="secondary" data-tip="Отменить весь черновик">Сбросить</button>
-                </span>
-                <div id="draft-list" class="draft-list hidden"></div>
-            </div>
-
-            <div id="pending-bar" class="pending-bar hidden" role="region" aria-label="Неопубликованные изменения">
-                <span id="pending-text" aria-live="polite"></span>
-                <span class="draft-actions">
-                    <button id="pending-build" class="primary" data-tip="Отправить сохранённые правки на GitHub">Опубликовать</button>
-                </span>
-            </div>
+            <div id="draft-list" class="draft-list hidden"></div>
         </div>
 
         <main>

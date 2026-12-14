@@ -138,6 +138,7 @@ function updateDraftBar() {
     const bar = $('draft-bar');
     if (!bar) return;
     bar.classList.toggle('hidden', state.draft.length === 0);
+    if (!state.draft.length) $('draft-list')?.classList.add('hidden');
     $('draft-summary').textContent = `${state.draft.length} ${plural(state.draft.length, ['действие', 'действия', 'действий'])} в черновике`;
     $('draft-labels').textContent = state.draft.slice(-4).map((item) => item.label).join(' · ');
     renderDraftList();
