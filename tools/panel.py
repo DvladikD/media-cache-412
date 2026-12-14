@@ -14,6 +14,7 @@ import argparse
 import gzip
 import json
 import os
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import re
 import shutil
@@ -69,6 +70,18 @@ _playlist_building = threading.Event()
 _playlist_building.set()
 _streams_cache: dict = {'at': 0.0, 'items': [], 'origin': ''}
 _streams_lock = threading.Lock()
+_git_lock = threading.Lock()
+
+
+def _git_serialized(func):
+    """Сериализует git-операции (publish/build/undo), чтобы не пересекались."""
+
+    def wrapper(*args, **kwargs):
+        with _git_lock:
+            return func(*args, **kwargs)
+
+    wrapper.__name__ = func.__name__
+    return wrapper
 _streams_building = threading.Event()
 _streams_building.set()
 
@@ -883,6 +896,17 @@ def resolve_name(name: str, overrides: dict[str, str]) -> str:
         current = str(overrides[key])
 
 
+def atomic_write_text(path: Path, text: str, encoding: str = 'utf-8') -> None:
+    """Запись через temp + os.replace: читатель никогда не видит обрезанный файл."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + f'.{uuid.uuid4().hex}.part')
+    try:
+        temp.write_text(text, encoding=encoding)
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def backup_file(path: Path, reason: str) -> str:
     if not path.exists():
         return ''
@@ -928,12 +952,12 @@ def mark_pending(actions: list[str], count: int | None = None) -> None:
     previous = read_pending() or {}
     merged = list(dict.fromkeys([*(previous.get('actions') or []), *actions]))
     total = int(previous.get('count') or 0) + (count if count is not None else len(actions))
-    PENDING_PATH.write_text(
+    atomic_write_text(
+        PENDING_PATH,
         json.dumps(
             {'time': datetime.now(timezone.utc).isoformat(), 'actions': merged, 'count': total},
             ensure_ascii=False,
         ),
-        encoding='utf-8',
     )
 
 
@@ -994,8 +1018,9 @@ def record_local_probes(results: list[dict]) -> None:
         if not changed:
             return
         payload = {'urls': {url: stamp.isoformat() for url, stamp in sorted(current.items())}}
-        LOCAL_ALIVE_PATH.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
+        atomic_write_text(
+            LOCAL_ALIVE_PATH,
+            json.dumps(payload, ensure_ascii=False, indent=1) + '\n',
         )
         mark_pending(['local-probe'])
     except Exception:  # noqa: BLE001 - диагностика не должна падать из-за учёта
@@ -1033,24 +1058,27 @@ def invalidate_caches() -> None:
     _playlist_cache.update({'at': 0.0})
 
 
-def read_journal_entries() -> list[dict]:
+def read_journal_entries(limit_lines: int | None = None) -> list[dict]:
     if not JOURNAL_PATH.exists():
         return []
     entries: list[dict] = []
-    for line in JOURNAL_PATH.read_text(encoding='utf-8').splitlines():
-        if not line.strip():
-            continue
-        try:
-            entries.append(json.loads(line))
-        except ValueError:
-            log(f'журнал: пропущена битая строка: {line[:80]!r}')
+    with JOURNAL_PATH.open('r', encoding='utf-8') as handle:
+        lines = deque(handle, maxlen=limit_lines) if limit_lines else handle
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                entries.append(json.loads(line))
+            except ValueError:
+                log(f'журнал: пропущена битая строка: {line.strip()[:80]!r}')
     return entries
 
 
 def read_journal(limit: int = 50) -> list[dict]:
-    return read_journal_entries()[-limit:][::-1]
+    return read_journal_entries(limit_lines=limit * 3)[-limit:][::-1]
 
 
+@_git_serialized
 def undo_last() -> str:
     entries = read_journal_entries()
     entry = next(
@@ -1067,9 +1095,9 @@ def undo_last() -> str:
         backup_file(target, 'undo')
         shutil.copy2(backup, target)
     entry['undone'] = True
-    JOURNAL_PATH.write_text(
+    atomic_write_text(
+        JOURNAL_PATH,
         '\n'.join(json.dumps(item, ensure_ascii=False) for item in entries) + '\n',
-        encoding='utf-8',
     )
     # Отмена могла вернуть настройки ровно к опубликованному состоянию.
     if settings_match_head():
@@ -1095,7 +1123,7 @@ def save_settings(settings: dict, action: str, payload: dict) -> str:
         return ''
     backup = backup_file(SETTINGS_PATH, action)
     text = json.dumps(settings, ensure_ascii=False, indent=2) + '\n'
-    SETTINGS_PATH.write_text(text, encoding='utf-8')
+    atomic_write_text(SETTINGS_PATH, text)
     try:
         ok, summary = run_selftest()
     except Exception as error:  # noqa: BLE001 - таймаут/падение selftest тоже откатываем
@@ -1119,7 +1147,7 @@ def save_text(path: Path, text: str, action: str, payload: dict) -> str:
         _batch['entries'].append({'action': action, 'payload': payload})
         return ''
     backup = backup_file(path, action)
-    path.write_text(text, encoding='utf-8')
+    atomic_write_text(path, text)
     append_journal(action, payload, backup)
     mark_pending([action])
     return backup
@@ -1490,6 +1518,7 @@ def git_summary(force: bool = False) -> dict:
     return dict(data)
 
 
+@_git_serialized
 def publish(message: str) -> str:
     if not message.strip():
         message = 'chore: panel update'
@@ -1517,6 +1546,7 @@ def publish(message: str) -> str:
     return 'Опубликовано'
 
 
+@_git_serialized
 def run_build(no_probe: bool = True) -> dict:
     command = [sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'build.py')]
     if no_probe:
@@ -1598,7 +1628,7 @@ def write_schedule(times: list[str]) -> None:
         _batch['entries'].append({'action': 'schedule', 'payload': {'times': times}})
         return
     backup = backup_file(UPDATE_WORKFLOW, 'schedule')
-    UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
+    atomic_write_text(UPDATE_WORKFLOW, pattern.sub(block, text, count=1))
     append_journal('schedule', {'times': times}, backup)
     mark_pending(['schedule'])
 
@@ -1630,8 +1660,9 @@ def _apply_batch(actions: list[dict]) -> str:
         entries = _batch['entries']
         settings = _batch['settings']
         backup = backup_file(SETTINGS_PATH, 'batch')
-        SETTINGS_PATH.write_text(
-            json.dumps(settings, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
+        atomic_write_text(
+            SETTINGS_PATH,
+            json.dumps(settings, ensure_ascii=False, indent=2) + '\n',
         )
         try:
             ok, summary = run_selftest()
@@ -1660,13 +1691,13 @@ def _apply_batch(actions: list[dict]) -> str:
                 schedule_backup = backup_file(UPDATE_WORKFLOW, 'batch-schedule')
                 if schedule_backup:
                     extras.append(schedule_backup)
-                UPDATE_WORKFLOW.write_text(pattern.sub(block, text, count=1), encoding='utf-8')
+                atomic_write_text(UPDATE_WORKFLOW, pattern.sub(block, text, count=1))
             if _batch['disabled'] is not None:
                 disabled_path = ROOT / 'config' / 'disabled_sources.txt'
                 disabled_backup = backup_file(disabled_path, 'batch-source')
                 if disabled_backup:
                     extras.append(disabled_backup)
-                disabled_path.write_text(_batch['disabled'], encoding='utf-8')
+                atomic_write_text(disabled_path, _batch['disabled'])
         except Exception:
             if backup:
                 shutil.copy2(BACKUP_DIR / backup, SETTINGS_PATH)
@@ -1765,6 +1796,7 @@ def find_ffmpeg() -> str:
 _transcode_sessions: dict[str, dict] = {}
 _transcode_lock = threading.Lock()
 TRANSCODE_TTL_SECONDS = 900
+MAX_TRANSCODE_SESSIONS = 8
 
 
 def _transcode_root() -> Path:
@@ -1785,13 +1817,28 @@ def stop_transcode(session_id: str) -> None:
             proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             proc.kill()
+    log_handle = session.get('log')
+    if log_handle:
+        try:
+            log_handle.close()
+        except OSError:
+            pass
     shutil.rmtree(session.get('dir'), ignore_errors=True)
 
 
 def sweep_transcodes() -> None:
-    cutoff = time.time() - TRANSCODE_TTL_SECONDS
+    now = time.time()
+    cutoff = now - TRANSCODE_TTL_SECONDS
     with _transcode_lock:
-        stale = [sid for sid, item in _transcode_sessions.items() if item.get('last', 0) < cutoff]
+        stale = [
+            sid for sid, item in _transcode_sessions.items()
+            if item.get('last', 0) < cutoff
+            or (
+                item.get('proc') is not None
+                and item['proc'].poll() is not None
+                and item.get('last', 0) < now - 120
+            )
+        ]
     for sid in stale:
         stop_transcode(sid)
 
@@ -1806,6 +1853,15 @@ def start_transcode(url: str) -> dict:
     if parsed.scheme not in ('http', 'https') or not parsed.netloc:
         raise ValueError('Недопустимый URL для перекодирования')
     sweep_transcodes()
+    while True:
+        with _transcode_lock:
+            if len(_transcode_sessions) < MAX_TRANSCODE_SESSIONS:
+                break
+            oldest = min(
+                _transcode_sessions,
+                key=lambda sid: _transcode_sessions[sid].get('last', 0),
+            )
+        stop_transcode(oldest)
     ffmpeg = find_ffmpeg()
     session_id = uuid.uuid4().hex[:16]
     directory = _transcode_root() / session_id
@@ -1824,13 +1880,18 @@ def start_transcode(url: str) -> dict:
         '-hls_flags', 'delete_segments+independent_segments',
         str(playlist),
     ]
-    proc = subprocess.Popen(
-        command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        creationflags=NO_WINDOW,
-    )
+    log_handle = open(directory / 'ffmpeg.log', 'ab')
+    try:
+        proc = subprocess.Popen(
+            command, stdout=subprocess.DEVNULL, stderr=log_handle,
+            creationflags=NO_WINDOW,
+        )
+    except Exception:
+        log_handle.close()
+        raise
     with _transcode_lock:
         _transcode_sessions[session_id] = {
-            'proc': proc, 'dir': directory, 'last': time.time(), 'url': url,
+            'proc': proc, 'dir': directory, 'last': time.time(), 'url': url, 'log': log_handle,
         }
     deadline = time.time() + 25
     while time.time() < deadline:
@@ -2592,11 +2653,20 @@ def main() -> int:
     log(f'Панель: {url}')
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+
+    def _reaper() -> None:
+        while True:
+            time.sleep(60)
+            sweep_transcodes()
+
+    threading.Thread(target=_reaper, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        for session_id in list(_transcode_sessions):
+            stop_transcode(session_id)
         server.server_close()
     return 0
 

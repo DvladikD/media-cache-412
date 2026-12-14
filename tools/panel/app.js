@@ -263,6 +263,7 @@ async function applyDraft(confirmed = false) {
         toast(`${result.message}. Опубликуйте, чтобы плейлист обновился`, 'ok');
         state.draft = [];
         state.settingsDraft = null;
+        persistSettingsDraft();
         updateDraftBar();
         await refresh();
         if (streamsVisible()) await loadStreams(true);
@@ -617,11 +618,42 @@ function renderOverview() {
     renderSettings(o);
 }
 
+const SETTINGS_DRAFT_KEY = 'iptv.settingsDraft';
+
+function persistSettingsDraft() {
+    try {
+        if (state.settingsDraft) {
+            localStorage.setItem(SETTINGS_DRAFT_KEY, JSON.stringify(state.settingsDraft));
+        } else {
+            localStorage.removeItem(SETTINGS_DRAFT_KEY);
+        }
+    } catch { /* localStorage недоступен — черновик настроек просто не сохранится */ }
+}
+
+function loadSettingsDraft() {
+    try {
+        const raw = localStorage.getItem(SETTINGS_DRAFT_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.schedule) || !Array.isArray(parsed.epgExtras)
+            || typeof parsed.logoOverrides !== 'object' || parsed.logoOverrides === null) {
+            return null;
+        }
+        return {
+            schedule: parsed.schedule,
+            epgExtras: parsed.epgExtras,
+            logoOverrides: parsed.logoOverrides,
+        };
+    } catch {
+        return null;
+    }
+}
+
 function renderSettings(o) {
     const panel = o.panelSettings || {};
     // Не затираем несохранённые правки секций настроек при каждом refresh.
     if (!state.settingsDraft) {
-        state.settingsDraft = {
+        state.settingsDraft = loadSettingsDraft() || {
             schedule: [...(panel.schedule || [])],
             epgExtras: [...(panel.extraEpgUrls || [])],
             logoOverrides: { ...(panel.logoOverrides || {}) },
@@ -643,6 +675,7 @@ function renderSettings(o) {
 }
 
 function paintLogoOverrides() {
+    persistSettingsDraft();
     $('logo-override-list').innerHTML = Object.entries(state.settingsDraft.logoOverrides).map(([name, url]) => `
         <div class="edit-row"><span><strong>${escapeHtml(name)}</strong> → <span class="url" title="${escapeAttr(url)}">${escapeHtml(url)}</span></span>
         <button class="small danger-ghost" aria-label="Удалить логотип канала ${escapeAttr(name)}" onclick="removeLogoOverride('${jsArg(name)}')">Удалить</button></div>`).join('')
@@ -655,6 +688,7 @@ function removeLogoOverride(name) {
 }
 
 function paintSchedule() {
+    persistSettingsDraft();
     $('schedule-list').innerHTML = state.settingsDraft.schedule.map((time) => `
         <div class="edit-row time-chip"><span>${escapeHtml(time)} МСК</span>
         <button type="button" class="small danger-ghost time-chip-remove" aria-label="Удалить время ${escapeAttr(time)}" onclick="removeSchedule('${jsArg(time)}')">×</button></div>`).join('')
@@ -662,6 +696,7 @@ function paintSchedule() {
 }
 
 function paintEpgExtras() {
+    persistSettingsDraft();
     $('epg-extra-list').innerHTML = state.settingsDraft.epgExtras.map((url) => `
         <div class="edit-row"><span class="url" title="${escapeAttr(url)}">${escapeHtml(url)}</span>
         <button class="small danger-ghost" onclick="removeEpgExtra('${jsArg(url)}')">Удалить</button></div>`).join('')
@@ -1580,6 +1615,7 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
         if (!transcodeId) return;
         const id = transcodeId;
         transcodeId = null;
+        state.transcodeIds?.delete(id);
         fetch('/api/transcode-stop', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
@@ -1605,6 +1641,7 @@ function startRawPlayer(video, url, { status, fail, attemptPlay }) {
                 return;
             }
             transcodeId = result.id;
+            (state.transcodeIds ||= new Set()).add(result.id);
             if (window.Hls && window.Hls.isSupported()) {
                 const hls = new window.Hls({enableWorker: false});
                 transcodeHls = hls;
@@ -2564,6 +2601,25 @@ function bindSettings() {
 
 function bind() {
     setInterval(paintPublished, 60000);
+    window.addEventListener('storage', (event) => {
+        if (event.key !== SETTINGS_DRAFT_KEY || !state.settingsDraft) return;
+        const loaded = loadSettingsDraft();
+        if (!loaded) return;
+        state.settingsDraft = loaded;
+        paintSchedule();
+        paintEpgExtras();
+        paintLogoOverrides();
+    });
+    window.addEventListener('pagehide', () => {
+        (state.transcodeIds || []).forEach((id) => {
+            fetch('/api/transcode-stop', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id }),
+                keepalive: true,
+            }).catch(() => {});
+        });
+    });
     $('modal-ok').addEventListener('click', () => {
         closeModal($('modal-input').classList.contains('hidden') ? true : $('modal-input').value);
     });
@@ -2696,6 +2752,8 @@ function bind() {
                 body: JSON.stringify({ type: 'undo' }),
             });
             toast(result.message, 'ok');
+            state.settingsDraft = null;
+            persistSettingsDraft();
             await refresh();
         } catch (error) {
             toast(error.message, 'error');

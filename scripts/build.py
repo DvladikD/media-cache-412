@@ -841,38 +841,6 @@ def load_epg_channels(
     return by_id, raw_by_id, xml_by_id, tv_attrs, icons_by_id
 
 
-def load_epg_categories(epg_path: Path, settings: dict) -> dict[str, set[str]]:
-    """Категории программ из XMLTV — помогают разложить каналы по темам."""
-    raw_map: dict[str, set[str]] = {}
-    with gzip.open(epg_path, 'rb') as source:
-        for _event, element in ET.iterparse(source, events=('end',)):
-            if element.tag == 'programme':
-                channel_id = element.get('channel', '')
-                categories = {
-                    (node.text or '').strip() for node in element.findall('category')
-                }
-                if channel_id and categories:
-                    raw_map.setdefault(channel_id, set()).update(categories)
-                element.clear()
-            elif element.tag == 'channel':
-                element.clear()
-
-    mapping = settings.get('epg_category_map', {})
-    result: dict[str, set[str]] = {}
-    for channel_id, categories in raw_map.items():
-        topics = set()
-        for category in categories:
-            lowered = category.lower()
-            for key, topic in mapping.items():
-                if key.lower() in lowered:
-                    topics.add(topic)
-                    break
-        if topics:
-            result[channel_id] = topics
-    log(f'EPG-категории: {len(result)} каналов')
-    return result
-
-
 def build_name_index(by_id: dict[str, list[str]]) -> tuple[dict[str, list[str]], list[str]]:
     name_to_ids: dict[str, list[str]] = {}
     for channel_id, names in by_id.items():
