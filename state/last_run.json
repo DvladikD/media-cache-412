@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-14T20:48:22.635000+00:00",
-  "channels": 1075,
-  "streams": 2257,
-  "live_streams": 2257,
+  "generated_at": "2026-12-14T21:16:33.837148+00:00",
+  "channels": 1071,
+  "streams": 2347,
+  "live_streams": 2347,
   "backup_streams": 0,
-  "tracked_streams": 12499,
-  "static_rejected": 68,
+  "tracked_streams": 12755,
+  "static_rejected": 61,
   "monitor_trusted": 85,
   "trusted_sources": 452,
   "whitelisted": 45,
-  "tracked_dead": 5925,
-  "with_epg": 93,
+  "tracked_dead": 5853,
+  "with_epg": 97,
   "categories": [
     "ДНР",
     "Детям",
@@ -32,14 +32,14 @@
   "base_url": "https://DvladikD.github.io/media-cache-412/",
   "build_warnings": [
     "Пропущено потоков с часовым сдвигом (+N/-plN/req_offset): 196",
-    "Исключено вручную потоков: 1076",
+    "Исключено вручную потоков: 1123",
     "Отсеяно по языку эфира: 44481",
     "Отсеяно потоков с заглушкой провайдера: 2114",
     "Скрыто вручную потоков: 6"
   ],
-  "all_rejected_channels": 1344,
+  "all_rejected_channels": 1326,
   "language_rejected": 44481,
-  "region_rejected": 124,
+  "region_rejected": 126,
   "geoblock_rejected": 2114,
   "soft_rejected": 6
 }
