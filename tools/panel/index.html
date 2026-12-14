@@ -29,7 +29,7 @@
             background: transparent; color: #8a94a4; font: inherit; font-size: 12.5px; cursor: pointer;
         }
         .tabs button.active { background: #171c25; color: #e8edf4; }
-        .sidebar-foot { margin-top: auto; padding: 10px 8px 2px; border-top: 1px solid #1b212b; }
+        .sidebar-foot { margin-top: 12px; padding: 10px 8px 2px; border-top: 1px solid #1b212b; }
         .main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
         .topbar {
             position: sticky; top: 0; z-index: 30; display: flex; align-items: center;
@@ -95,6 +95,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg><span>Журнал</span>
             </button>
         </nav>
+        <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
         <div class="sidebar-foot">
             <div class="status-block">
                 <div class="status-label">Плейлист опубликован</div>
@@ -402,7 +403,6 @@
     </div>
 </div>
 
-<div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 <div id="output" class="output hidden">
     <div class="output-head"><strong>Сборка</strong><button id="close-output" class="secondary small" data-tip="Скрыть окно">Закрыть</button></div>
     <pre id="output-text"></pre>

@@ -508,7 +508,7 @@ details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin-top: auto;
+    margin-top: 12px;
     padding: 10px 8px 2px;
     border-top: 1px solid var(--border-soft);
 }
@@ -2124,17 +2124,14 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     to { opacity: 1; transform: none; }
 }
 
-/* Стек уведомлений слева внизу у списка: несколько тостов стопкой,
-   появление слева, клик по тосту закрывает его досрочно. */
+/* Стек уведомлений внутри боковой панели над блоком статуса плейлиста:
+   несколько тостов стопкой, появление слева, клик по тосту закрывает его. */
 .toast-stack {
-    position: fixed;
-    left: calc(var(--sidebar-w) + var(--sp-4));
-    bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-    z-index: 300;
+    margin-top: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-width: min(420px, calc(100vw - var(--sidebar-w) - 32px));
+    width: 100%;
     pointer-events: none;
 }
 .toast-stack .toast {
@@ -2196,7 +2193,7 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     details.stream-group > summary .summary-actions { min-width: 92px; }
     /* Плашка массовых действий выше на планшете (2 ряда) — тост над ней,
        а конец страницы можно доскроллить из-под плашки. */
-    .toast-stack { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); left: calc(var(--sidebar-w) + 12px); max-width: calc(100vw - var(--sidebar-w) - 24px); }
+    .toast-stack { position: fixed; z-index: 300; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); left: calc(var(--sidebar-w) + 12px); max-width: calc(100vw - var(--sidebar-w) - 24px); }
     main:has(.bulk-bar:not(.hidden)) { padding-bottom: 140px; }
 }
 
