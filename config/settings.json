@@ -496,7 +496,8 @@
     "Гоп",
     "Евпатория 24",
     "Панорама",
-    "Ош ТВ"
+    "Ош ТВ",
+    "n-tv"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -1666,7 +1667,11 @@
     "Загородная жизнь": "Познавательное",
     "Загородный": "Познавательное",
     "Загородный int": "Познавательное",
-    "Загородный International": "Познавательное"
+    "Загородный International": "Познавательное",
+    "RTД": "Новости",
+    "RU.TV": "Музыка",
+    "START AIR": "Кино и сериалы",
+    "Start World": "Кино и сериалы"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2072,5 +2077,6 @@
   "logo_pack_enabled": true,
   "stream_name_overrides": {
     "https://cdn.ntv.ru/ntv-spb/index.m3u8": "НТВ"
-  }
+  },
+  "ww_logo_enabled": true
 }

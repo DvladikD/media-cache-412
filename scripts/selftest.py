@@ -137,6 +137,24 @@ check(
     build.epg_icon_url('<channel id="x"><icon src="https://e/1.png"/></channel>') == 'https://e/1.png',
 )
 
+ww_index = build.build_ww_index(
+    [
+        {'id': 'ch_1', 'slug': 'ntv.ru', 'name': 'НТВ', 'aliases': '', 'parent': ''},
+        {'id': 'ch_2', 'slug': 'ntv-hd.ru', 'name': 'НТВ HD', 'aliases': '', 'parent': 'ch_1'},
+    ],
+    [{'channel_id': 'ch_1', 'source': 'iptv-org', 'external_id': 'NTV.ru'}],
+    [{'channel': 'ch_1', 'variant': 'white'}, {'channel': 'ch_1', 'variant': ''}],
+)
+check(
+    'worldwide: белый вариант по iptv-org id',
+    build.ww_logo_url(ww_index, ww_index['by_iptv']['ntv.ru']).endswith('ch_1.white.png'),
+)
+check(
+    'worldwide: edition берёт логотип родителя',
+    build.ww_logo_url(ww_index, ww_index['by_name'][build.canonical_key('НТВ HD')])
+    == build.ww_logo_url(ww_index, 'ch_1'),
+)
+
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:
     print(('OK   ' if ok else 'FAIL ') + label)

@@ -577,6 +577,92 @@ def load_logo_pack(settings: dict) -> dict[str, str]:
     return index
 
 
+WW_LOGO_CDN = 'https://cdn.worldwide-tv.dev/database/logos/'
+WW_LOGO_DATA = (
+    'https://raw.githubusercontent.com/worldwide-tv-logos/database/'
+    + LOGO_PACK_BRANCH + '/data/'
+)
+
+
+def build_ww_index(channels: list[dict], external_ids: list[dict], logos: list[dict]) -> dict:
+    """Индексы worldwide-tv-logos по CSV базы: iptv-org id / имя / слаг → ch_id."""
+    logo_variants: dict[str, set[str]] = {}
+    for row in logos:
+        logo_variants.setdefault(str(row.get('channel') or ''), set()).add(str(row.get('variant') or ''))
+    parents = {
+        str(row.get('id') or ''): str(row.get('parent') or '')
+        for row in channels if row.get('id')
+    }
+
+    def has_logo(ch_id: str) -> bool:
+        seen: set[str] = set()
+        current = ch_id
+        while current and current not in seen:
+            seen.add(current)
+            if logo_variants.get(current):
+                return True
+            current = parents.get(current, '')
+        return False
+
+    by_iptv: dict[str, str] = {}
+    for row in external_ids:
+        if str(row.get('source') or '').startswith('iptv-org'):
+            by_iptv.setdefault(str(row.get('external_id') or '').lower(), str(row.get('channel_id') or ''))
+    by_name: dict[str, str] = {}
+    by_slug: dict[str, str] = {}
+    for row in channels:
+        ch_id = str(row.get('id') or '')
+        if not ch_id or not has_logo(ch_id):
+            continue
+        names = [str(row.get('name') or '')]
+        names += [a.strip() for a in str(row.get('aliases') or '').split(';') if a.strip()]
+        for nm in names:
+            if nm:
+                by_name.setdefault(canonical_key(nm), ch_id)
+        slug = str(row.get('slug') or '').lower()
+        if slug:
+            by_slug.setdefault(slug, ch_id)
+            by_slug.setdefault(slug.rsplit('.', 1)[0] if '.' in slug else slug, ch_id)
+    return {
+        'by_iptv': by_iptv, 'by_name': by_name, 'by_slug': by_slug,
+        'logos': logo_variants, 'parents': parents,
+    }
+
+
+def ww_logo_url(index: dict, ch_id: str) -> str:
+    """URL логотипа worldwide (тёмный вариант предпочтителен), с наследованием от родителя."""
+    parents = index.get('parents') or {}
+    variants_by_channel = index.get('logos') or {}
+    seen: set[str] = set()
+    current = ch_id
+    while current and current not in seen:
+        seen.add(current)
+        variants = variants_by_channel.get(current) or set()
+        if variants:
+            suffix = '.white' if 'white' in variants else ''
+            return WW_LOGO_CDN + current + suffix + '.png'
+        current = parents.get(current, '')
+    return ''
+
+
+def load_worldwide_logos(settings: dict) -> dict:
+    """Индекс worldwide-tv-logos: единый очищенный стиль, тёмные варианты для тёмных тем."""
+    if not settings.get('ww_logo_enabled', True):
+        return {}
+    try:
+        parsed = {}
+        for name in ('channels', 'external_ids', 'logos'):
+            parsed[name] = list(csv.DictReader(io.StringIO(
+                fetch_text(WW_LOGO_DATA + name + '.csv', timeout=120)
+            )))
+        index = build_ww_index(parsed['channels'], parsed['external_ids'], parsed['logos'])
+        log(f"Логотипы worldwide-tv: каналов с логотипами {len(index['logos'])}")
+        return index
+    except Exception as error:  # noqa: BLE001
+        log(f'Логотипы worldwide-tv недоступны: {error}')
+        return {}
+
+
 def load_known_streams(path: Path, max_age_days: int) -> list[Channel]:
     if not path.exists():
         return []
@@ -1342,11 +1428,35 @@ def write_playlist(streams: list[Channel], output_dir: Path, settings: dict, bas
                 pack_url = logo_pack.get(variant, '')
                 if pack_url:
                     break
+        ww_url = ''
+        ww_index = settings.get('_ww_logos') or {}
+        if ww_index and not override and not pack_url:
+            ww_candidates: list[str] = []
+            for raw_id in (channel.tvg_id or '', channel.epg_id or ''):
+                hit = ww_index.get('by_iptv', {}).get(str(raw_id).lower()) if raw_id else ''
+                if hit:
+                    ww_candidates.append(hit)
+            for nm in (name, channel.tvg_name or ''):
+                if nm:
+                    hit = ww_index.get('by_name', {}).get(canonical_key(nm), '')
+                    if hit:
+                        ww_candidates.append(hit)
+            for variant in (
+                logo_slug_variants(name, channel.epg_id or '')
+                + logo_slug_variants(channel.tvg_name or '', '')
+            ):
+                hit = ww_index.get('by_slug', {}).get(variant, '')
+                if hit:
+                    ww_candidates.append(hit)
+            for ch_id in ww_candidates:
+                ww_url = ww_logo_url(ww_index, ch_id)
+                if ww_url:
+                    break
         epg_icon = (settings.get('_epg_icons') or {}).get(channel.epg_id or '', '')
         if override:
             attrs.append(f'tvg-logo="{safe(override)}"')
-        elif settings.get('logo_enabled', True) and (pack_url or epg_icon or channel.logo):
-            attrs.append(f'tvg-logo="{safe(pack_url or epg_icon or channel.logo)}"')
+        elif settings.get('logo_enabled', True) and (pack_url or ww_url or epg_icon or channel.logo):
+            attrs.append(f'tvg-logo="{safe(pack_url or ww_url or epg_icon or channel.logo)}"')
         attrs.append(f'group-title="{safe(channel.category or "Прочее")}"')
         lines.append(f'#EXTINF:-1 {" ".join(attrs)},{name}')
         if channel.user_agent:
@@ -1566,6 +1676,7 @@ def main() -> int:
         int(settings.get('local_alive_max_age_days', 30))
     )
     settings['_logo_pack'] = load_logo_pack(settings)
+    settings['_ww_logos'] = load_worldwide_logos(settings)
     primary_path = ROOT / 'state' / 'channel_primary_urls.json'
     try:
         settings['_primary_urls'] = json.loads(primary_path.read_text(encoding='utf-8'))
