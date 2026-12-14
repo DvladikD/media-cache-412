@@ -601,12 +601,14 @@ details.draft-touched > summary { box-shadow: inset 3px 0 0 var(--warn); }
     gap: 8px;
     flex: 1 1 auto;
     min-width: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
+.chrome-status > * { min-width: 0; }
+.pending-bar { margin-left: auto; }
 .top-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: nowrap; flex: 0 0 auto; }
 @media (max-width: 900px) {
     .topbar { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 8px; }
-    .chrome-status { order: 3; flex-basis: 100%; }
+    .chrome-status { order: 3; flex-basis: 100%; flex-wrap: wrap; }
     .draft-list { right: 8px; left: 8px; width: auto; }
 }
 @media (max-width: 640px) {
