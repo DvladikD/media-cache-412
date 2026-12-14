@@ -640,7 +640,6 @@ function sourceCandidateRow(item, index, ctx) {
     const metaParts = [];
     if (item.source) metaParts.push(`Источник: ${item.source}`);
     if (item.groupName && item.groupName !== ctx.name) metaParts.push(String(item.groupName));
-    if (typeof item.score === 'number') metaParts.push(`оценка ${item.score}`);
     const isAdded = ctx.addedUrls.has(url) || draftHasStream(url);
     let addAction;
     if (item.blocked) {
@@ -692,7 +691,7 @@ async function probeAllSourceCandidates(button) {
         if (state.probeBusy) toast('Проверка уже идёт…', 'info');
         return;
     }
-    const urls = ctx.results.slice(0, 60).map((item) => item.url).filter(Boolean);
+    const urls = ctx.results.filter((item) => !item.blocked).slice(0, 60).map((item) => item.url).filter(Boolean);
     if (!urls.length) return;
     state.probeBusy = true;
     if (button) {
@@ -876,7 +875,10 @@ function renderPlaylistResults() {
     const box = $('playlist-search-results');
     if (!box) return;
     if (!playlistSearchCtx.results.length) {
-        box.innerHTML = '<div class="empty-state">Ничего не нашлось — попробуйте другой запрос или пустой поиск</div>';
+        const q = ($('playlist-search-q')?.value || '').trim();
+        box.innerHTML = q
+            ? '<div class="empty-state">Ни в одном новом плейлисте этот канал не нашёлся — попробуйте пустой запрос (все новые плейлисты)</div>'
+            : '<div class="empty-state">Ничего не нашлось — попробуйте другой запрос или пустой поиск</div>';
         return;
     }
     box.innerHTML = playlistSearchCtx.results.map((item, index) => playlistRow(item, index)).join('');

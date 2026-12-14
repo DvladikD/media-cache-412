@@ -117,21 +117,21 @@ def discover_candidates(config: dict, known: set[str], existing: set[str]) -> li
     if not config.get('discovery_enabled', True):
         return found
     if not token:
-        log('GITHUB_TOKEN не найден — пропускаю discovery')
-        return found
+        log('GITHUB_TOKEN не найден — пропускаю Code Search-запросы, листинг iptv-org выполняю без токена')
 
-    for query in config.get('discovery_queries', []):
-        if len(found) >= int(config.get('discovery_max_per_run', 10)):
-            break
-        try:
-            result = gh_api('/search/code?q=' + quote(query) + '&per_page=20', token)
-        except Exception as error:
-            log(f'Code Search недоступен ({query[:40]}): {str(error)[:120]}')
-            continue
-        for item in result.get('items', []):
-            raw = raw_from_html(item.get('html_url', ''))
-            if raw and raw not in known and raw not in existing and raw not in found:
-                found.append(raw)
+    if token:
+        for query in config.get('discovery_queries', []):
+            if len(found) >= int(config.get('discovery_max_per_run', 10)):
+                break
+            try:
+                result = gh_api('/search/code?q=' + quote(query) + '&per_page=20', token)
+            except Exception as error:
+                log(f'Code Search недоступен ({query[:40]}): {str(error)[:120]}')
+                continue
+            for item in result.get('items', []):
+                raw = raw_from_html(item.get('html_url', ''))
+                if raw and raw not in known and raw not in existing and raw not in found:
+                    found.append(raw)
 
     try:
         listing = gh_api('/repos/iptv-org/iptv/contents/streams', token)

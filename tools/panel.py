@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 from build import (  # noqa: E402
+    HOMOGLYPH_TABLE,
     REASON_LABELS,
     REQ_OFFSET_RE,
     SHIFT_BARE_RE,
@@ -364,6 +365,30 @@ def match_score(query: str, *fields: str) -> int:
     wanted, tokens = _prepared_query(query)
     keys, norms = prepare_item_search(*fields)
     return _score_prepared(wanted, tokens, keys, norms)
+
+
+def _folded_tokens(value) -> list[str]:
+    return [(t.translate(HOMOGLYPH_TABLE)) for t in normalize(value).split() if t]
+
+
+def _channel_matches(query, *names) -> bool:
+    q_tokens = _folded_tokens(query)
+    if not q_tokens:
+        return False
+    q_joined = ''.join(q_tokens)
+    for name in names:
+        if not name:
+            continue
+        tokens = _folded_tokens(name)
+        if not tokens:
+            continue
+        if ''.join(tokens) == q_joined:
+            return True
+        width = len(q_tokens)
+        for start in range(len(tokens) - width + 1):
+            if tokens[start:start + width] == q_tokens:
+                return True
+    return False
 
 
 def state_url(settings: dict) -> str:
@@ -2252,7 +2277,11 @@ def source_search(query_text: str, wanted_tvg_id: str = '') -> dict:
                 wanted_lower and (entry.tvg_id or '').strip().lower() == wanted_lower
             )
             raw_score = match_score(q, display_name, entry.tvg_name, curl, entry.tvg_id)
-            if not exact_tvg and raw_score < 40:
+            if not (
+                exact_tvg
+                or _channel_matches(q, display_name, entry.tvg_name)
+                or raw_score >= 80
+            ):
                 continue
             score = max(raw_score, 100) if exact_tvg else raw_score
             level, rank = known_level(curl)
@@ -2661,9 +2690,9 @@ def playlist_search(query_text: str, wanted_tvg_id: str = '') -> dict:
                         wanted_lower
                         and (entry.tvg_id or '').strip().lower() == wanted_lower
                     )
-                    if exact_tvg or match_score(
-                        q, entry.name, entry.tvg_name, entry_url, entry.tvg_id
-                    ) >= 40:
+                    if exact_tvg or _channel_matches(
+                        q, entry.name, entry.tvg_name
+                    ):
                         matched += 1
                 return result_item, {
                     'total': len(entries),
@@ -2687,6 +2716,12 @@ def playlist_search(query_text: str, wanted_tvg_id: str = '') -> dict:
                     pass
             finally:
                 executor.shutdown(wait=False, cancel_futures=True)
+
+    if q:
+        results = [
+            item for item in results
+            if not (item.get('matched') == 0 and item.get('total') is not None)
+        ]
 
     def sort_key(item: dict):
         matched = item['matched'] if item['matched'] is not None else -1
@@ -2742,17 +2777,30 @@ def playlist_check(url: str, query_text: str = '', wanted_tvg_id: str = '') -> d
         elif exact_tvg:
             is_matched = True
         elif q:
-            is_matched = match_score(
-                q, entry.name, entry.tvg_name, entry_url, entry.tvg_id
-            ) >= 40
+            is_matched = _channel_matches(q, entry.name, entry.tvg_name)
         else:
             is_matched = False
         if is_matched:
             matched_entries.append(entry)
     pool_entries = matched_entries if matched_entries else fresh_entries
+    try:
+        block_patterns = [
+            str(pattern).lower()
+            for pattern in load_settings().get('url_block_patterns', [])
+            if str(pattern)
+        ]
+    except Exception:  # noqa: BLE001
+        block_patterns = []
+    unblocked_entries = [
+        entry for entry in pool_entries
+        if not any(
+            pattern in (entry.url or '').lower() for pattern in block_patterns
+        )
+    ]
+    alive_pool = unblocked_entries if unblocked_entries else pool_entries
     sample_urls = [
         (entry.url or '').strip()
-        for entry in pool_entries[:8]
+        for entry in alive_pool[:8]
         if (entry.url or '').strip().lower().startswith(('http://', 'https://'))
     ]
 
@@ -3592,6 +3640,28 @@ def main() -> int:
             sweep_transcodes()
 
     threading.Thread(target=_reaper, daemon=True).start()
+
+    def warm() -> None:
+        for attempt in range(3):
+            if attempt:
+                time.sleep(2)
+            all_ok = True
+            for path in ('/api/streams?limit=1', '/api/overview'):
+                try:
+                    with urlopen(
+                        f'http://127.0.0.1:{args.port}{path}', timeout=120
+                    ) as response:
+                        response.read()
+                except Exception as error:  # noqa: BLE001
+                    all_ok = False
+                    try:
+                        log(f'Прогрев индекса не удался ({path}): {error}')
+                    except Exception:  # noqa: BLE001
+                        pass
+            if all_ok:
+                break
+
+    threading.Timer(1.0, warm).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
