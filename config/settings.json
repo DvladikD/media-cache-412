@@ -585,7 +585,9 @@
     "Taivas TV7 (Финляндия)",
     "TBN BALTIA",
     "Super!",
-    "TBN Ukraine"
+    "TBN Ukraine",
+    "Київ",
+    "Клон"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -1828,7 +1830,9 @@
     "Мультач": "Детям",
     "КОННЫЙ МИР": "Спорт",
     "ANTENNA Голливудская классика": "Кино и сериалы",
-    "SONG TV Russia": "Музыка"
+    "SONG TV Russia": "Музыка",
+    "Ключайка": "Кинозалы",
+    "Карусель Int.": "Детям"
   },
   "relax_name_keywords": [
     "Камчатка",
