@@ -1808,7 +1808,9 @@
     "https://hls-mirtv.cdnvideo.ru/",
     "http://cdn.ntv.ru/",
     "http://85.117.61.84/",
-    "https://bl.webcaster.pro/"
+    "https://bl.webcaster.pro/",
+    "https://bl.rutube.ru/",
+    "https://streamer103.neterra.tv/"
   ],
   "static_check": true,
   "static_frame_first_second": 3,
