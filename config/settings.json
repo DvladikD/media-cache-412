@@ -24,7 +24,9 @@
     "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=Jd_Ir-EXNNSEyJK9AHcamw&e=2096545604&scheme=https",
     "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=lgZzZAr7GFDey8SM5lUfXg&e=2096328368&scheme=https",
     "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=u43rFyAopYHupsFm1EzEfA&e=2096197149&scheme=https",
-    "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=SZrDwW1nln4ChjCoUlSGzA&e=2096715643&scheme=https"
+    "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=SZrDwW1nln4ChjCoUlSGzA&e=2096715643&scheme=https",
+    "http://europaplus.hostingradio.ru:8014/retro320.mp3",
+    "http://emgregion.hostingradio.ru:8064/moscow.retrofm.mp3"
   ],
   "countries": [
     "RU",
@@ -645,7 +647,35 @@
     "На семи холмах",
     "Назарово 2",
     "Назарово 1",
-    "Latina Noticias 24/7"
+    "Latina Noticias 24/7",
+    "Кино- Последний концерт в Лужниках",
+    "Tv 15",
+    "TV",
+    "Аист",
+    "БТВ",
+    "Бруклин",
+    "Бегемоты",
+    "Біографер",
+    "Глазов 2",
+    "Гордость",
+    "Девятка",
+    "Детское",
+    "Джем",
+    "Ретро FM",
+    "РИКА ТВ (Актобе)",
+    "Рифей-ТВ",
+    "Романтика",
+    "РТВ • Раменск",
+    "СИГМА КТВ",
+    "Спутник (Волгоград)",
+    "Старое",
+    "Старое - Музыка",
+    "Старое - Детское",
+    "Талин 1",
+    "ТМК",
+    "🔺 INFO 🔺Посмотри!!!",
+    "Ёшлар",
+    "iTV"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -834,6 +864,12 @@
     "http://88.218.242.237:8001/Magnat_HD"
   ],
   "preferred_stream_urls": [
+    "https://live.antenna-tv.com/retro-kino/index.m3u8",
+    "http://arbiter.bolshoe.tv/?path=abr3/retro/71/copy/playlist.m3u8&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTMvMjAyNiA5OjIzOjQ4IEFNJmhhc2hfdmFsdWU9SXBFeEhSZlAwUTJzNzFISTJHd3VGQT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
+    "http://arbiter.bolshoe.tv/?path=abr3/retro/71/copy/playlist.m3u8&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTIvMjAyNiA4OjA0OjQ3IFBNJmhhc2hfdmFsdWU9c1NoOWZrYUdrVTdjeHM5L0J4aDdyUT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
+    "http://arbiter.bolshoe.tv/?path=abr3/retro/71/copy/playlist.m3u8&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTIvMjAyNiA3OjUyOjM3IEFNJmhhc2hfdmFsdWU9bTBqanMyVzdsNXROajlNNWNXSXF3UT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
+    "http://europaplus.hostingradio.ru:8014/retro320.mp3",
+    "http://emgregion.hostingradio.ru:8064/moscow.retrofm.mp3",
     "https://flussonic.mkpnet.ru/tv-132f51b35b47b897/video.m3u8",
     "http://31.131.141.195:8000/play/1080/index.m3u8",
     "https://streaming.televizor-24-tochka.ru/live/11.m3u8",
@@ -2075,7 +2111,18 @@
     "Просто Украина": "Релакс",
     ".red": "Кино и сериалы",
     "Индия": "Кино и сериалы",
-    "FON TV": "Музыка"
+    "FON TV": "Музыка",
+    "Travel channel": "Познавательное",
+    "Восток ТВ": "Музыка",
+    "Детский мир": "Детям",
+    "Дикая Рыбалка": "Досуг",
+    "Диалоги о рыбалке": "Досуг",
+    "Кинозалы 3": "Кинозалы",
+    "Комедийные фильмы": "Кинозалы",
+    "Комедия": "Кино и сериалы",
+    "РБК": "Новости",
+    "Рифы": "Релакс",
+    "Экшн фильмы": "Кинозалы"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2489,7 +2536,9 @@
     "радостьмояwsvgа": "Радость Моя",
     "нано": "Нано ТВ",
     "nаnонано": "Нано ТВ",
-    "драйвмужскойluхurу": "Luxury"
+    "драйвмужскойluхurу": "Luxury",
+    "нтвмирfd": "НТВ-Мир",
+    "первыймузыкальный": "Первый Музыкальный Канал"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
@@ -2498,13 +2547,18 @@
   "logo_pack_enabled": true,
   "stream_name_overrides": {
     "https://cdn.ntv.ru/ntv-spb/index.m3u8": "НТВ",
-    "http://s1.tv-nano.com/Nano_rec/tracks-v1a1/mono.ts.m3u8": "Magnat",
-    "http://178.134.1.158:8081/nano/index.m3u8": "Magnat",
+    "http://s1.tv-nano.com/Nano_rec/tracks-v1a1/mono.ts.m3u8": "Нано ТВ",
+    "http://178.134.1.158:8081/nano/index.m3u8": "Нано ТВ",
     "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-03-srt.smil/tracks-v5a1/mono.m3u8": "360°",
     "https://bl.webcaster.pro/media/playlist/api_free_fd14ed34164a52d1090e4cb9db93683f/4_79276517/480p/d33bbf3e6ac7c41524eae5d1c3d9258d/4873167902.m3u8?live=15&ref=https://tvstart.ru/channels/tv-start/": "Старт",
     "https://streams2.sofast.tv/vglive-sk-462904/playlist.m3u8": "MMA TV",
     "https://s1.tv-nano.com/Magnat_HD_5119705/video.m3u8": "МАГНАТ",
-    "http://88.218.242.237:8001/Magnat_HD": "МАГНАТ"
+    "http://88.218.242.237:8001/Magnat_HD": "МАГНАТ",
+    "http://tv.ttk.mx:9056": "Спас",
+    "http://live-3.otcnet.ru/sportivny/tracks-v1a1/mono.ts.m3u8": "ТВ Спорт",
+    "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-04-srt.smil/tracks-v3a1/mono.m3u8": "360° Новости",
+    "https://e10-ll.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1.m3u8": "360° Новости",
+    "https://cdn-evacoder-tv.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1080.m3u8": "360° Новости"
   },
   "ww_logo_enabled": true,
   "channel_order": [
