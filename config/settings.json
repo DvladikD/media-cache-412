@@ -569,7 +569,23 @@
     "6 ТВ Горловка",
     "86",
     "9 канал",
-    "Baby Time"
+    "Baby Time",
+    "ETV+",
+    "EWTN Україна",
+    "EWTN Украина",
+    "FashionTV Россия",
+    "FREE ДОМ",
+    "Gameplay трейлеры",
+    "MiTV Жак-Ив Кусто",
+    "MiTV Наш сад",
+    "Megogo Live",
+    "Magnat",
+    "Nano Нано",
+    "OTV (Estonia)",
+    "Taivas TV7 (Финляндия)",
+    "TBN BALTIA",
+    "Super!",
+    "TBN Ukraine"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -2222,7 +2238,9 @@
   "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
   "logo_pack_enabled": true,
   "stream_name_overrides": {
-    "https://cdn.ntv.ru/ntv-spb/index.m3u8": "НТВ"
+    "https://cdn.ntv.ru/ntv-spb/index.m3u8": "НТВ",
+    "http://s1.tv-nano.com/Nano_rec/tracks-v1a1/mono.ts.m3u8": "Magnat",
+    "http://178.134.1.158:8081/nano/index.m3u8": "Magnat"
   },
   "ww_logo_enabled": true,
   "channel_order": [
