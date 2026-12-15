@@ -298,7 +298,7 @@ function renderDraftList() {
         <div class="draft-item">
             <span class="muted">${index + 1}.</span>
             <span>${escapeHtml(item.label)}</span>
-            <button class="small danger-ghost" data-tip="Убрать это действие из черновика" onclick="removeDraftItem(${index})">×</button>
+            <button class="small danger-ghost" data-tip="Убрать это действие из черновика" aria-label="Убрать это действие из черновика" onclick="removeDraftItem(${index})">${ICON_X}</button>
         </div>`).join('') || '<div class="muted">Черновик пуст</div>';
 }
 
@@ -1164,7 +1164,7 @@ function renderOverview() {
 
     $('blocked-list').innerHTML = blockedPatterns().map((p) =>
         `<li><code>${escapeHtml(p)}</code>
-            <button class="small danger-ghost" data-tip="Снять блокировку с этого источника" onclick="unblockUrl('${jsArg(p)}')">×</button>
+            <button class="small danger-ghost" data-tip="Снять блокировку с этого источника" aria-label="Снять блокировку с этого источника" onclick="unblockUrl('${jsArg(p)}')">${ICON_X}</button>
         </li>`).join('') || '<li class="muted">Пусто</li>';
 
     const disabled = new Set(o.disabledSources || []);
@@ -1181,7 +1181,7 @@ function renderOverview() {
         const count = o.categoryCounts?.[category];
         return `
         <li class="category-row" data-category="${escapeAttr(category)}">
-            <span class="drag-handle" draggable="true" data-tip="Зажмите и перетащите, чтобы изменить порядок категории">⋮⋮</span>
+            <span class="drag-handle" draggable="true" data-tip="Зажмите и перетащите, чтобы изменить порядок категории">${ICON_GRIP}</span>
             <span class="category-index">${index + 1}</span>
             <span class="category-name">${escapeHtml(category)}</span>
             ${count !== undefined ? `<span class="chip" data-tip="Каналов в плейлисте">${count} ${plural(count, ['канал', 'канала', 'каналов'])}</span>` : ''}
@@ -1286,7 +1286,7 @@ function paintSchedule() {
     persistSettingsDraft();
     $('schedule-list').innerHTML = state.settingsDraft.schedule.map((time) => `
         <div class="edit-row time-chip"><span>${escapeHtml(time)} МСК</span>
-        <button type="button" class="small danger-ghost time-chip-remove" aria-label="Удалить время ${escapeAttr(time)}" onclick="removeSchedule('${jsArg(time)}')">×</button></div>`).join('')
+        <button type="button" class="small danger-ghost time-chip-remove" aria-label="Удалить время ${escapeAttr(time)}" onclick="removeSchedule('${jsArg(time)}')">${ICON_X}</button></div>`).join('')
         || '<div class="muted settings-empty">Пока нет времён</div>';
 }
 
@@ -1381,14 +1381,20 @@ async function loadChannels(reset = true, force = false) {
     }
 }
 
-const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></svg>';
-const ICON_UP = '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-const ICON_CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-const ICON_MENU = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>';
-const ICON_COPY = '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
-const ICON_GRID = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
-const ICON_LIST = '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
-const CHEVRON = '<span class="chevron" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>';
+// Inline-SVG иконки действий в одном стиле (Lucide): контур currentColor,
+// без заливки, скруглённые концы. Точки меню/ручки — залитые кружки.
+const ICON_ATTRS = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+const ICON_SEARCH = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+const ICON_PLAY = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><polygon points="6 3 20 12 6 21 6 3"/></svg>`;
+const ICON_UP = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`;
+const ICON_CHECK = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><path d="M20 6 9 17l-5-5"/></svg>`;
+const ICON_MENU = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>';
+const ICON_GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg>';
+const ICON_COPY = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>`;
+const ICON_GRID = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`;
+const ICON_LIST = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3.5 6h.01"/><path d="M3.5 12h.01"/><path d="M3.5 18h.01"/></svg>`;
+const ICON_X = `<svg viewBox="0 0 24 24" ${ICON_ATTRS}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+const CHEVRON = '<span class="chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>';
 
 function iconButton(tip, icon, onclick, extra = '') {
     return `<button class="icon-btn" type="button" aria-label="${escapeAttr(tip)}" data-tip="${escapeAttr(tip)}" ${extra} onclick="${onclick}">${icon}</button>`;
@@ -1416,7 +1422,7 @@ function toggleMenu(event, button) {
 function channelStreamRow(url, channelName, streamIndex, vlcAvailable, softUrls = []) {
     const soft = softUrls.includes(url);
     return `<div class="stream-row${soft ? '' : ' included'}" draggable="true" data-url="${escapeAttr(url)}">
-        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
+        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">${ICON_GRIP}</span>
         <label class="switch" data-tip="${soft ? 'Не в плейлисте' : 'В плейлисте'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(url)}" ${soft ? '' : 'checked'} onchange="toggleStreamInclude(this)"><span></span>
         </label>
@@ -1468,7 +1474,7 @@ async function logoOverride(name) {
 function channelActions(channel, gid) {
     return `<span class="row-actions">
         ${manualChip(channel.marks || [])}
-        <button type="button" class="small secondary find-streams-btn" data-tip="Найти новые потоки для этого канала в источниках и отсечённых" onclick="openSourceSearch(event, '${jsArg(channel.name)}', '${jsArg(channel.tvgId || '')}', '${jsArg(channel.group || '')}')">🔎 Найти потоки</button>
+        ${iconButton('Найти потоки для этого канала', ICON_SEARCH, `openSourceSearch(event, '${jsArg(channel.name)}', '${jsArg(channel.tvgId || '')}', '${jsArg(channel.group || '')}')`)}
         ${iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`)}
         ${channelMenu(channel)}
@@ -1517,7 +1523,7 @@ function renderChannelGroup(channel, index, flatInfo = null) {
         ? `<button type="button" class="channel-pos" data-tip="Нажмите, чтобы изменить позицию" aria-label="Изменить позицию канала" onclick="editChannelPosition(event, this)">${flatInfo.position}</button>`
         : '';
     return `<details class="channel-row channel-item${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" draggable="false" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
-        <summary><span class="drag-handle channel-drag-handle" draggable="false" data-tip="Зажмите и перетащите, чтобы изменить порядок канала" aria-hidden="true" onclick="event.preventDefault();event.stopPropagation()">⠿</span>${positionControl}${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
+        <summary><span class="drag-handle channel-drag-handle" draggable="false" data-tip="Зажмите и перетащите, чтобы изменить порядок канала" aria-hidden="true" onclick="event.preventDefault();event.stopPropagation()">${ICON_GRIP}</span>${positionControl}${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="tip-host name-host" data-tip="${escapeAttr(channel.name)}"><span class="channel-name">${escapeHtml(channel.name)}</span></span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
@@ -1759,7 +1765,7 @@ function groupMeta(group) {
 function groupActions(groupName, marks = [], searchCtx = {}) {
     return `<span class="summary-actions">
         ${manualChip(marks)}
-        <button type="button" class="small secondary find-streams-btn" data-tip="Найти новые потоки для этого канала в источниках и отсечённых" onclick="openSourceSearch(event, '${jsArg(groupName)}', '${jsArg(searchCtx.tvgId || '')}', '${jsArg(searchCtx.category || '')}')">🔎 Найти потоки</button>
+        ${iconButton('Найти потоки для этого канала', ICON_SEARCH, `openSourceSearch(event, '${jsArg(groupName)}', '${jsArg(searchCtx.tvgId || '')}', '${jsArg(searchCtx.category || '')}')`)}
         ${iconButton('Переключить список/сетку', ICON_GRID, 'toggleGroupView(event, this)', 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, 'probeGroup(event, this)')}
         ${menuButton([
@@ -1865,7 +1871,7 @@ function renderStreamRow(stream, fallbackName = '') {
         ? `<div class="probe-line ${probe.ok ? 'ok' : 'bad'}">${probe.ok ? 'Работает' : 'Не отвечает'} · ${escapeHtml(String(probe.status))} · ${probe.ms} мс${probe.contentType ? ' · ' + escapeHtml(probe.contentType) : ''}</div>`
         : '';
     return `<div class="stream-row${stream.inPlaylist && !stream.softExcluded ? ' included' : ''}" draggable="true" data-url="${escapeAttr(stream.url)}">
-        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">⋮⋮</span>
+        <span class="drag-handle" data-tip="Перетащите строку, чтобы изменить порядок потока">${ICON_GRIP}</span>
         <label class="switch" data-tip="${stream.inPlaylist && !stream.softExcluded ? 'В плейлисте' : 'Не в плейлисте'}">
             <input type="checkbox" class="stream-toggle" data-url="${escapeAttr(stream.url)}" ${stream.inPlaylist && !stream.softExcluded ? 'checked' : ''} onchange="toggleStreamInclude(this)"><span></span>
         </label>
@@ -2737,7 +2743,7 @@ function renderCompare(slot, urls, meta) {
                         ${info.customName ? `<span class="pill warn-pill" data-tip="Своё имя потока">→ ${escapeHtml(info.customName)}</span>` : ''}
                         ${manualChip(streamManualMarks(info))}
                         ${epgSpan(info.epgId, info.epgName)}
-                        <span class="drag-handle">⋮⋮</span>
+                        <span class="drag-handle">${ICON_GRIP}</span>
                     </div>
                     <video controls playsinline muted autoplay></video>
                     <div class="compare-status-line">
