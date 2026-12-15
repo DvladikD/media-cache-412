@@ -1524,7 +1524,7 @@ function renderChannelGroup(channel, index, flatInfo = null) {
         : '';
     return `<details class="channel-row channel-item${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" draggable="false" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
         <summary><span class="drag-handle channel-drag-handle" draggable="false" data-tip="Зажмите и перетащите, чтобы изменить порядок канала" aria-hidden="true" onclick="event.preventDefault();event.stopPropagation()">${ICON_GRIP}</span>${positionControl}${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
-            <span class="tip-host name-host" data-tip="${escapeAttr(channel.name)}"><span class="channel-name">${escapeHtml(channel.name)}</span></span>
+            <span class="tip-host name-host" data-tip="${escapeAttr(channel.name)}"><span class="channel-name">${escapeHtml(channel.name)}</span><button type="button" class="icon-btn channel-copy-btn" data-tip="Скопировать имя канала" aria-label="Скопировать имя канала" onclick="copyChannelName(event, this)">${ICON_COPY}</button></span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
             ${channelActions(channel, gid)}
@@ -2197,6 +2197,23 @@ function bindChannelDrag() {
         if (!event.target.closest('.channel-drag-handle')) return;
         event.preventDefault();
         event.stopPropagation();
+    }, true);
+    // Alt+клик по названию канала копирует имя (как кнопка у названия),
+    // не раскрывая строку; обычный клик — прежнее поведение summary.
+    // Кнопку копирования не перехватываем: у неё собственный обработчик.
+    list.addEventListener('click', (event) => {
+        if (!event.altKey) return;
+        if (event.target.closest('.channel-copy-btn')) return;
+        const nameEl = event.target.closest('.channel-name, .name-host');
+        if (!nameEl) return;
+        const item = nameEl.closest('.channel-item');
+        if (!item) return;
+        event.preventDefault();
+        event.stopPropagation();
+        copyChannelNameText(
+            item.dataset.channelName || '',
+            item.querySelector('.channel-copy-btn'),
+        );
     }, true);
     document.addEventListener('dragstart', (event) => {
         const item = event.target;
@@ -3441,6 +3458,69 @@ async function copyUrl(url) {
     } catch {
         await promptAction('Скопируйте URL:', url);
     }
+}
+
+// Запасной путь копирования без Clipboard API (старый браузер / не тот
+// контекст): временный textarea + execCommand('copy'). Возвращает успех.
+function copyTextFallback(text) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '0';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    try {
+        textarea.focus();
+        textarea.select();
+        textarea.setSelectionRange(0, textarea.value.length);
+        return document.execCommand('copy');
+    } catch {
+        return false;
+    } finally {
+        textarea.remove();
+    }
+}
+
+// Общее копирование имени канала для кнопки в строке и Alt+клика по
+// названию. button (если передан) на ~1.2 с показывает галочку вместо
+// иконки копирования; повторный клик перезапускает таймер.
+async function copyChannelNameText(name, button = null) {
+    if (!name) {
+        toast('Не удалось скопировать имя канала', 'error');
+        return;
+    }
+    let ok = false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(name);
+            ok = true;
+        }
+    } catch {
+        ok = false;
+    }
+    if (!ok) ok = copyTextFallback(name);
+    if (!ok) {
+        toast('Не удалось скопировать имя канала', 'error');
+        return;
+    }
+    if (button) {
+        clearTimeout(button._channelCopyTimer);
+        button.innerHTML = ICON_CHECK;
+        button._channelCopyTimer = setTimeout(() => {
+            if (button.isConnected) button.innerHTML = ICON_COPY;
+        }, 1200);
+    }
+    const shown = name.length > 40 ? `${name.slice(0, 40)}…` : name;
+    toast(`Скопировано: ${shown}`, 'ok');
+}
+
+async function copyChannelName(event, button) {
+    event?.preventDefault();
+    event?.stopPropagation();
+    const name = button?.closest?.('.channel-item')?.dataset.channelName || '';
+    await copyChannelNameText(name, button);
 }
 
 function bindSettings() {

@@ -1558,6 +1558,41 @@ input.channel-select:disabled, input.stream-select:disabled { opacity: 0.35; cur
     }
 }
 
+/* Кнопка копирования имени канала — вплотную к названию внутри .name-host
+   (не в правом блоке действий): место под неё зарезервировано, название
+   ужимается с ellipsis (.channel-name { min-width: 0 }), а не наезжает
+   на кнопку. Размер и размер SVG берутся у .icon-btn текущего list-size. */
+.channel-copy-btn {
+    margin-left: 2px;
+    color: var(--muted);
+}
+.name-host .channel-name { flex: 0 1 auto; }
+/* На устройствах с мышью кнопка видна только при наведении на строку или
+   фокусе внутри неё; скрытая — не перехватывает клики, но остаётся
+   доступной с клавиатуры (:focus-visible и :focus-within её показывают). */
+@media (hover: hover) {
+    .channel-copy-btn {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s ease, background 0.12s, color 0.12s;
+    }
+    details.channel-row > summary:hover .channel-copy-btn,
+    details.channel-row > summary:focus-within .channel-copy-btn,
+    .channel-copy-btn:focus-visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+/* Без мыши (сенсор) — полупрозрачная кнопка всегда на виду и кликабельна. */
+@media (hover: none) {
+    .channel-copy-btn { opacity: 0.55; pointer-events: auto; }
+    .channel-copy-btn:focus-visible { opacity: 1; }
+}
+/* Вложенная подсказка кнопки не должна дублироваться подсказкой названия
+   при фокусе с клавиатуры (при hover это уже глушит правило :has выше
+   в разделе подсказок); специфичность — выше, чем у tip-host:focus-within. */
+[data-tip].name-host:has(> .channel-copy-btn:focus-visible)::after { content: none; }
+
 /* Pop-up menu */
 .menu { position: relative; display: inline-flex; }
 .menu-list {
