@@ -1212,31 +1212,51 @@ details.only-included .compare-cell:not(.included) { display: none; }
    обёрток категорий; контейнер без собственной рамки, чтобы не было двойных
    бордеров с бордерами строк .channel-row (как в категориях). */
 .channel-list.channels-flat > details.channel-row:last-child { border-bottom: none; }
-/* Плоский режим: номер позиции и кнопки ↑/↓ слева от названия (рядом с ручкой).
-   Номер — muted, ширина под 4 знака, числа не «прыгают» при перенумеровке. */
-.channel-pos-controls { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+/* Плоский режим: номер позиции слева от названия (рядом с ручкой).
+   Номер — кнопка без браузерных стилей; клик открывает inline-редактирование
+   номера прямо в строке (editChannelPosition). muted, ширина под 4 знака,
+   числа не «прыгают» при перенумеровке. */
 .channel-pos {
     flex: 0 0 auto;
     min-width: 4ch;
-    text-align: right;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--r-sm);
+    background: transparent;
     color: var(--muted-2);
+    font: inherit;
     font-size: var(--fs-1);
     font-variant-numeric: tabular-nums;
-    user-select: none;
+    text-align: right;
+    justify-content: flex-end;
+    cursor: text;
 }
-.channel-move { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
-/* Квадраты ↑/↓ на базе .icon-btn (hover/focus — как у остальных icon-btn). */
-.icon-btn.channel-move-btn {
-    width: 24px;
-    height: 24px;
-    min-height: 24px;
-    padding: 0;
-    border-radius: 6px;
-    font-size: 13px;
-    line-height: 1;
+button.channel-pos:hover {
+    border-color: transparent;
+    background: var(--surface-3);
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
-body[data-list-size="compact"] .icon-btn.channel-move-btn { width: 20px; height: 20px; min-height: 20px; font-size: 12px; }
-body[data-list-size="large"] .icon-btn.channel-move-btn { width: 28px; height: 28px; min-height: 28px; font-size: 15px; }
+button.channel-pos:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.channel-pos-input {
+    width: 5ch;
+    min-width: 5ch;
+    height: 22px;
+    min-height: 22px;
+    padding: 1px 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--bg-soft);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-1);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    user-select: text;
+}
 
 .category-block { margin-bottom: 20px; }
 .category-block:last-child { margin-bottom: 0; }
@@ -2487,11 +2507,9 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
         font-size: 12px;
     }
     body[data-list-size="large"] details.channel-row > summary .channel-drag-handle { flex-basis: 18px; width: 18px; }
-    /* Номер и ↑/↓ не вытесняют название: кнопки меньше, номер компактнее. */
-    .channel-pos-controls { gap: 2px; }
+    /* Номер не вытесняет название на узкой строке: компактные номер и инпут. */
     .channel-pos { min-width: 4ch; font-size: 11px; }
-    .icon-btn.channel-move-btn { width: 20px; height: 20px; min-height: 20px; border-radius: 5px; font-size: 12px; }
-    body[data-list-size="large"] .icon-btn.channel-move-btn { width: 22px; height: 22px; min-height: 22px; font-size: 13px; }
+    .channel-pos-input { width: 5ch; min-width: 5ch; height: 20px; min-height: 20px; padding: 0 3px; font-size: 11px; }
     details.stream-group > summary { gap: 6px; padding: 8px; }
     details.channel-row > summary .row-actions,
     details.stream-group > summary .row-actions,

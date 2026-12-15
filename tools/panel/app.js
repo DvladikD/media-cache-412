@@ -1398,8 +1398,8 @@ function menuButton(items) {
     return `<div class="menu">
         ${iconButton('Ещё действия', ICON_MENU, 'toggleMenu(event, this)')}
         <div class="menu-list hidden" onclick="event.stopPropagation()">
-            ${items.map(([label, onclick, tip]) =>
-                `<button type="button"${tip ? ` data-tip="${escapeAttr(tip)}"` : ''} onclick="${onclick}">${escapeHtml(label)}</button>`).join('')}
+            ${items.map(([label, onclick]) =>
+                `<button type="button" onclick="${onclick}">${escapeHtml(label)}</button>`).join('')}
         </div>
     </div>`;
 }
@@ -1448,17 +1448,13 @@ function plural(count, forms) {
     return forms[2];
 }
 
-function channelMenu(channel, flat = false, position = 0) {
+function channelMenu(channel) {
     return menuButton([
         ['В чёрный список', `act('exclude', {name: '${jsArg(channel.name)}'})`],
         ['Вернуть в плейлист', `includeChannel('${jsArg(channel.name)}')`],
         ['Слить с каналом', `mergeChannel('${jsArg(channel.name)}')`],
         ['Переименовать', `renameChannel('${jsArg(channel.name)}')`],
         ['Сменить категорию', `setCategory('${jsArg(channel.name)}')`],
-        // «Переместить на позицию…» — только в плоском режиме: там есть
-        // общий видимый порядок, в который номер позиции имеет смысл.
-        ...(flat ? [['Переместить на позицию…', 'moveChannelToPositionPrompt(event, this)',
-            `Переместить канал на номер ${position} в текущем списке`]] : []),
         ['Логотип…', `logoOverride('${jsArg(channel.name)}')`],
     ]);
 }
@@ -1469,13 +1465,13 @@ async function logoOverride(name) {
     act('logo-override', { name, logo: logo.trim() });
 }
 
-function channelActions(channel, gid, flatInfo = null) {
+function channelActions(channel, gid) {
     return `<span class="row-actions">
         ${manualChip(channel.marks || [])}
         <button type="button" class="small secondary find-streams-btn" data-tip="Найти новые потоки для этого канала в источниках и отсечённых" onclick="openSourceSearch(event, '${jsArg(channel.name)}', '${jsArg(channel.tvgId || '')}', '${jsArg(channel.group || '')}')">🔎 Найти потоки</button>
         ${iconButton('Переключить список/сетку', ICON_GRID, `toggleGroupView(event, this, '${gid}')`, 'data-view-toggle="1"')}
         ${iconButton('Проверить потоки (до 60)', ICON_CHECK, `probeGroup(event, '${gid}')`)}
-        ${channelMenu(channel, Boolean(flatInfo), flatInfo?.position || 0)}
+        ${channelMenu(channel)}
     </span>`;
 }
 
@@ -1487,9 +1483,9 @@ function channelMeta(channel) {
     return `<span class="group-meta">${groupItem}<span class="meta-item">${channel.count} ${plural(channel.count, ['поток', 'потока', 'потоков'])}</span></span>`;
 }
 
-// flatInfo — только для плоского режима («Все списком»): {position, total}
+// flatInfo — только для плоского режима («Все списком»): {position}
 // с 1-based позицией канала в видимом списке. В группированном режиме null —
-// ни номера, ни кнопок ↑↓, остаётся только drag за ручку.
+// ни номера, остаётся только drag за ручку.
 function renderChannelGroup(channel, index, flatInfo = null) {
     const gid = `c${index}`;
     const vlcAvailable = Boolean(state.overview?.players?.vlc);
@@ -1514,17 +1510,18 @@ function renderChannelGroup(channel, index, flatInfo = null) {
     const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
         ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
-    // Номер позиции и ↑/↓ — слева, рядом с ручкой и до названия; перенумеровка
+    // Номер позиции — слева, рядом с ручкой и до названия. Клик по номеру
+    // открывает inline-редактирование (editChannelPosition); перенумеровка
     // после перемещений — renumberChannelPositions().
-    const moveControls = flatInfo
-        ? `<span class="channel-pos-controls"><span class="channel-pos">${flatInfo.position}</span><span class="channel-move"><button type="button" class="icon-btn channel-move-btn" data-channel-move="-1" data-tip="Выше на одну позицию" aria-label="Выше на одну позицию" onclick="moveChannelStep(event, this, -1)"${flatInfo.position <= 1 ? ' disabled' : ''}>↑</button><button type="button" class="icon-btn channel-move-btn" data-channel-move="1" data-tip="Ниже на одну позицию" aria-label="Ниже на одну позицию" onclick="moveChannelStep(event, this, 1)"${flatInfo.position >= flatInfo.total ? ' disabled' : ''}>↓</button></span></span>`
+    const positionControl = flatInfo
+        ? `<button type="button" class="channel-pos" data-tip="Нажмите, чтобы изменить позицию" aria-label="Изменить позицию канала" onclick="editChannelPosition(event, this)">${flatInfo.position}</button>`
         : '';
     return `<details class="channel-row channel-item${state.onlyIncludedGroups?.has(channel.name) ? ' only-included' : ''}" draggable="false" data-group-id="${gid}" data-channel-name="${escapeAttr(channel.name)}">
-        <summary><span class="drag-handle channel-drag-handle" draggable="false" data-tip="Зажмите и перетащите, чтобы изменить порядок канала" aria-hidden="true" onclick="event.preventDefault();event.stopPropagation()">⠿</span>${moveControls}${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
+        <summary><span class="drag-handle channel-drag-handle" draggable="false" data-tip="Зажмите и перетащите, чтобы изменить порядок канала" aria-hidden="true" onclick="event.preventDefault();event.stopPropagation()">⠿</span>${positionControl}${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>
             <span class="tip-host name-host" data-tip="${escapeAttr(channel.name)}"><span class="channel-name">${escapeHtml(channel.name)}</span></span>
             ${epgSpan(channel.tvgId, channel.name)}
             ${channelMeta(channel)}
-            ${channelActions(channel, gid, flatInfo)}
+            ${channelActions(channel, gid)}
         </summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
@@ -1598,7 +1595,6 @@ function renderChannels(total) {
         listEl.innerHTML = state.channels
             .map((channel, index) => renderChannelGroup(channel, index, {
                 position: index + 1,
-                total: state.channels.length,
             }))
             .join('') || '<div class="empty-state">Ничего не найдено</div>';
     } else {
@@ -2046,27 +2042,23 @@ function flatChannelItems() {
     return [...list.querySelectorAll('.channel-item[data-channel-name]')];
 }
 
-// Перенумеровать .channel-pos видимых строк плоского списка (1-based) и заодно
-// выставить disabled кнопкам ↑/↓ на краях. В grouped-режиме элементов нет — no-op.
+// Перенумеровать .channel-pos видимых строк плоского списка (1-based).
+// В grouped-режиме элементов нет — no-op. Строку, которая прямо сейчас
+// редактируется (внутри .channel-pos живёт инпут), не трогаем.
 function renumberChannelPositions() {
     if (state.channelsView !== 'flat') return;
-    const items = flatChannelItems();
-    items.forEach((item, index) => {
+    flatChannelItems().forEach((item, index) => {
         const pos = item.querySelector('.channel-pos');
-        if (pos) pos.textContent = String(index + 1);
-        const up = item.querySelector('[data-channel-move="-1"]');
-        if (up) up.disabled = index === 0;
-        const down = item.querySelector('[data-channel-move="1"]');
-        if (down) down.disabled = index === items.length - 1;
+        if (pos && !pos.querySelector('input')) pos.textContent = String(index + 1);
     });
 }
 
-// Общая отправка порядка для drag, кнопок ↑↓ и «Переместить на позицию…»:
+// Общая отправка порядка для drag и inline-редактирования номера:
 // имена — актуальный видимый порядок (visibleChannelNames). Коалесценция
 // channel-order: действие несёт абсолютное полное состояние порядка, поэтому
 // перед добавлением нового выкидываем из черновика все прежние channel-order
 // (channel-order-reset не трогаем). Тост — только когда действие добавлено
-// впервые; повторные ↑↓ просто обновляют черновик без спама тостами.
+// впервые; повторные перемещения просто обновляют черновик без спама тостами.
 function submitChannelOrder(names) {
     if (!Array.isArray(names) || names.length < 2) return false;
     const hadChannelOrder = state.draft.some((item) => item.type === 'channel-order');
@@ -2095,60 +2087,78 @@ function queueChannelOrder() {
     submitChannelOrder(names);
 }
 
-// Кнопки ↑/↓ в плоском режиме: шаг на одну позицию среди .channel-item
-// #channel-list. На краях списка — no-op.
-function moveChannelStep(event, button, direction) {
+// Inline-редактирование номера позиции в плоском режиме: клик по
+// .channel-pos заменяет номер на <input> прямо в строке. Коммит — Enter
+// или blur, отмена — Escape. Валидное и отличное от текущего значение
+// переставляет DOM-узел строки на новую позицию и отправляет новый порядок.
+function editChannelPosition(event, button) {
     event?.preventDefault();
     event?.stopPropagation();
-    const item = button?.closest?.('.channel-item');
-    if (!item || state.channelsView !== 'flat') return;
-    const items = flatChannelItems();
-    const index = items.indexOf(item);
-    const siblingIndex = index + (direction < 0 ? -1 : 1);
-    if (index < 0 || siblingIndex < 0 || siblingIndex >= items.length) return;
-    const sibling = items[siblingIndex];
-    const parent = item.parentNode;
-    if (!parent || !sibling) return;
-    if (direction < 0) parent.insertBefore(item, sibling);
-    else parent.insertBefore(sibling, item);
-    renumberChannelPositions();
-    submitChannelOrder(visibleChannelNames());
-}
-
-// Пункт меню «Переместить на позицию…» (только flat): номер N из promptAction,
-// DOM-узел строки переставляется на позицию N в видимом плоском списке.
-async function moveChannelToPositionPrompt(event, button) {
-    event?.preventDefault();
-    event?.stopPropagation();
-    const item = button?.closest?.('.channel-item');
-    if (!item || state.channelsView !== 'flat') return;
-    document.querySelectorAll('.menu-list').forEach((node) => node.classList.add('hidden'));
-    const name = item.dataset.channelName || '';
-    const items = flatChannelItems();
-    const total = items.length;
-    const current = items.indexOf(item) + 1;
-    if (!total || current < 1) return;
-    const entered = await promptAction(
-        `Переместить «${name}» на позицию:`,
-        String(current),
-        `Номер от 1 до ${total}`,
-    );
-    if (entered === null) return;
-    const raw = String(entered).trim();
-    const target = /^[+-]?\d+$/.test(raw) ? Number.parseInt(raw, 10) : NaN;
-    if (!Number.isInteger(target) || target < 1 || target > total) {
-        toast(`Введите номер от 1 до ${total}`, 'error');
-        return;
-    }
-    if (target === current) {
-        toast('Канал уже на этой позиции', 'info');
-        return;
-    }
-    const rest = items.filter((el) => el !== item);
-    const ref = rest[target - 1] || null;
-    item.parentNode?.insertBefore(item, ref);
-    renumberChannelPositions();
-    submitChannelOrder(visibleChannelNames());
+    if (!button || button.querySelector('input') || state.channelsView !== 'flat') return;
+    const item = button.closest('.channel-item');
+    if (!item) return;
+    const current = flatChannelItems().indexOf(item) + 1;
+    if (current < 1) return;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'channel-pos-input';
+    input.setAttribute('inputmode', 'numeric');
+    input.setAttribute('aria-label', 'Номер позиции канала');
+    input.value = String(current);
+    // Защита от двойного коммита (Enter → blur): флаг + проверка, что
+    // инпут ещё в DOM.
+    let done = false;
+    const close = (commit) => {
+        if (done) return;
+        done = true;
+        if (!input.isConnected) return;
+        if (!commit) {
+            button.textContent = String(current);
+            return;
+        }
+        const total = flatChannelItems().length;
+        const raw = input.value.trim();
+        const target = /^[+-]?\d+$/.test(raw) ? Number.parseInt(raw, 10) : NaN;
+        if (!Number.isInteger(target) || target < 1 || target > total) {
+            button.textContent = String(current);
+            toast(`Позиция должна быть от 1 до ${total}`, 'error');
+            return;
+        }
+        if (target === current) {
+            button.textContent = String(current);
+            return;
+        }
+        const rest = flatChannelItems().filter((el) => el !== item);
+        const ref = rest[target - 1] || null;
+        button.textContent = String(current);
+        item.parentNode?.insertBefore(item, ref);
+        renumberChannelPositions();
+        submitChannelOrder(visibleChannelNames());
+    };
+    // Ввод в инпуте не должен тогглить details строки.
+    input.addEventListener('click', (clickEvent) => {
+        clickEvent.stopPropagation();
+    });
+    input.addEventListener('mousedown', (mouseEvent) => {
+        mouseEvent.stopPropagation();
+    });
+    input.addEventListener('keydown', (keyEvent) => {
+        if (keyEvent.key === 'Enter') {
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            close(true);
+        } else if (keyEvent.key === 'Escape') {
+            keyEvent.preventDefault();
+            keyEvent.stopPropagation();
+            close(false);
+        } else {
+            keyEvent.stopPropagation();
+        }
+    });
+    input.addEventListener('blur', () => close(true));
+    button.replaceChildren(input);
+    input.focus();
+    input.select();
 }
 
 function bindChannelDrag() {
