@@ -688,7 +688,19 @@
     "Истоки ТВ",
     "Калина Красная",
     "Кекс",
-    "Мурино 74"
+    "Мурино 74",
+    "12 Череповец",
+    "31 канал",
+    "Первый канал Европа",
+    "Первоуральск",
+    "Охотники за привидениями Леденящий ужа(2024)",
+    "ОТС",
+    "ОНТ",
+    "Радио Мир",
+    "С86",
+    "Сектор - Progressive",
+    "Сектор - 90s",
+    "Сектор - Space"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -2652,7 +2664,9 @@
     "https://e10-ll.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1.m3u8": "360° Новости",
     "https://cdn-evacoder-tv.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1080.m3u8": "360° Новости",
     "https://bl.rutube.ru/livestream/c37cd74192c6bc3d6cd6077c0c4fd686/index.m3u8?e=2077050299&s=HSWg81JrQ3OqmwuWkEIDAQ&scheme=https": "НТВ",
-    "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8": "НТВ"
+    "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8": "НТВ",
+    "https://bl.rutube.ru/livestream/c58f502c7bb34a8fcdd976b221fca292/index.m3u8?s=84p6o5De6P9YnBmxeJYtzA&e=2097153895": "Первый канал",
+    "https://stream.smotrim.ru/hls2/russia24_int/playlist_3.m3u8": "Россия 24"
   },
   "ww_logo_enabled": true,
   "channel_order": [
