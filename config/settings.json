@@ -681,7 +681,14 @@
     "ННТВ",
     "Food Network EMEA",
     "Арис 24",
-    "МАГНАТ"
+    "МАГНАТ",
+    "Chasse & Peche",
+    "ARTN TV",
+    "ВОЛЖСКИЙ+",
+    "Истоки ТВ",
+    "Калина Красная",
+    "Кекс",
+    "Мурино 74"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -702,7 +709,9 @@
     "http://mhd116.iptv2022.com/x/iPcitggILCcB59Kf_jswPQ,1788763889/streaming/nano/324/1/index.m3u8",
     "http://starcius-cinema.com/10108/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/10107/index.m3u8?token=010101010101",
-    "http://starcius-cinema.com/10007/index.m3u8?token=010101010101"
+    "http://starcius-cinema.com/10007/index.m3u8?token=010101010101",
+    "http://starcius-cinema.com/12039/index.m3u8?token=010101010101",
+    "https://flussonic.mkpnet.ru/tv-7a5f996197077375/video.m3u8"
   ],
   "url_block_patterns": [
     "cdn.ngenix.net",
@@ -868,7 +877,8 @@
     "http://31.131.141.195:8000/play/1080/index.m3u8",
     "https://s1.tv-nano.com/Magnat_HD_5119705/video.m3u8",
     "http://88.218.242.237:8001/Magnat_HD",
-    "http://tv.ttk.mx:9039"
+    "http://tv.ttk.mx:9039",
+    "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8"
   ],
   "preferred_stream_urls": [
     "http://tv.ttk.mx:9039",
@@ -2192,7 +2202,13 @@
     "РБК": "Новости",
     "Рифы": "Релакс",
     "Экшн фильмы": "Кинозалы",
-    "Home": "Релакс"
+    "Home": "Релакс",
+    "Sochi Live": "Релакс",
+    "Волейбол": "Спорт",
+    "Земля без слов": "Релакс",
+    "Зима": "Релакс",
+    "Латиноамериканские фильмы": "Кино и сериалы",
+    "Криминальные фильмы": "Кино и сериалы"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2634,7 +2650,9 @@
     "http://live-3.otcnet.ru/sportivny/tracks-v1a1/mono.ts.m3u8": "ТВ Спорт",
     "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-04-srt.smil/tracks-v3a1/mono.m3u8": "360° Новости",
     "https://e10-ll.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1.m3u8": "360° Новости",
-    "https://cdn-evacoder-tv.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1080.m3u8": "360° Новости"
+    "https://cdn-evacoder-tv.facecast.io/evacoder_hls_hi/UBZfFgtKB1JwTwoDERNQVGGs/1080.m3u8": "360° Новости",
+    "https://bl.rutube.ru/livestream/c37cd74192c6bc3d6cd6077c0c4fd686/index.m3u8?e=2077050299&s=HSWg81JrQ3OqmwuWkEIDAQ&scheme=https": "НТВ",
+    "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8": "НТВ"
   },
   "ww_logo_enabled": true,
   "channel_order": [
