@@ -3096,7 +3096,7 @@ class PanelHandler(BaseHTTPRequestHandler):
         range_header = self.headers.get('Range')
 
         def upstream(user_agent: str, referer: bool):
-            request_headers = {'User-Agent': user_agent, 'Accept': '*/*'}
+            request_headers = {'User-Agent': user_agent, 'Accept': '*/*', 'Accept-Encoding': 'identity'}
             if referer:
                 request_headers['Referer'] = f'{parsed.scheme}://{parsed.netloc}/'
             if range_header:
@@ -3124,8 +3124,16 @@ class PanelHandler(BaseHTTPRequestHandler):
         with response:
             content_type = response.headers.get('Content-Type', 'application/octet-stream')
             first = response.read(1024)
-            if first.lstrip().startswith(b'#EXTM3U') or 'mpegurl' in content_type.lower():
-                text = (first + response.read(5_000_000)).decode('utf-8', 'replace')
+            encoding = response.headers.get('Content-Encoding', '').lower()
+            is_gzip = 'gzip' in encoding or first[:2] == b'\x1f\x8b'
+            if first.lstrip().startswith(b'#EXTM3U') or 'mpegurl' in content_type.lower() or is_gzip:
+                raw = first + response.read(5_000_000)
+                if is_gzip:
+                    try:
+                        raw = gzip.decompress(raw)
+                    except OSError:
+                        pass
+                text = raw.decode('utf-8', 'replace')
                 body = rewrite_manifest(text, url).encode('utf-8')
                 with _proxy_manifests_lock:
                     _proxy_manifests[url] = (time.time(), body)
