@@ -2185,12 +2185,18 @@ def sweep_transcodes() -> None:
         stop_transcode(sid)
 
 
-def start_transcode(url: str) -> dict:
-    """ffmpeg: видео копируется, звук (MP3) перекодируется в AAC, выход — HLS.
+def start_transcode(url: str, mode: str = 'audio') -> dict:
+    """ffmpeg: выход — HLS; режим зависит от mode.
 
-    Нужно там, где браузерный MSE не берёт звук исходного потока
-    (например, Firefox не поддерживает audio/mpeg у mpegts.js).
+    audio: видео копируется, звук (MP3) перекодируется в AAC.
+        Нужно там, где браузерный MSE не берёт звук исходного потока
+        (например, Firefox не поддерживает audio/mpeg у mpegts.js).
+    full: видео перекодируется в H.264, звук — в AAC.
+        Нужно для потоков с MPEG2-видео (MSE его не декодирует):
+        звук есть, картинки нет, ошибок нет.
     """
+    if mode not in ('audio', 'full'):
+        raise ValueError(f'Неизвестный режим перекодирования: {mode!r}')
     parsed = urlparse(url)
     if parsed.scheme not in ('http', 'https') or not parsed.netloc:
         raise ValueError('Недопустимый URL для перекодирования')
@@ -2209,6 +2215,16 @@ def start_transcode(url: str) -> dict:
     directory = _transcode_root() / session_id
     directory.mkdir(parents=True, exist_ok=True)
     playlist = directory / 'playlist.m3u8'
+    if mode == 'full':
+        # -g 48: GOP ~2с при 25fps под hls_time 2 — сегменты режутся по
+        # ключевым кадрам. Масштаб не трогаем (MPEG2 обычно SD).
+        codec_options = [
+            '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency',
+            '-pix_fmt', 'yuv420p', '-g', '48',
+            '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
+        ]
+    else:
+        codec_options = ['-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-ac', '2']
     command = [
         ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
         '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -2217,7 +2233,7 @@ def start_transcode(url: str) -> dict:
         '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '2',
         '-fflags', '+genpts', '-i', url,
         '-map', '0:v:0', '-map', '0:a:0?',
-        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
+        *codec_options,
         '-f', 'hls', '-hls_time', '2', '-hls_list_size', '20',
         '-hls_flags', 'delete_segments+independent_segments',
         str(playlist),
@@ -2233,7 +2249,8 @@ def start_transcode(url: str) -> dict:
         raise
     with _transcode_lock:
         _transcode_sessions[session_id] = {
-            'proc': proc, 'dir': directory, 'last': time.time(), 'url': url, 'log': log_handle,
+            'proc': proc, 'dir': directory, 'last': time.time(), 'url': url,
+            'mode': mode, 'log': log_handle,
         }
     deadline = time.time() + 25
     while time.time() < deadline:
@@ -3661,7 +3678,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
             if parsed.path == '/api/transcode-start':
-                result = start_transcode(str(body.get('url', '')))
+                result = start_transcode(
+                    str(body.get('url', '')), str(body.get('mode') or 'audio')
+                )
                 self._json(200, {'ok': True, **result})
                 return
             if parsed.path == '/api/transcode-stop':

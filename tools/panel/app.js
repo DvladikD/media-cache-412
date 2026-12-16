@@ -1579,9 +1579,7 @@ function destroyPlayersIn(root) {
     if (!root) return;
     root.querySelectorAll('details').forEach((details) => cleanupGroup(details));
     root.querySelectorAll('.inline-player').forEach((box) => {
-        if (box.hls) box.hls.destroy();
-        if (box.mpegts) box.mpegts.destroy();
-        stopVideoElement(box.querySelector('video'));
+        stopInlinePlayer(box);
         box.remove();
     });
     if (state.audioOwner && !state.audioOwner.isConnected) state.audioOwner = null;
@@ -2532,6 +2530,117 @@ async function decorateEpg(container) {
     }
 }
 
+// Остановка одной серверной транскод-сессии (full-перекодирование HLS-потоков).
+function stopTranscodeById(id) {
+    if (!id) return;
+    state.transcodeIds?.delete(id);
+    fetch('/api/transcode-stop', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id}),
+        keepalive: true,
+    }).catch(() => {});
+}
+
+// Детект «звук идёт, видео нет»: MSE не декодирует кодек (например MPEG2),
+// фатальных ошибок HLS при этом нет, а <video> уже «играет» с чёрным экраном.
+// Следим, пока не появится первый кадр (videoWidth > 0), либо пока за
+// окном наблюдения после старта воспроизведения кадров так и не будет:
+// videoWidth === 0 при readyState >= 2, поток не на паузе, а currentTime растёт
+// (или getVideoPlaybackQuality показывает presentedFrames === 0).
+// Возвращает функцию отмены наблюдения; onStuck вызывается один раз.
+function watchVideoFrames(video, onStuck, isStopped) {
+    let timer = null;
+    let fired = false;
+    let playingSince = 0;
+    let lastTime = null;
+    let grew = false;
+    const stop = () => {
+        if (timer) {
+            clearInterval(timer);
+            timer = null;
+        }
+    };
+    const tick = () => {
+        if (fired || isStopped?.() || !video.isConnected) {
+            stop();
+            return;
+        }
+        if (video.videoWidth > 0) {
+            stop();
+            return;
+        }
+        if (lastTime !== null && video.currentTime > lastTime) grew = true;
+        lastTime = video.currentTime;
+        const quality = video.getVideoPlaybackQuality?.();
+        const noFramesPresented = Boolean(quality && quality.presentedFrames === 0);
+        const playingish = !video.paused && video.readyState >= 2 && (grew || noFramesPresented);
+        if (!playingish) {
+            // Буферизация/пауза окно не запускают: считаем только время,
+            // когда поток фактически играет.
+            if (video.paused || video.readyState < 2) playingSince = 0;
+            return;
+        }
+        const now = performance.now();
+        if (!playingSince) playingSince = now;
+        // Тик каждые 1.5 с, окно ~10 с после первого «играет» — суммарно около 12 с.
+        if (now - playingSince >= 10000) {
+            fired = true;
+            stop();
+            onStuck?.();
+        }
+    };
+    timer = setInterval(tick, 1500);
+    return stop;
+}
+
+function stopFrameWatch(owner) {
+    if (!owner?._frameWatchStop) return;
+    const stop = owner._frameWatchStop;
+    owner._frameWatchStop = null;
+    stop();
+}
+
+function stopFullTranscode(owner) {
+    stopFrameWatch(owner);
+    if (!owner?._fullTranscodeId) return;
+    const id = owner._fullTranscodeId;
+    owner._fullTranscodeId = null;
+    stopTranscodeById(id);
+}
+
+// Старт серверного перекодирования и HLS на его результате.
+// mode "full" — видео libx264 + звук AAC (для кодеков, которые MSE не играет).
+// Возвращает {id, hls} (hls может быть null при нативном HLS в Safari),
+// либо null, если владелец уже остановлен, пока ждали ответа сервера.
+async function startTranscodedHls(video, url, mode, { isStopped, onManifestParsed, onHlsError } = {}) {
+    const result = await api('/api/transcode-start', {
+        method: 'POST',
+        body: JSON.stringify({url, mode}),
+    });
+    if (isStopped?.()) {
+        stopTranscodeById(result.id);
+        return null;
+    }
+    (state.transcodeIds ||= new Set()).add(result.id);
+    if (window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({enableWorker: false});
+        hls.loadSource(result.url);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => onManifestParsed?.());
+        hls.on(window.Hls.Events.ERROR, (_event, data) => {
+            if (data.fatal) onHlsError?.(data);
+        });
+        return {id: result.id, hls};
+    }
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = result.url;
+        return {id: result.id, hls: null};
+    }
+    stopTranscodeById(result.id);
+    throw new Error('Браузер не умеет HLS после перекодирования');
+}
+
 // Сырые TS/неизвестные потоки: mpegts.js через прокси, иначе пробуем нативно.
 function startRawPlayer(video, url, { status, fail, attemptPlay }) {
     let player = null;
@@ -2713,6 +2822,8 @@ function closeCompare(slot) {
         cell._stopped = true;
         clearTimeout(cell._timer);
         cell._timer = null;
+        stopFullTranscode(cell);
+        cell.querySelectorAll('.inline-player').forEach((box) => { stopInlinePlayer(box); });
         cell._mpegts?.destroy();
         cell._mpegts = null;
         cell._hls = null;
@@ -2723,13 +2834,26 @@ function closeCompare(slot) {
     slot.innerHTML = '';
 }
 
+function stopInlinePlayer(box) {
+    if (!box) return;
+    box._stopped = true;
+    stopFullTranscode(box);
+    if (box.hls) {
+        box.hls.destroy();
+        box.hls = null;
+    }
+    if (box.mpegts) {
+        box.mpegts.destroy();
+        box.mpegts = null;
+    }
+    stopVideoElement(box.querySelector('video'));
+}
+
 function cleanupGroup(group) {
     const slot = group.querySelector('.compare-slot');
     if (slot && slot.dataset.open === '1') closeCompare(slot);
     group.querySelectorAll('.inline-player').forEach((box) => {
-        if (box.hls) box.hls.destroy();
-        if (box.mpegts) box.mpegts.destroy();
-        stopVideoElement(box.querySelector('video'));
+        stopInlinePlayer(box);
         box.remove();
     });
     group.classList.remove('grid-mode');
@@ -2880,6 +3004,7 @@ function startComparePlayer(cell, slot) {
         clearTimeout(timer);
         clearTimeout(cell._timer);
         cell._timer = null;
+        stopFrameWatch(cell);
         cell.dataset.state = 'error';
         status.textContent = reason;
         status.className = 'compare-status bad';
@@ -2926,6 +3051,52 @@ function startComparePlayer(cell, slot) {
         return;
     }
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
+        const destroyCurrentHls = () => {
+            stopFrameWatch(cell);
+            if (!cell._hls) return;
+            const current = cell._hls;
+            cell._hls = null;
+            slot._hls = slot._hls.filter((item) => item !== current);
+            try { current.destroy(); } catch { /* уже уничтожен */ }
+        };
+        // Звук идёт, видео нет (например MPEG2): один раз перезапускаемся
+        // через серверное перекодирование видео, дальше детект игнорируем.
+        const startFullTranscode = async () => {
+            if (cell._stopped || !cell.isConnected || slot.dataset.open !== '1') return;
+            if (cell._fullTranscodeTried) return;
+            cell._fullTranscodeTried = true;
+            stopFrameWatch(cell);
+            destroyCurrentHls();
+            clearTimeout(timer);
+            clearTimeout(cell._timer);
+            cell._timer = null;
+            cell.dataset.state = 'loading';
+            resolution.textContent = '';
+            status.textContent = 'перекодирование видео на сервере…';
+            status.className = 'compare-status';
+            updateCompareStats(slot);
+            try {
+                const started = await startTranscodedHls(video, url, 'full', {
+                    isStopped: () => cell._stopped || !cell.isConnected || slot.dataset.open !== '1',
+                    onManifestParsed: () => {
+                        lastProgress = performance.now();
+                        attemptPlay();
+                    },
+                    onHlsError: () => fail('перекодирование не помогло — откройте в VLC'),
+                });
+                if (!started) return;
+                cell._fullTranscodeId = started.id;
+                if (started.hls) {
+                    cell._hls = started.hls;
+                    slot._hls.push(started.hls);
+                } else {
+                    attemptPlay();
+                }
+            } catch (error) {
+                if (cell._stopped || !cell.isConnected || slot.dataset.open !== '1') return;
+                fail('перекодирование не помогло — откройте в VLC');
+            }
+        };
         const startHls = (source, viaProxy) => {
             if (cell._stopped || !cell.isConnected || slot.dataset.open !== '1') return;
             const hls = new window.Hls({
@@ -2954,6 +3125,14 @@ function startComparePlayer(cell, slot) {
             });
             cell._hls = hls;
             slot._hls.push(hls);
+            stopFrameWatch(cell);
+            if (!cell._fullTranscodeTried) {
+                cell._frameWatchStop = watchVideoFrames(
+                    video,
+                    () => { void startFullTranscode(); },
+                    () => cell._stopped || !cell.isConnected || slot.dataset.open !== '1',
+                );
+            }
             if (viaProxy) {
                 const proxyWatchdog = () => {
                     if (cell._stopped || !cell.isConnected || cell.dataset.state !== 'loading') return;
@@ -2982,11 +3161,7 @@ function startComparePlayer(cell, slot) {
         const switchToProxy = () => {
             if (cell._stopped || !cell.isConnected || slot.dataset.open !== '1') return;
             if (cell.dataset.proxy === '1') return;
-            if (cell._hls) {
-                cell._hls.destroy();
-                slot._hls = slot._hls.filter((item) => item !== cell._hls);
-                cell._hls = null;
-            }
+            destroyCurrentHls();
             cell.dataset.proxy = '1';
             cell.dataset.state = 'loading';
             lastProgress = performance.now();
@@ -3083,6 +3258,8 @@ function muteAll(slot) {
 function retryCell(button) {
     const cell = button.closest('.compare-cell');
     const slot = button.closest('.compare-slot');
+    stopFullTranscode(cell);
+    cell._fullTranscodeTried = false;
     if (cell._hls) {
         cell._hls.destroy();
         slot._hls = slot._hls.filter((item) => item !== cell._hls);
@@ -3450,16 +3627,10 @@ function inlinePlay(button, url) {
         box.className = 'inline-player';
         container.appendChild(box);
     }
-    if (box.hls) {
-        box.hls.destroy();
-        box.hls = null;
-    }
-    if (box.mpegts) {
-        box.mpegts.destroy();
-        box.mpegts = null;
-    }
-    stopVideoElement(box.querySelector('video'));
+    stopInlinePlayer(box);
     box.innerHTML = '';
+    box._stopped = false;
+    box._fullTranscodeTried = false;
     const video = document.createElement('video');
     video.controls = true;
     video.autoplay = true;
@@ -3470,14 +3641,13 @@ function inlinePlay(button, url) {
     close.className = 'small secondary';
     close.textContent = 'Закрыть';
     close.onclick = () => {
-        if (box.hls) box.hls.destroy();
-        if (box.mpegts) box.mpegts.destroy();
-        stopVideoElement(video);
+        stopInlinePlayer(box);
         box.remove();
     };
     box.append(video, note, close);
 
     const fail = (reason) => {
+        stopFrameWatch(box);
         note.innerHTML = `${escapeHtml(reason)}. <button class="small primary">▶ VLC</button>`;
         note.querySelector('button').onclick = () => openVlc(url);
     };
@@ -3486,7 +3656,41 @@ function inlinePlay(button, url) {
         return;
     }
     if (url.toLowerCase().includes('.m3u8') && window.Hls && window.Hls.isSupported()) {
+        // Звук идёт, видео нет (например MPEG2): один раз перезапускаемся
+        // через серверное перекодирование видео, дальше детект игнорируем.
+        const startTranscodeFull = async () => {
+            if (box._stopped || !box.isConnected || !video.isConnected) return;
+            if (box._fullTranscodeTried) return;
+            box._fullTranscodeTried = true;
+            stopFrameWatch(box);
+            if (box.hls) {
+                box.hls.destroy();
+                box.hls = null;
+            }
+            note.textContent = 'перекодирование видео на сервере…';
+            try {
+                const started = await startTranscodedHls(video, url, 'full', {
+                    isStopped: () => box._stopped || !box.isConnected || !video.isConnected,
+                    onManifestParsed: () => {
+                        video.muted = true;
+                        video.play()?.catch(() => {});
+                    },
+                    onHlsError: () => fail('перекодирование не помогло — откройте в VLC'),
+                });
+                if (!started) return;
+                box._fullTranscodeId = started.id;
+                box.hls = started.hls;
+                if (!started.hls) {
+                    video.muted = true;
+                    video.play()?.catch(() => {});
+                }
+            } catch (error) {
+                if (box._stopped || !box.isConnected || !video.isConnected) return;
+                fail('перекодирование не помогло — откройте в VLC');
+            }
+        };
         const startHls = (source, viaProxy) => {
+            stopFrameWatch(box);
             if (box.hls) {
                 box.hls.destroy();
                 box.hls = null;
@@ -3511,6 +3715,14 @@ function inlinePlay(button, url) {
                 fail(`Ошибка HLS (${data.type})`);
             });
             box.hls = hls;
+            stopFrameWatch(box);
+            if (!box._fullTranscodeTried) {
+                box._frameWatchStop = watchVideoFrames(
+                    video,
+                    () => { void startTranscodeFull(); },
+                    () => box._stopped || !box.isConnected || !video.isConnected,
+                );
+            }
         };
         startHls(url, false);
         note.textContent = 'Загрузка HLS…';
