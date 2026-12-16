@@ -533,6 +533,11 @@ def _build_streams(force: bool = False) -> dict:
     for channel in fetch_playlist()['channels']:
         for stream_url in channel['streams']:
             published[stream_url] = channel
+    # Имя из опубликованного плейлиста по URL — тот же объект, что и ветка
+    # setdefault ниже: имя плейлиста уже прошло переименования сборки.
+    published_name_by_url = {
+        url: str(channel.get('name') or '') for url, channel in published.items()
+    }
     block_patterns = [str(p).lower() for p in settings.get('url_block_patterns', [])]
     exclude_urls = {str(item) for item in settings.get('exclude_urls', [])}
     excluded_names = {
@@ -594,6 +599,26 @@ def _build_streams(force: bool = False) -> dict:
             'tvg_id': info.get('tvgId') or '',
             'reject_reason': rejected_code(info),
         }
+    # Анти-расщепление: сырой ключ known-имени -> финальное плейлистное имя.
+    # Финальное имя здесь — resolve_name() от плейлистной базы, без
+    # stream_name_overrides: ручной перенос одного потока не должен тянуть
+    # неопубликованные потоки того же сырого имени в чужой канал (для самого
+    # потока stream_override по-прежнему применяется ниже, высшим приоритетом).
+    # При конфликте одного сырого ключа берём первое встреченное имя.
+    published_final_by_raw_key: dict[str, str] = {}
+    for pub_url, pub_name in published_name_by_url.items():
+        if not pub_name:
+            continue
+        pub_item = by_url.get(pub_url) or {}
+        raw_name = clean_display_name(
+            pub_item.get('tvg_name') or pub_item.get('name')
+            or (rejected.get(pub_url) or {}).get('name') or pub_url
+        ) or pub_url
+        raw_key = canonical_key(group_display_name(raw_name) or raw_name)
+        if not raw_key or raw_key in published_final_by_raw_key:
+            continue
+        published_base = group_display_name(pub_name) or pub_name
+        published_final_by_raw_key[raw_key] = resolve_name(published_base, name_overrides)
     items = []
     for url, item in by_url.items():
         rejected_info = rejected.get(url, {})
@@ -627,8 +652,31 @@ def _build_streams(force: bool = False) -> dict:
         else:
             status = 'dead'
         base_name = group_display_name(name) or name
-        resolved_name = resolve_name(base_name, name_overrides)
-        merged_from = base_name if canonical_key(resolved_name) != canonical_key(base_name) else ''
+        old_resolved_name = resolve_name(base_name, name_overrides)
+        resolved_name = old_resolved_name
+        # Приоритеты: stream_name_overrides > плейлист/карта > name_overrides
+        # от сырой базы. Карта уже несёт resolve_name(), применённый один раз
+        # к плейлистной базе, поэтому повторный resolve от сырой базы не делаем:
+        # он дважды провёл бы цепочку переименований и увёл бы имя из группы.
+        if in_playlist and published_name_by_url.get(url):
+            # База группы — имя из плейлиста (результат переименований сборки),
+            # а не сырое known-имя; сырое имя остаётся в поле name для поиска.
+            published_base = (
+                group_display_name(published_name_by_url[url])
+                or published_name_by_url[url]
+            )
+            resolved_name = resolve_name(published_base, name_overrides)
+        elif not in_playlist:
+            mapped_name = published_final_by_raw_key.get(canonical_key(base_name))
+            if mapped_name:
+                resolved_name = mapped_name
+        if canonical_key(resolved_name) != canonical_key(old_resolved_name):
+            # Плейлист/карта заменили старое resolved-имя: оно уходит в чип «слито».
+            merged_from = old_resolved_name
+        elif canonical_key(resolved_name) != canonical_key(base_name):
+            merged_from = base_name
+        else:
+            merged_from = ''
         custom_name = stream_names.get(url, '')
         if custom_name:
             # Поток перенесён в другой канал вручную (rename-stream).
@@ -673,7 +721,10 @@ def _build_streams(force: bool = False) -> dict:
         entry['name'].lower(), not entry['inPlaylist'], not entry['alive'], entry['url'],
     ))
     prepared = [
-        prepare_item_search(entry['name'], entry['groupName'], entry['url'], entry['tvgId'])
+        prepare_item_search(
+            entry['name'], entry['groupName'], entry['url'], entry['tvgId'],
+            entry.get('mergedFrom', ''),
+        )
         for entry in items
     ]
 

@@ -1642,9 +1642,42 @@ function updateBulk() {
     $('selected-count').textContent = `${state.selected.size} выбрано`;
     const selectAll = $('select-all');
     if (selectAll) {
-        selectAll.indeterminate = state.selected.size > 0 && state.selected.size < state.channels.length;
-        selectAll.checked = state.channels.length > 0 && state.selected.size >= state.channels.length;
+        const selectedVisible = state.channels.filter((channel) => state.selected.has(channel.name)).length;
+        selectAll.indeterminate = selectedVisible > 0 && selectedVisible < state.channels.length;
+        selectAll.checked = state.channels.length > 0 && selectedVisible >= state.channels.length;
     }
+    // Группы на «Всех потоках» делят тот же state.selected: синхронизируем
+    // их чекбоксы и канальные контролы в общем bulk-bar вкладки потоков.
+    document.querySelectorAll('#stream-list .group-channel-select').forEach((input) => {
+        input.checked = state.selected.has(input.dataset.channelName);
+    });
+    updateStreamBulkBar();
+}
+
+// Общий bulk-bar вкладки «Все потоки»: URL-контролы видны только при выборе
+// потоков (state.streamSelected), канальные — только при выборе групп
+// каналов (state.selected, как на вкладке «Каналы»).
+function updateStreamBulkBar() {
+    const bar = $('stream-bulk');
+    if (!bar) return;
+    const hasChannels = state.selected.size > 0;
+    const hasStreams = state.streamSelected.size > 0;
+    bar.classList.toggle('hidden', !hasChannels && !hasStreams);
+    bar.querySelectorAll('.stream-url-bulk').forEach((el) => {
+        el.classList.toggle('hidden', !hasStreams);
+    });
+    const count = $('stream-channel-selected-count');
+    if (count) {
+        count.classList.toggle('hidden', !hasChannels);
+        count.textContent = `${state.selected.size} каналов выбрано`;
+    }
+    const excludeBtn = $('stream-group-bulk-exclude');
+    if (excludeBtn) {
+        excludeBtn.classList.toggle('hidden', !hasChannels);
+        excludeBtn.textContent = `Каналы в чёрный список (${state.selected.size})`;
+    }
+    const clearBtn = $('stream-group-bulk-clear');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !hasChannels);
 }
 
 function streamQuery(force = false) {
@@ -1743,7 +1776,7 @@ function renderStreams() {
     $('stream-list').innerHTML = rows || '<div class="empty-state">Ничего не найдено</div>';
     fillLazyBodies('stream-list');
     decorateEpg($('stream-list'));
-    $('stream-bulk').classList.toggle('hidden', state.streamSelected.size === 0);
+    updateStreamBulkBar();
     $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
     const visible = visibleStreamUrls();
     const selectAll = $('stream-select-all');
@@ -1772,6 +1805,8 @@ function groupActions(groupName, marks = [], searchCtx = {}) {
             ['В чёрный список', `act('exclude', {name: '${jsArg(groupName)}'})`],
             ['Вернуть канал в плейлист', `includeChannel('${jsArg(groupName)}')`],
             ['Переименовать', `renameChannel('${jsArg(groupName)}')`],
+            ['Сменить категорию', `setCategory('${jsArg(groupName)}')`],
+            ['Логотип…', `logoOverride('${jsArg(groupName)}')`],
             ['Слить с каналом…', `mergeChannel('${jsArg(groupName)}')`],
             ['Добавить псевдоним…', `aliasChannel('${jsArg(groupName)}')`],
         ])}
@@ -1842,14 +1877,32 @@ function renderStreamGroup(group, index) {
             ? `<button class="small warn" data-tip="Объединить с «${escapeAttr(base)}»" onclick="mergeInto('${jsArg(group.name)}', '${jsArg(base)}')">→ ${escapeHtml(base)}</button>`
             : '';
     const groupMarks = [...new Set(group.streams.flatMap((stream) => streamManualMarks(stream)))];
-    const head = `<span class="tip-host name-host" data-tip="${escapeAttr(group.name)}"><span class="group-name">${escapeHtml(group.name)}</span></span>
+    const groupCategory = group.group || group.category || group.groupTitle
+        || mostCommon(group.streams.map((stream) => stream.group || stream.category || stream.groupTitle));
+    const categoryLabel = groupCategory
+        ? `<span class="muted stream-group-category" data-tip="Категория канала">${escapeHtml(groupCategory)}</span>`
+        : '';
+    const checkbox = `<span class="tip-host" data-tip="Отметить канал для пакетного исключения"><input type="checkbox" class="channel-select group-channel-select" data-channel-name="${escapeAttr(group.name)}" onclick="event.stopPropagation()" ${state.selected.has(group.name) ? 'checked' : ''}></span>`;
+    // Логотип: из группы, иначе из первого потока с логотипом, иначе из
+    // загруженных каналов; пускаем только http(s) и data:image — как у канала.
+    const groupLogoRaw = group.logo
+        || group.streams.find((stream) => stream.logo || stream.tvgLogo)?.logo
+        || group.streams.find((stream) => stream.tvgLogo)?.tvgLogo
+        || state.channels.find((channel) => channel.name === group.name)?.logo
+        || '';
+    const logoSrc = /^(https?:|data:image\/)/i.test(String(groupLogoRaw || '')) ? groupLogoRaw : '';
+    const logo = state.overview?.panelSettings?.logoPreview !== false && logoSrc
+        ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+        : '';
+    const head = `<span class="tip-host name-host" data-tip="${escapeAttr(group.name)}"><span class="group-name">${escapeHtml(group.name)}</span><button type="button" class="icon-btn channel-copy-btn" data-tip="Скопировать имя канала" aria-label="Скопировать имя канала" onclick="copyChannelName(event, this)">${ICON_COPY}</button></span>
+        ${categoryLabel}
         ${epgSpan(groupEpg, group.name)}
         ${hint}
         ${groupMeta(group)}`;
-    return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}">
-        <summary>${CHEVRON}${head}${groupActions(group.name, groupMarks, {
+    return `<details class="stream-group${state.onlyIncludedGroups?.has(group.name) ? ' only-included' : ''}" data-group-id="${gid}" data-group-name="${escapeAttr(group.name)}" data-channel-name="${escapeAttr(group.name)}">
+        <summary>${CHEVRON}${checkbox}<span class="channel-logo-slot">${logo}</span>${head}${groupActions(group.name, groupMarks, {
             tvgId: groupEpg || mostCommon(group.streams.map((stream) => stream.tvgId)),
-            category: mostCommon(group.streams.map((stream) => stream.group)),
+            category: groupCategory,
         })}</summary>
         <div class="compare-slot"></div>
         <div class="group-body" data-lazy="1"></div>
@@ -3088,12 +3141,21 @@ function bindStreams() {
             input.checked = state.streamSelected.has(input.dataset.url);
         });
         $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+        updateStreamBulkBar();
     });
     $('stream-list').addEventListener('change', (event) => {
+        if (event.target.classList.contains('group-channel-select')) {
+            const name = event.target.dataset.channelName;
+            if (!name) return;
+            event.target.checked ? state.selected.add(name) : state.selected.delete(name);
+            updateBulk();
+            return;
+        }
         if (!event.target.classList.contains('stream-select')) return;
         const url = event.target.dataset.url;
         event.target.checked ? state.streamSelected.add(url) : state.streamSelected.delete(url);
         $('stream-selected-count').textContent = `${state.streamSelected.size} выбрано`;
+        updateStreamBulkBar();
     });
     $('stream-bulk-exclude').addEventListener('click', async () => {
         if (!state.streamSelected.size) return toast('Ничего не выбрано', 'error');
@@ -3107,6 +3169,7 @@ function bindStreams() {
                 streamSelectAll.checked = false;
                 streamSelectAll.indeterminate = false;
             }
+            updateStreamBulkBar();
         }
     });
     $('stream-bulk-force').addEventListener('click', async () => {
@@ -3119,6 +3182,20 @@ function bindStreams() {
     $('stream-bulk-clear').addEventListener('click', () => {
         state.streamSelected.clear();
         renderStreams();
+    });
+    $('stream-group-bulk-exclude').addEventListener('click', async () => {
+        if (!state.selected.size) return toast('Ничего не выбрано', 'error');
+        if (await confirmAction(`Добавить в чёрный список ${state.selected.size} каналов?`, true)) {
+            act('exclude', { names: [...state.selected] });
+            state.selected.clear();
+            document.querySelectorAll('#stream-list .group-channel-select').forEach((input) => { input.checked = false; });
+            document.querySelectorAll('#channel-list .channel-select').forEach((input) => { input.checked = false; });
+            updateBulk();
+        }
+    });
+    $('stream-group-bulk-clear').addEventListener('click', () => {
+        state.selected.clear();
+        renderChannels(state.channelsTotal ?? state.channels.length);
     });
 }
 
@@ -3519,7 +3596,8 @@ async function copyChannelNameText(name, button = null) {
 async function copyChannelName(event, button) {
     event?.preventDefault();
     event?.stopPropagation();
-    const name = button?.closest?.('.channel-item')?.dataset.channelName || '';
+    const name = button?.closest?.('[data-channel-name]')?.dataset.channelName
+        || button?.closest?.('.channel-item')?.dataset.channelName || '';
     await copyChannelNameText(name, button);
 }
 

@@ -272,12 +272,15 @@
                     </details>
                 </div>
                 <div id="stream-bulk" class="bulk-bar hidden">
-                    <label data-tip="Отметить все видимые потоки"><input type="checkbox" id="stream-select-all"> Выбрать все видимые</label>
-                    <span id="stream-selected-count">0 выбрано</span>
-                    <button id="stream-bulk-exclude" class="danger" data-tip="Добавить выбранные URL в чёрный список">В чёрный список</button>
-                    <button id="stream-bulk-probe" class="secondary" data-tip="Проверить до 20 выбранных потоков параллельно">Проверить</button>
-                    <button id="stream-bulk-force" class="secondary" data-tip="Вернуть выбранные потоки в плейлист">Вернуть</button>
-                    <button id="stream-bulk-clear" class="secondary" data-tip="Снять выбор">Снять</button>
+                    <label class="stream-url-bulk" data-tip="Отметить все видимые потоки"><input type="checkbox" id="stream-select-all"> Выбрать все видимые</label>
+                    <span id="stream-selected-count" class="stream-url-bulk">0 выбрано</span>
+                    <span id="stream-channel-selected-count" class="hidden">0 каналов выбрано</span>
+                    <button id="stream-bulk-exclude" class="danger stream-url-bulk" data-tip="Добавить выбранные URL в чёрный список">В чёрный список</button>
+                    <button id="stream-bulk-probe" class="secondary stream-url-bulk" data-tip="Проверить до 20 выбранных потоков параллельно">Проверить</button>
+                    <button id="stream-bulk-force" class="secondary stream-url-bulk" data-tip="Вернуть выбранные потоки в плейлист">Вернуть</button>
+                    <button id="stream-bulk-clear" class="secondary stream-url-bulk" data-tip="Снять выбор">Снять</button>
+                    <button id="stream-group-bulk-exclude" class="danger hidden" data-tip="Добавить отмеченные каналы в чёрный список">Каналы в чёрный список (0)</button>
+                    <button id="stream-group-bulk-clear" class="secondary hidden" data-tip="Снять выбор каналов">Снять каналы</button>
                 </div>
                 <div id="stream-list" class="channel-list"><div class="empty-state loading"><span class="spinner" aria-hidden="true"></span>Загрузка потоков…</div></div>
             </section>

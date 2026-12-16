@@ -1509,9 +1509,11 @@ input.channel-select:disabled, input.stream-select:disabled { opacity: 0.35; cur
     width: 16px;
     height: 16px;
 }
-.channel-row .channel-select { opacity: 0.65; }
+.channel-row .channel-select, .stream-group .channel-select { opacity: 0.65; }
 .channel-row summary:hover .channel-select,
 .channel-row summary:focus-within .channel-select,
+.stream-group summary:hover .channel-select,
+.stream-group summary:focus-within .channel-select,
 .channel-select:checked { opacity: 1; }
 
 .icon-btn {
@@ -1578,6 +1580,8 @@ input.channel-select:disabled, input.stream-select:disabled { opacity: 0.35; cur
     }
     details.channel-row > summary:hover .channel-copy-btn,
     details.channel-row > summary:focus-within .channel-copy-btn,
+    details.stream-group > summary:hover .channel-copy-btn,
+    details.stream-group > summary:focus-within .channel-copy-btn,
     .channel-copy-btn:focus-visible {
         opacity: 1;
         pointer-events: auto;
@@ -1665,6 +1669,14 @@ details.stream-group[open] > summary {
     white-space: nowrap;
 }
 .stream-group .group-meta { flex: 0 1 auto; }
+.stream-group-category {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--fs-1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 
 .stream-row {
     display: flex;
@@ -1906,7 +1918,8 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
     white-space: nowrap;
 }
 .bulk-bar #selected-count,
-.bulk-bar #stream-selected-count {
+.bulk-bar #stream-selected-count,
+.bulk-bar #stream-channel-selected-count {
     padding: 2px 9px;
     background: var(--surface-3);
     border: 1px solid var(--border);
@@ -1918,7 +1931,8 @@ body[data-list-size="large"] details.stream-group > summary .row-actions { min-w
 }
 .bulk-bar button { height: 26px; font-size: 12px; }
 .bulk-bar select { height: 26px; font-size: 12px; }
-.bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude { margin-left: auto; }
+.bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude,
+.bulk-bar #stream-group-bulk-exclude { margin-left: auto; }
 
 /* ── Tooltips ─────────────────────────────────────────── */
 [data-tip] { position: relative; }
@@ -2577,7 +2591,8 @@ body[data-list-size="large"] details.stream-group > summary .summary-actions { m
     body[data-list-size="large"] details.channel-row > summary .row-actions,
     body[data-list-size="large"] details.stream-group > summary .row-actions { min-width: 0; }
     .bulk-bar { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 8px; padding: 8px 10px; }
-    .bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude { margin-left: 0; }
+    .bulk-bar #bulk-exclude, .bulk-bar #stream-bulk-exclude,
+    .bulk-bar #stream-group-bulk-exclude { margin-left: 0; }
     /* Узкий экран: тост выше трёхрядной плашки; конец страницы — из-под неё. */
     .toast-stack { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
     main:has(.bulk-bar:not(.hidden)) { padding-bottom: 180px; }
