@@ -12,3 +12,13 @@ https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_ntv.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_rt.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_tvbricks.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_zabava.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/24d909111e86cd53dc34adb4b96079e3f6c7f61a/streams/ru_televizor24.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/24d909111e86cd53dc34adb4b96079e3f6c7f61a/streams/ru_zabava.m3u
+https://raw.githubusercontent.com/iptv-org/iptv/24d909111e86cd53dc34adb4b96079e3f6c7f61a/streams/ru_tvteleport.m3u
+https://raw.githubusercontent.com/imDazui/Tvlist-awesome-m3u-m3u8/e2c4e42154a6726e76efad43188a61c6a61f11a8/m3u/国外电视台2022-7.m3u
+https://raw.githubusercontent.com/junguler/m3u-radio-music-playlists/2fdb4b8218b2adf614f3df7b83bb69d96b4b4fa8/radio-mixer/checked/Ukraine.m3u
+https://raw.githubusercontent.com/junguler/m3u-radio-music-playlists/2fdb4b8218b2adf614f3df7b83bb69d96b4b4fa8/extras/pcradio.ru/belarus.m3u
+https://raw.githubusercontent.com/l984-451/Rivulet/27ea1a1d9d9bcab932679b3b3ea8c0045d44e76b/RivuletTests/Fixtures/M3U/edge_case_unicode.m3u
+https://raw.githubusercontent.com/junguler/m3u-radio-music-playlists/2fdb4b8218b2adf614f3df7b83bb69d96b4b4fa8/radio-mixer/Ukraine.m3u
+https://raw.githubusercontent.com/hayatiptv/iptv/536f95d0b07621c68b94d87f361a44c011aaba64/RusyaFederasyon.m3u
+https://raw.githubusercontent.com/spikeneedles/colab-media-link-extractor/8056b0110a989c80f51e539b2bd6fd41bcdd3daf/backend/backup/live_tv/2026-03-01T11-07-24-838Z_Первый канал Европа.m3u
