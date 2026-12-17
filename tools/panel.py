@@ -74,6 +74,8 @@ _playlist_lock = threading.Lock()
 _playlist_building = threading.Event()
 _playlist_building.set()
 _streams_cache: dict = {'at': 0.0, 'items': [], 'origin': ''}
+_source_stats_cache: dict = {'at': 0.0, 'data': {}}
+SOURCE_STATS_TTL = 120
 _streams_lock = threading.Lock()
 _git_lock = threading.Lock()
 
@@ -2562,6 +2564,102 @@ def _cached_playlist_text(
     return payload.decode('utf-8-sig', errors='replace')
 
 
+def _stats_from_entries(entries) -> dict:
+    channels: set[str] = set()
+    streams = 0
+    for entry in entries:
+        url = (entry.url or '').strip()
+        if not url.lower().startswith(('http://', 'https://')):
+            continue
+        streams += 1
+        display = group_display_name(clean_display_name(entry.tvg_name or entry.name or '')) or entry.name or ''
+        key = canonical_key(display)
+        if key:
+            channels.add(key)
+    return {'channels': len(channels), 'streams': streams}
+
+
+def source_stats(force: bool = False) -> dict:
+    """Статистика по источникам: каналы/потоки/обновление. Только локальные данные, без сети."""
+    now = time.time()
+    if not force and _source_stats_cache['data'] and now - _source_stats_cache['at'] < SOURCE_STATS_TTL:
+        return _source_stats_cache['data']
+    settings = load_settings()
+    sources = [
+        line.strip()
+        for line in SOURCES_PATH.read_text(encoding='utf-8').splitlines()
+        if line.strip() and not line.startswith('#')
+    ] if SOURCES_PATH.exists() else []
+
+    # Агрегаты из known_streams — запасной путь для источников без локального кэша.
+    known_by_source: dict[str, dict] = {}
+    try:
+        cache_path = CACHE_DIR / 'known_streams.json'
+        path = cache_path if cache_path.exists() else STATE_DIR / 'known_streams.json'
+        raw = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        raw = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            src = str(item.get('source') or '').strip()
+            url = str(item.get('url') or '').strip()
+            if not src or not url.lower().startswith(('http://', 'https://')):
+                continue
+            agg = known_by_source.setdefault(src, {'streams': 0, 'names': set(), 'last': ''})
+            agg['streams'] += 1
+            display = group_display_name(clean_display_name(str(item.get('tvg_name') or item.get('name') or '')))
+            key = canonical_key(display)
+            if key:
+                agg['names'].add(key)
+            seen = str(item.get('last_seen') or '')
+            if seen > agg['last']:
+                agg['last'] = seen
+
+    result: dict[str, dict] = {}
+    for source in sources:
+        entry = {'channels': None, 'streams': None, 'updated': None}
+        text = None
+        updated_ts = None
+        if source.lower().startswith(('http://', 'https://')):
+            cache_path = CACHE_DIR / 'sources' / (
+                f"{hashlib.sha1(source.encode('utf-8')).hexdigest()[:16]}.m3u"
+            )
+            try:
+                if cache_path.exists():
+                    text = cache_path.read_bytes().decode('utf-8-sig', errors='replace')
+                    updated_ts = cache_path.stat().st_mtime
+            except OSError:
+                text = None
+        else:
+            local_path = ROOT / source
+            try:
+                if local_path.is_file():
+                    text = local_path.read_text(encoding='utf-8-sig', errors='replace')
+                    updated_ts = local_path.stat().st_mtime
+            except OSError:
+                text = None
+        if text is not None:
+            try:
+                stats = _stats_from_entries(parse_m3u(text, source))
+                entry['channels'] = stats['channels']
+                entry['streams'] = stats['streams']
+            except Exception:  # noqa: BLE001 - статистика не критична
+                pass
+            if updated_ts:
+                entry['updated'] = datetime.fromtimestamp(updated_ts, timezone.utc).isoformat(timespec='minutes')
+        if entry['streams'] is None:
+            agg = known_by_source.get(source)
+            if agg:
+                entry['channels'] = len(agg['names'])
+                entry['streams'] = agg['streams']
+                entry['updated'] = agg['last'] or None
+        result[source] = entry
+    _source_stats_cache.update({'at': now, 'data': result})
+    return result
+
+
 def _entry_relevant(entry) -> bool:
     name = getattr(entry, 'name', '') or ''
     tvg_name = getattr(entry, 'tvg_name', '') or ''
@@ -3346,6 +3444,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                         for line in (ROOT / 'config' / 'sources.txt').read_text(encoding='utf-8').splitlines()
                         if line.strip() and not line.startswith('#')
                     ],
+                    'sourceStats': source_stats(force=query.get('force') == '1'),
                     'blockedPatterns': settings.get('url_block_patterns', []),
                     'players': available_players(),
                     'panelSettings': settings_payload(settings),

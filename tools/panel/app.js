@@ -1253,6 +1253,34 @@ function paintPublished() {
     el.innerHTML = `${local} · ${rel}<br><span class="status-counts">${channels} кан. · ${streams} потов.</span>`;
 }
 
+function sourceStatsLine(source) {
+    const stats = state.overview?.sourceStats?.[source];
+    if (!stats || (stats.channels == null && stats.streams == null)) return 'статистика неизвестна';
+    const parts = [];
+    if (stats.streams != null) {
+        parts.push(`${stats.streams.toLocaleString('ru-RU')} ${plural(stats.streams, ['поток', 'потока', 'потоков'])}`);
+    }
+    if (stats.channels != null) {
+        parts.push(`${stats.channels.toLocaleString('ru-RU')} ${plural(stats.channels, ['канал', 'канала', 'каналов'])}`);
+    }
+    if (stats.updated) {
+        const when = new Date(stats.updated);
+        const mins = Math.max(0, Math.floor((Date.now() - when.getTime()) / 60000));
+        const rel = mins < 60
+            ? 'только что'
+            : mins < 1440
+                ? `${Math.floor(mins / 60)} ч назад`
+                : `${Math.floor(mins / 1440)} дн назад`;
+        const local = Number.isNaN(when.getTime()) ? '' : when.toLocaleString('ru-RU', {
+            day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        });
+        parts.push(`обновлено ${rel}${local ? ` (${local})` : ''}`);
+    } else {
+        parts.push('обновление неизвестно');
+    }
+    return parts.join(' · ');
+}
+
 function renderSources(sourcesArg) {
     if (Array.isArray(sourcesArg)) state.sourcesList = sourcesArg.slice();
     const list = $('source-list');
@@ -1277,7 +1305,10 @@ function renderSources(sourcesArg) {
         const label = typeof source === 'string' ? source : (source?.name || value);
         const isDisabled = disabled.has(value);
         return `<li>
-            <span class="source-name">${escapeHtml(label)}</span>
+            <span class="source-main">
+                <span class="source-name">${escapeHtml(label)}</span>
+                <span class="source-stats">${escapeHtml(sourceStatsLine(value))}</span>
+            </span>
             <button class="small ${isDisabled ? 'primary' : 'danger-ghost'}"
                 onclick="toggleSource('${jsArg(value)}', ${isDisabled})">
                 ${isDisabled ? 'Включить' : 'Отключить'}
