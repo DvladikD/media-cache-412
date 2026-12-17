@@ -700,7 +700,16 @@
     "С86",
     "Сектор - Progressive",
     "Сектор - 90s",
-    "Сектор - Space"
+    "Сектор - Space",
+    "Надія",
+    "7 ТВ",
+    "KTK",
+    "Record Гоп",
+    "Крым 24",
+    "КТК",
+    "Магас",
+    "Ми — Україна+",
+    "Мир Kz"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -890,7 +899,8 @@
     "https://s1.tv-nano.com/Magnat_HD_5119705/video.m3u8",
     "http://88.218.242.237:8001/Magnat_HD",
     "http://tv.ttk.mx:9039",
-    "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8"
+    "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8",
+    "http://176.113.48.221:8986/147"
   ],
   "preferred_stream_urls": [
     "http://tv.ttk.mx:9039",
@@ -2220,7 +2230,12 @@
     "Земля без слов": "Релакс",
     "Зима": "Релакс",
     "Латиноамериканские фильмы": "Кино и сериалы",
-    "Криминальные фильмы": "Кино и сериалы"
+    "Криминальные фильмы": "Кино и сериалы",
+    "TV BRICS Russian": "Познавательное",
+    "Tvoye Kino Relax": "Кино и сериалы",
+    "Tvoye Kino Hit": "Кино и сериалы",
+    "Tvoye Kino Action": "Кино и сериалы",
+    "Ля-минор ТВ": "Музыка"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2642,7 +2657,11 @@
     "ннтв2нижегородскаяобласть": "ННТВ",
     "ннтвнижегородскаяобласть": "ННТВ",
     "евразияорск": "Евразия",
-    "тркевразия": "Евразия"
+    "тркевразия": "Евразия",
+    "киноман": "Киносат",
+    "крик": "Крик-ТВ",
+    "курай": "Курай TV",
+    "лдпртv": "ЛДПР ТВ"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
@@ -2666,7 +2685,9 @@
     "https://bl.rutube.ru/livestream/c37cd74192c6bc3d6cd6077c0c4fd686/index.m3u8?e=2077050299&s=HSWg81JrQ3OqmwuWkEIDAQ&scheme=https": "НТВ",
     "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8": "НТВ",
     "https://bl.rutube.ru/livestream/c58f502c7bb34a8fcdd976b221fca292/index.m3u8?s=84p6o5De6P9YnBmxeJYtzA&e=2097153895": "Первый канал",
-    "https://stream.smotrim.ru/hls2/russia24_int/playlist_3.m3u8": "Россия 24"
+    "https://stream.smotrim.ru/hls2/russia24_int/playlist_3.m3u8": "Россия 24",
+    "http://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-04-srt.smil/tracks-v3a1/mono.m3u8": "360° Новости",
+    "http://tv.ttk.mx:9052": "360°"
   },
   "ww_logo_enabled": true,
   "channel_order": [
