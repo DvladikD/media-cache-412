@@ -199,15 +199,27 @@
                 </div>
                 <div class="card">
                     <h2>Источники плейлиста</h2>
+                    <div class="filters source-filter-row">
+                        <span class="tip-host"><input id="source-filter-input" class="wide-input" type="search" aria-label="Фильтр источников: имя или адрес" placeholder="Фильтр источников: имя или адрес…" data-tip="Показать только источники, где имя или адрес содержит текст" autocomplete="off" spellcheck="false"></span>
+                    </div>
                     <ul id="source-list" class="plain-list"></ul>
                 </div>
                 <div class="card playlist-card">
                     <h2>Новые плейлисты</h2>
+                    <div class="segment playlist-mode-switch" role="group" aria-label="Режим поиска новых плейлистов">
+                        <button type="button" class="playlist-search-mode-btn" data-playlist-search-mode="channel" aria-pressed="true" data-tip="Искать плейлисты, где есть канал с таким названием">По каналу</button>
+                        <button type="button" class="playlist-search-mode-btn" data-playlist-search-mode="playlist" aria-pressed="false" data-tip="Искать сами плейлисты по имени файла или адресу">По плейлисту</button>
+                    </div>
                     <div class="filters playlist-search-row">
                         <span class="tip-host" data-tip="Название канала для поиска, или пусто — все новые плейлисты"><input id="playlist-search-q" class="wide-input" type="search" aria-label="Название канала для поиска новых плейлистов" placeholder="Название канала — например, Первый канал (пусто = все новые)"></span>
                         <button id="playlist-search-btn" class="primary" data-tip="Найти новые плейлисты в каталоге iptv-org и, если задан токен, на GitHub">Найти новые плейлисты</button>
                     </div>
                     <p id="playlist-search-note" class="muted small playlist-note">Ищем по каталогу iptv-org, а если задан токен GITHUB_TOKEN — также по GitHub. Из найденного плейлиста потоки подтянутся после добавления источником и сборки.</p>
+                    <div class="filters playlist-add-row">
+                        <span class="tip-host"><input id="playlist-add-url" class="wide-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Прямой адрес плейлиста" placeholder="Прямой адрес плейлиста: https://…/playlist.m3u8" data-tip="Адрес .m3u/.m3u8 плейлиста"></span>
+                        <button id="playlist-add-candidate-btn" type="button" class="small secondary" data-tip="Добавить этот адрес в черновик как нового кандидата: watchdog проверит плейлист позже">+ Кандидат</button>
+                        <button id="playlist-add-source-btn" type="button" class="small primary" data-tip="Сразу добавить адрес в черновик как новый источник: после сохранения и публикации потоки появятся в сборке">+ Источник</button>
+                    </div>
                     <div id="playlist-search-results" class="playlist-results"></div>
                 </div>
                 <div class="card">

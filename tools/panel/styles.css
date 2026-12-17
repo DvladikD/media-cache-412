@@ -721,9 +721,11 @@ main {
     white-space: nowrap;
 }
 
-/* Сегмент вида списка каналов — в том же стиле, что источник логотипа
-   (#tab-settings .radio-row): одна «таблетка» с пилюлями, выбранная подсвечена. */
-.channels-view-switch {
+/* Сегмент вида списка каналов и сегмент режима поиска плейлистов — в том же
+   стиле, что источник логотипа (#tab-settings .radio-row): одна «таблетка»
+   с пилюлями, выбранная подсвечена. */
+.channels-view-switch,
+.segment.playlist-mode-switch {
     display: inline-flex;
     align-items: center;
     flex: 0 1 auto;
@@ -734,7 +736,8 @@ main {
     border-radius: 999px;
     background: var(--bg-soft);
 }
-.channels-view-switch button {
+.channels-view-switch button,
+.playlist-mode-switch button {
     height: auto;
     padding: 4px 12px;
     border: none;
@@ -746,14 +749,18 @@ main {
     line-height: 1.2;
     transition: background 0.14s, color 0.14s;
 }
-.channels-view-switch button:hover { background: transparent; border-color: transparent; color: var(--text); }
-.channels-view-switch button[aria-pressed="true"], .channels-view-switch button.active {
+.channels-view-switch button:hover,
+.playlist-mode-switch button:hover { background: transparent; border-color: transparent; color: var(--text); }
+.channels-view-switch button[aria-pressed="true"], .channels-view-switch button.active,
+.playlist-mode-switch button[aria-pressed="true"], .playlist-mode-switch button.active {
     background: var(--surface-3);
     color: var(--text);
     font-weight: 600;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-.channels-view-switch button:active { transform: none; }
+.channels-view-switch button:active,
+.playlist-mode-switch button:active { transform: none; }
+.playlist-mode-switch { margin-bottom: var(--sp-3); }
 
 .filter-panel { margin-top: var(--sp-2); }
 .filter-panel summary {
@@ -2202,6 +2209,8 @@ button.source-search-link:hover { background: transparent; border-color: transpa
    бейджи и кнопки), здесь — только плейлист-специфика. */
 .playlist-card { scroll-margin-top: calc(var(--topbar-h) + var(--sp-3)); }
 .playlist-note { margin-bottom: var(--sp-2); }
+.playlist-add-row { margin-bottom: var(--sp-2); }
+.source-filter-row { margin-bottom: var(--sp-2); }
 .playlist-results {
     display: flex;
     flex-direction: column;
@@ -2224,6 +2233,9 @@ button.source-search-link:hover { background: transparent; border-color: transpa
     .playlist-actions { justify-content: flex-start; width: 100%; }
     .playlist-actions > button { flex: 1 1 auto; }
     .playlist-search-row > button { flex: 1 1 100%; }
+    .playlist-mode-switch { display: flex; width: 100%; }
+    .playlist-mode-switch > button { flex: 1 1 0; min-width: 0; }
+    .playlist-add-row > button { flex: 1 1 auto; }
 }
 
 /* ── Toast & build output ─────────────────────────────── */

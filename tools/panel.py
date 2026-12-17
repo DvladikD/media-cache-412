@@ -2752,10 +2752,17 @@ def _github_search_candidates(q: str, token: str) -> tuple[list[dict], str]:
     return found, note
 
 
-def playlist_search(query_text: str, wanted_tvg_id: str = '') -> dict:
-    """Ищет новые плейлисты (iptv-org + опционально GitHub Code Search)."""
+def playlist_search(
+    query_text: str, wanted_tvg_id: str = '', mode: str = 'channel'
+) -> dict:
+    """Ищет новые плейлисты (iptv-org + опционально GitHub Code Search).
+
+    mode='channel' (дефолт) — плейлисты, содержащие канал q, со статистикой.
+    mode='playlist' — сами плейлисты по подстроке q в имени/url, без статистики.
+    """
     q = (query_text or '').strip()
     tvg_id = (wanted_tvg_id or '').strip()
+    is_playlist = (mode or 'channel').strip() == 'playlist'
     token = (os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or '').strip()
     token_used = bool(token)
     existing_sources = set(_read_url_lines(SOURCES_PATH))
@@ -2785,7 +2792,13 @@ def playlist_search(query_text: str, wanted_tvg_id: str = '') -> dict:
         for candidate in gh_candidates:
             add_candidate(candidate)
     results = list(by_url.values())
-    if q:
+    if is_playlist and q:
+        q_lower = q.lower()
+        results = [
+            item for item in results
+            if q_lower in item['name'].lower() or q_lower in item['url'].lower()
+        ]
+    if q and not is_playlist:
         iptv_results = [item for item in results if item['source'] == 'iptv-org']
         if iptv_results:
             known_urls = _known_stream_urls()
@@ -2841,18 +2854,21 @@ def playlist_search(query_text: str, wanted_tvg_id: str = '') -> dict:
             finally:
                 executor.shutdown(wait=False, cancel_futures=True)
 
-    if q:
+    if q and not is_playlist:
         results = [
             item for item in results
             if not (item.get('matched') == 0 and item.get('total') is not None)
         ]
 
-    def sort_key(item: dict):
-        matched = item['matched'] if item['matched'] is not None else -1
-        fresh = item['fresh'] if item['fresh'] is not None else -1
-        return (-matched, -fresh, item['url'])
+    if is_playlist:
+        results.sort(key=lambda item: (item['name'].lower(), item['url']))
+    else:
+        def sort_key(item: dict):
+            matched = item['matched'] if item['matched'] is not None else -1
+            fresh = item['fresh'] if item['fresh'] is not None else -1
+            return (-matched, -fresh, item['url'])
 
-    results.sort(key=sort_key)
+        results.sort(key=sort_key)
     results = results[:25]
     if not token_used:
         note = (
@@ -3225,13 +3241,20 @@ class PanelHandler(BaseHTTPRequestHandler):
             if parsed.path == '/api/playlist-search':
                 q_value = query.get('q', '')
                 tvg_value = query.get('tvgId', '')
+                mode_value = (query.get('mode') or 'channel').strip()
                 if len(q_value) > 120 or len(tvg_value) > 120:
                     self._json(
                         400,
                         {'error': 'Параметры q и tvgId должны быть длиной до 120 символов'},
                     )
                     return
-                self._json(200, playlist_search(q_value, tvg_value))
+                if mode_value not in ('channel', 'playlist'):
+                    self._json(
+                        400,
+                        {'error': 'Параметр mode должен быть channel или playlist'},
+                    )
+                    return
+                self._json(200, playlist_search(q_value, tvg_value, mode_value))
                 return
             if parsed.path == '/api/playlist-check':
                 check_url = query.get('url', '')
