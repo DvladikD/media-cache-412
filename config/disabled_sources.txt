@@ -1,8 +1,2 @@
-https://ngrch.github.io/iptv/cartoons.m3u
-https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/merged_epg_playlist.m3u
-https://raw.githubusercontent.com/Zaman-Topu/Ip-tv-Collection/main/FINAL_IPTV_ACTIVE.m3u
-https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru.m3u
-https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_smotrim.m3u
-https://raw.githubusercontent.com/maklarenm-ux/iptv-russia/main/playlist.m3u
-https://raw.githubusercontent.com/vasil133767-afk/my-iptv/main/playlist.m3u
-https://tv-rus.github.io/ru.m3u
+# Источники, отключённые вручную
+
