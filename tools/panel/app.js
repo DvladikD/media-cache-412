@@ -1288,14 +1288,43 @@ function renderSources(sourcesArg) {
     const sources = Array.isArray(state.sourcesList) ? state.sourcesList : (state.overview?.sources || []);
     const disabled = new Set(state.overview?.disabledSources || []);
     const needle = draftNameKey($('source-filter-input')?.value || '');
-    const filtered = needle
+    let filtered = needle
         ? sources.filter((source) => {
             const haystack = typeof source === 'string'
                 ? source
                 : `${source?.name || ''} ${sourceListValue(source)}`;
             return draftNameKey(haystack).includes(needle);
         })
-        : sources;
+        : sources.slice();
+    const sortValue = $('source-sort-select')?.value || 'file';
+    if (sortValue !== 'file') {
+        const statsOf = (value) => state.overview?.sourceStats?.[value] || {};
+        const num = (value) => {
+            const number = Number(value);
+            return Number.isFinite(number) ? number : null;
+        };
+        const keys = {
+            'updated-desc': (s) => -Date.parse(statsOf(s).updated || '') || Infinity,
+            'updated-asc': (s) => Date.parse(statsOf(s).updated || '') || Infinity,
+            'streams-desc': (s) => -(num(statsOf(s).streams) ?? -1),
+            'streams-asc': (s) => num(statsOf(s).streams) ?? Infinity,
+            'channels-desc': (s) => -(num(statsOf(s).channels) ?? -1),
+            'channels-asc': (s) => num(statsOf(s).channels) ?? Infinity,
+            'name-asc': (s) => (typeof s === 'string' ? s : sourceListValue(s)),
+        };
+        const keyFn = keys[sortValue];
+        if (keyFn) {
+            filtered = filtered
+                .map((source, index) => ({source, index}))
+                .sort((a, b) => {
+                    const ka = keyFn(sourceListValue(a.source));
+                    const kb = keyFn(sourceListValue(b.source));
+                    const cmp = typeof ka === 'string' ? ka.localeCompare(kb) : ka - kb;
+                    return (Number.isFinite(cmp) && cmp !== 0 ? cmp : 0) || a.index - b.index;
+                })
+                .map((item) => item.source);
+        }
+    }
     if (!filtered.length) {
         list.innerHTML = needle ? '<li class="muted">Ничего не нашлось по фильтру</li>' : '';
         return;
@@ -4292,6 +4321,19 @@ function bind() {
     $('playlist-add-candidate-btn')?.addEventListener('click', () => addManualPlaylistToDraft('candidate-add'));
     $('playlist-add-source-btn')?.addEventListener('click', () => addManualPlaylistToDraft('source-add'));
     $('source-filter-input')?.addEventListener('input', () => renderSources());
+    const sourceSortSelect = $('source-sort-select');
+    if (sourceSortSelect) {
+        try {
+            const savedSort = localStorage.getItem('iptv.sourceSort');
+            if (savedSort && [...sourceSortSelect.options].some((option) => option.value === savedSort)) {
+                sourceSortSelect.value = savedSort;
+            }
+        } catch { /* localStorage недоступен */ }
+        sourceSortSelect.addEventListener('change', () => {
+            try { localStorage.setItem('iptv.sourceSort', sourceSortSelect.value); } catch { /* ignore */ }
+            renderSources();
+        });
+    }
     $('export-mode').addEventListener('change', updateExportLink);
     $('export-category').addEventListener('change', updateExportLink);
     $('btn-build').addEventListener('click', async () => {

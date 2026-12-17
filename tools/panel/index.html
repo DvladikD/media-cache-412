@@ -201,6 +201,18 @@
                     <h2>Источники плейлиста</h2>
                     <div class="filters source-filter-row">
                         <span class="tip-host"><input id="source-filter-input" class="wide-input" type="search" aria-label="Фильтр источников: имя или адрес" placeholder="Фильтр источников: имя или адрес…" data-tip="Показать только источники, где имя или адрес содержит текст" autocomplete="off" spellcheck="false"></span>
+                        <span class="tip-host" data-tip="Сортировать список источников по обновлению, числу потоков или каналов">
+                            <select id="source-sort-select" aria-label="Сортировка источников">
+                                <option value="file">В порядке файла</option>
+                                <option value="updated-desc">Сначала свежие</option>
+                                <option value="updated-asc">Сначала старые</option>
+                                <option value="streams-desc">Сначала больше потоков</option>
+                                <option value="streams-asc">Сначала меньше потоков</option>
+                                <option value="channels-desc">Сначала больше каналов</option>
+                                <option value="channels-asc">Сначала меньше каналов</option>
+                                <option value="name-asc">По адресу (А–Я)</option>
+                            </select>
+                        </span>
                     </div>
                     <ul id="source-list" class="plain-list"></ul>
                 </div>
