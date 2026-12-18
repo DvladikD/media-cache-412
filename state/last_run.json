@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-17T23:58:15.149143+00:00",
-  "channels": 947,
-  "streams": 1933,
-  "live_streams": 1933,
+  "generated_at": "2026-12-18T00:38:39.187656+00:00",
+  "channels": 950,
+  "streams": 1997,
+  "live_streams": 1997,
   "backup_streams": 0,
   "tracked_streams": 12542,
-  "static_rejected": 98,
-  "monitor_trusted": 74,
+  "static_rejected": 67,
+  "monitor_trusted": 73,
   "trusted_sources": 668,
   "whitelisted": 59,
-  "tracked_dead": 5400,
-  "with_epg": 84,
+  "tracked_dead": 5351,
+  "with_epg": 82,
   "categories": [
     "ДНР",
     "Детям",
@@ -37,9 +37,9 @@
     "Отсеяно потоков с заглушкой провайдера: 2396",
     "Скрыто вручную потоков: 9"
   ],
-  "all_rejected_channels": 958,
+  "all_rejected_channels": 1001,
   "language_rejected": 54364,
-  "region_rejected": 127,
+  "region_rejected": 128,
   "geoblock_rejected": 2396,
   "soft_rejected": 9
 }
