@@ -716,7 +716,12 @@
     "Аверс",
     "Simon",
     "OTV (Ukraine)",
-    "Первый городской (Гомель) (Одесса)"
+    "Первый городской (Гомель) (Одесса)",
+    "Кус-Кус",
+    "Еспресо TV",
+    "Turkmenistan",
+    "Леопард",
+    "Муром ТВ"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -739,7 +744,8 @@
     "http://starcius-cinema.com/10107/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/10007/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/12039/index.m3u8?token=010101010101",
-    "https://flussonic.mkpnet.ru/tv-7a5f996197077375/video.m3u8"
+    "https://flussonic.mkpnet.ru/tv-7a5f996197077375/video.m3u8",
+    "http://starcius-cinema.com/10241/index.m3u8?token=010101010101"
   ],
   "url_block_patterns": [
     "cdn.ngenix.net",
@@ -2252,7 +2258,12 @@
     "Царьград ТВ": "Новости",
     "Крик-ТВ": "Новости",
     "Первый канал": "Новости",
-    "Царьград": "Новости"
+    "Царьград": "Новости",
+    "Кино и Жизнь": "Кино и сериалы",
+    "Маша и медведь": "Детям",
+    "Мы": "Развлечения",
+    "Наш кинопоказ": "Кинозалы",
+    "ОСН": "Новости"
   },
   "relax_name_keywords": [
     "Камчатка",
