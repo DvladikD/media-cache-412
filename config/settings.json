@@ -721,7 +721,11 @@
     "Еспресо TV",
     "Turkmenistan",
     "Леопард",
-    "Муром ТВ"
+    "Муром ТВ",
+    "Воскресение",
+    "Наша ТВ",
+    "Нестандарт",
+    "Новый век"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -745,7 +749,10 @@
     "http://starcius-cinema.com/10007/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/12039/index.m3u8?token=010101010101",
     "https://flussonic.mkpnet.ru/tv-7a5f996197077375/video.m3u8",
-    "http://starcius-cinema.com/10241/index.m3u8?token=010101010101"
+    "http://starcius-cinema.com/10241/index.m3u8?token=010101010101",
+    "https://tchaikovsky.af-stream.com:991/s/xzztutfc/dom-kino-hd/video.m3u8",
+    "http://777905.live.tvstitch.com/playlist.m3u8?source=aHR0cDovLzE3Ni4xMjIuMTAzLjI0MTo3MDAwL2NoODUvdHJhY2tzLXYxYTEvbW9uby5tM3U4P2xpdmU9MSZpcD0xNzguMTM2LjQyLjIyMCZpZD05NDg4NjUmc2VjcmV0PW4xdTd1aTA2JnNzbD0xJjIxeW89MCZlPTE3OTA3NTMyOTgmc3Q9eWVMNVRuX0tiUlAwVWd0UjctYTBMZw%3D%3D&master=79",
+    "http://starcius-cinema.com/11970/index.m3u8?token=010101010101"
   ],
   "url_block_patterns": [
     "cdn.ngenix.net",
@@ -2263,7 +2270,10 @@
     "Маша и медведь": "Детям",
     "Мы": "Развлечения",
     "Наш кинопоказ": "Кинозалы",
-    "ОСН": "Новости"
+    "ОСН": "Новости",
+    "Наше Аниме": "Кинозалы",
+    "Про любовь": "Кино и сериалы",
+    "Страна FM ТВ": "Музыка"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2689,7 +2699,8 @@
     "киноман": "Киносат",
     "крик": "Крик-ТВ",
     "курай": "Курай TV",
-    "лдпртv": "ЛДПР ТВ"
+    "лдпртv": "ЛДПР ТВ",
+    "странаfмтв": "Страна FM"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
