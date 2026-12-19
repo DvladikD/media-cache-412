@@ -1,2 +1,2 @@
-https://raw.githubusercontent.com/empty180/IPTVrus/main/ekb.m3u
-https://tv-rus.github.io/ru.m3u
+# Источники, отключённые вручную
+
