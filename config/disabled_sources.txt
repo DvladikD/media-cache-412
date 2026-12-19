@@ -1,2 +1,2 @@
-# Источники, отключённые вручную
-
+https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_smotrim.m3u
+https://tv-rus.github.io/ru.m3u
