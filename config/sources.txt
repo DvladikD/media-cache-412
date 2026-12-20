@@ -39,3 +39,6 @@ https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_televizor24.m3
 config/favorites.m3u
 https://raw.githubusercontent.com/IgorPolyakov/iptv-curated/main/curated.m3u
 https://raw.githubusercontent.com/Dimonovich/TV/Dimonovich/FREE/TV
+https://raw.githubusercontent.com/iptv-org/iptv/24d909111e86cd53dc34adb4b96079e3f6c7f61a/streams/ru_zabava.m3u
+https://raw.githubusercontent.com/junguler/m3u-radio-music-playlists/2fdb4b8218b2adf614f3df7b83bb69d96b4b4fa8/radio-mixer/checked/Ukraine.m3u
+https://raw.githubusercontent.com/junguler/m3u-radio-music-playlists/2fdb4b8218b2adf614f3df7b83bb69d96b4b4fa8/radio-mixer/Ukraine.m3u

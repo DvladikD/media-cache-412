@@ -1,2 +1,3 @@
+https://raw.githubusercontent.com/Phoenix89S/IpTV_playlist_2026Ru/main/merged_epg_playlist.m3u
 https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ru_smotrim.m3u
 https://tv-rus.github.io/ru.m3u
