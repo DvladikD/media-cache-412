@@ -1,0 +1,50 @@
+name: Сторож плейлиста (uptime)
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Проверка URL плейлиста
+        id: probe
+        run: |
+          base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          code=$(curl -s -o /tmp/pl-check.m3u -w '%{http_code}' --max-time 30 "$base/playlist.m3u" || true)
+          size=$(wc -c < /tmp/pl-check.m3u 2>/dev/null || echo 0)
+          echo "HTTP $code, размер $size байт"
+          ok=0
+          if [ "$code" = "200" ] && [ "$size" -gt 10000 ] && grep -q '^#EXTM3U' /tmp/pl-check.m3u; then
+            ok=1
+          fi
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+
+      - name: Перезапуск сборки и деплоя, если плейлист недоступен
+        if: steps.probe.outputs.ok != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Плейлист недоступен — запускаю обновление (пересборка + деплой Pages)"
+          gh workflow run update.yml --repo "${{ github.repository }}" --ref main
+
+      - name: Issue-алерт при недоступности
+        if: steps.probe.outputs.ok != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Сторож: плейлист недоступен на GitHub Pages"
+          body="Автопроверка каждые 30 минут не получила playlist.m3u (HTTP не 200, пустой ответ или нет #EXTM3U). Запущена пересборка update.yml. Если после неё сайт не поднялся — включите GitHub Pages вручную: Settings → Pages → Source: GitHub Actions."
+          existing=$(gh issue list --repo "${{ github.repository }}" --search "in:title \"$title\" state:open" --json number --jq 'length')
+          if [ "$existing" = "0" ]; then
+            gh issue create --repo "${{ github.repository }}" --title "$title" --body "$body"
+          else
+            echo "Открытый алерт уже есть — новый не создаю"
+          fi

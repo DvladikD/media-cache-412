@@ -78,3 +78,20 @@ jobs:
       - name: Публикация на GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Проверка, что сайт поднялся и плейлист отдаётся
+        run: |
+          base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          for attempt in 1 2 3 4 5 6; do
+            code=$(curl -s -o /tmp/pl-check.m3u -w '%{http_code}' --max-time 30 "$base/playlist.m3u" || true)
+            size=$(wc -c < /tmp/pl-check.m3u 2>/dev/null || echo 0)
+            echo "попытка $attempt: HTTP $code, размер $size байт"
+            if [ "$code" = "200" ] && [ "$size" -gt 10000 ]; then
+              head -1 /tmp/pl-check.m3u
+              grep -q '^#EXTM3U' /tmp/pl-check.m3u && exit 0
+              echo "манифест не похож на плейлист"
+            fi
+            sleep 20
+          done
+          echo "::error::GitHub Pages не отдаёт playlist.m3u (HTTP $code, размер $size) — сайт выключен или деплой не состоялся"
+          exit 1
