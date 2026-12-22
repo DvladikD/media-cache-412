@@ -26,7 +26,9 @@
     "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=u43rFyAopYHupsFm1EzEfA&e=2096197149&scheme=https",
     "https://bl.rutube.ru/livestream/a969ca8279415378bc8abd345fcfded9/index.m3u8?s=SZrDwW1nln4ChjCoUlSGzA&e=2096715643&scheme=https",
     "http://europaplus.hostingradio.ru:8014/retro320.mp3",
-    "http://emgregion.hostingradio.ru:8064/moscow.retrofm.mp3"
+    "http://emgregion.hostingradio.ru:8064/moscow.retrofm.mp3",
+    "http://starcius-cinema.com/10274/index.m3u8?token=010101010101",
+    "http://starcius-cinema.com/10275/index.m3u8?token=010101010101"
   ],
   "countries": [
     "RU",
@@ -746,7 +748,48 @@
     "Модель для сборки",
     "Закон ТВ",
     "Жизнь Глазова • Удмуртская Республика",
-    "Аригус"
+    "Аригус",
+    "Інформатор FM",
+    "ІРТ",
+    "Ямал",
+    "Эмигрантское радио",
+    "СОК",
+    "Поддержи плейлист на dalink.to/ngrch",
+    "Люкс ФМ",
+    "Країна ФМ",
+    "K2 (Ukraine)",
+    "Буковинська Хвиля 100.0FM",
+    "Бізнес Радіо",
+    "«Громадське радіо»",
+    "FM Галичина",
+    "Дорожное",
+    "Информатор Рок",
+    "Максимум",
+    "Мана Церковь Онлайн",
+    "Мелодия FM",
+    "Пи",
+    "Радио Барабан",
+    "Радио НВ",
+    "Радио Пассаж",
+    "Радіо MAXIMUM",
+    "Радіо Relax",
+    "Радіо Шансон",
+    "Ретро аниме",
+    "Ретро ФМ (Россия)",
+    "Русское",
+    "Стильне радіо 'Перець ФМ'",
+    "Хуго 2",
+    "Хіт FM",
+    "Хит",
+    "Юмор",
+    "ТБН армения",
+    "ТБВ (христианское)",
+    "ТВ МАНА ВАШ",
+    "ТВ МАНА Русский",
+    "Столото ТВ",
+    "Супердискотека 90-х",
+    "Спокойное Радио",
+    "СИ ТВ"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -773,7 +816,10 @@
     "http://starcius-cinema.com/10241/index.m3u8?token=010101010101",
     "https://tchaikovsky.af-stream.com:991/s/xzztutfc/dom-kino-hd/video.m3u8",
     "http://777905.live.tvstitch.com/playlist.m3u8?source=aHR0cDovLzE3Ni4xMjIuMTAzLjI0MTo3MDAwL2NoODUvdHJhY2tzLXYxYTEvbW9uby5tM3U4P2xpdmU9MSZpcD0xNzguMTM2LjQyLjIyMCZpZD05NDg4NjUmc2VjcmV0PW4xdTd1aTA2JnNzbD0xJjIxeW89MCZlPTE3OTA3NTMyOTgmc3Q9eWVMNVRuX0tiUlAwVWd0UjctYTBMZw%3D%3D&master=79",
-    "http://starcius-cinema.com/11970/index.m3u8?token=010101010101"
+    "http://starcius-cinema.com/11970/index.m3u8?token=010101010101",
+    "http://starcius-cinema.com/10274/index.m3u8?token=010101010101",
+    "http://starcius-cinema.com/10275/index.m3u8?token=010101010101",
+    "http://starcius-cinema.com/10840/index.m3u8?token=010101010101"
   ],
   "url_block_patterns": [
     "cdn.ngenix.net",
@@ -944,6 +990,8 @@
     "http://176.113.48.221:8986/147"
   ],
   "preferred_stream_urls": [
+    "http://livetv.mylifeisgood.net.ru/channels/strwc.m3u8",
+    "http://starcius-cinema.com/10274/index.m3u8?token=010101010101",
     "http://tv.ttk.mx:9039",
     "http://188.113.190.15/43/tracks-v1a1/index.m3u8",
     "http://arbiter.bolshoe.tv/?path=streaming/drive/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTIvMjAyNiA4OjA0OjQ3IFBNJmhhc2hfdmFsdWU9c1NoOWZrYUdrVTdjeHM5L0J4aDdyUT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
@@ -2324,7 +2372,9 @@
     "Зал 11 (Смешарики)": "Кинозалы",
     "Зал 12 (Комедии)": "Кинозалы",
     "Зал 1 (Шерлок Холмс)": "Кинозалы",
-    "Зал 10 (Советские мультфильмы)": "Кинозалы"
+    "Зал 10 (Советские мультфильмы)": "Кинозалы",
+    "Документалки и шоу": "Познавательное",
+    "Центр": "Музыка"
   },
   "relax_name_keywords": [
     "Камчатка",
