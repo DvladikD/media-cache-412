@@ -789,7 +789,15 @@
     "Столото ТВ",
     "Супердискотека 90-х",
     "Спокойное Радио",
-    "СИ ТВ"
+    "СИ ТВ",
+    "Наше Радио (Россия)",
+    "Телерадиокомпания 555",
+    "МузCOVERрадио",
+    "Renome TV",
+    "NTK TV",
+    "Konkurent Ukraine",
+    "Чорноморська телерадіокомпанія",
+    "RTVi US"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -987,7 +995,11 @@
     "http://88.218.242.237:8001/Magnat_HD",
     "http://tv.ttk.mx:9039",
     "https://cdn-dvr.ntv.ru/ntv0_hd/index.m3u8",
-    "http://176.113.48.221:8986/147"
+    "http://176.113.48.221:8986/147",
+    "http://31.131.141.195:8000/play/2090/index.m3u8",
+    "https://flussonic.mkpnet.ru/tv-5f6d3cfda1af8989/video.m3u8",
+    "http://176.113.48.221:8986/65",
+    "https://bl.rutube.ru/livestream/c801a7087e29a097192d74c270fbc6c1/index.m3u8?s=0-pbYtpdpnX_n3WwBqRn-Q&e=2096715595&scheme=https"
   ],
   "preferred_stream_urls": [
     "http://livetv.mylifeisgood.net.ru/channels/strwc.m3u8",
@@ -2374,7 +2386,9 @@
     "Зал 1 (Шерлок Холмс)": "Кинозалы",
     "Зал 10 (Советские мультфильмы)": "Кинозалы",
     "Документалки и шоу": "Познавательное",
-    "Центр": "Музыка"
+    "Центр": "Музыка",
+    "Silk Way": "Познавательное",
+    "Star Family": "Кино и сериалы"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2803,7 +2817,8 @@
     "лдпртv": "ЛДПР ТВ",
     "странаfмтв": "Страна FM",
     "царьград": "Царьград ТВ",
-    "zootv": "Зоо ТВ"
+    "zootv": "Зоо ТВ",
+    "fоnмusiстнт": "FON Music"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
@@ -2829,7 +2844,8 @@
     "https://bl.rutube.ru/livestream/c58f502c7bb34a8fcdd976b221fca292/index.m3u8?s=84p6o5De6P9YnBmxeJYtzA&e=2097153895": "Первый канал",
     "https://stream.smotrim.ru/hls2/russia24_int/playlist_3.m3u8": "Россия 24",
     "http://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-04-srt.smil/tracks-v3a1/mono.m3u8": "360° Новости",
-    "http://tv.ttk.mx:9052": "360°"
+    "http://tv.ttk.mx:9052": "360°",
+    "https://streams2.sofast.tv/sofastplayout/33c31ac4-51fa-46ae-afd0-0d1fe5e60a80_0_HLS/master.m3u8": "4K Travel"
   },
   "ww_logo_enabled": true,
   "channel_order": [
