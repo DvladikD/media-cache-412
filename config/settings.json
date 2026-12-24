@@ -798,7 +798,10 @@
     "Konkurent Ukraine",
     "Чорноморська телерадіокомпанія",
     "RTVi US",
-    "Суспільне. Донбас"
+    "Суспільне. Донбас",
+    "Витебск",
+    "Жара (Belarus)",
+    "Второй канал 'Луч'"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -1000,7 +1003,8 @@
     "http://31.131.141.195:8000/play/2090/index.m3u8",
     "https://flussonic.mkpnet.ru/tv-5f6d3cfda1af8989/video.m3u8",
     "http://176.113.48.221:8986/65",
-    "https://bl.rutube.ru/livestream/c801a7087e29a097192d74c270fbc6c1/index.m3u8?s=0-pbYtpdpnX_n3WwBqRn-Q&e=2096715595&scheme=https"
+    "https://bl.rutube.ru/livestream/c801a7087e29a097192d74c270fbc6c1/index.m3u8?s=0-pbYtpdpnX_n3WwBqRn-Q&e=2096715595&scheme=https",
+    "http://176.113.48.221:8986/71"
   ],
   "preferred_stream_urls": [
     "http://livetv.mylifeisgood.net.ru/channels/strwc.m3u8",
@@ -2389,7 +2393,12 @@
     "Документалки и шоу": "Познавательное",
     "Центр": "Музыка",
     "Silk Way": "Познавательное",
-    "Star Family": "Кино и сериалы"
+    "Star Family": "Кино и сериалы",
+    "Bollywood": "Кино и сериалы",
+    "В мире животных": "Познавательное",
+    "Вопросы и ответы": "Познавательное",
+    "Глазами Туриста": "Познавательное",
+    "Домашние животные": "Познавательное"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -2819,7 +2828,8 @@
     "странаfмтв": "Страна FM",
     "царьград": "Царьград ТВ",
     "zootv": "Зоо ТВ",
-    "fоnмusiстнт": "FON Music"
+    "fоnмusiстнт": "FON Music",
+    "ляминор": "Ля-минор ТВ"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
