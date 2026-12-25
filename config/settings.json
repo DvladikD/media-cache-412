@@ -28,7 +28,8 @@
     "http://europaplus.hostingradio.ru:8014/retro320.mp3",
     "http://emgregion.hostingradio.ru:8064/moscow.retrofm.mp3",
     "http://starcius-cinema.com/10274/index.m3u8?token=010101010101",
-    "http://starcius-cinema.com/10275/index.m3u8?token=010101010101"
+    "http://starcius-cinema.com/10275/index.m3u8?token=010101010101",
+    "http://rr2.73mtv.org/~109e1a3c05fcad5b22d13b9453dc0db5122/81/hls/pl.m3u8"
   ],
   "countries": [
     "RU",
@@ -831,7 +832,8 @@
     "http://starcius-cinema.com/11970/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/10274/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/10275/index.m3u8?token=010101010101",
-    "http://starcius-cinema.com/10840/index.m3u8?token=010101010101"
+    "http://starcius-cinema.com/10840/index.m3u8?token=010101010101",
+    "http://rr2.73mtv.org/~109e1a3c05fcad5b22d13b9453dc0db5122/81/hls/pl.m3u8"
   ],
   "url_block_patterns": [
     "cdn.ngenix.net",
@@ -2829,7 +2831,10 @@
     "царьград": "Царьград ТВ",
     "zootv": "Зоо ТВ",
     "fоnмusiстнт": "FON Music",
-    "ляминор": "Ля-минор ТВ"
+    "ляминор": "Ля-минор ТВ",
+    "техно24": "Т24",
+    "365тест": "365 Дней",
+    "365дней": "365 дней ТВ"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
