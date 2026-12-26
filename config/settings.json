@@ -802,7 +802,8 @@
     "Суспільне. Донбас",
     "Витебск",
     "Жара (Belarus)",
-    "Второй канал 'Луч'"
+    "Второй канал 'Луч'",
+    "Европа Плюс"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -833,7 +834,8 @@
     "http://starcius-cinema.com/10274/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/10275/index.m3u8?token=010101010101",
     "http://starcius-cinema.com/10840/index.m3u8?token=010101010101",
-    "http://rr2.73mtv.org/~109e1a3c05fcad5b22d13b9453dc0db5122/81/hls/pl.m3u8"
+    "http://rr2.73mtv.org/~109e1a3c05fcad5b22d13b9453dc0db5122/81/hls/pl.m3u8",
+    "https://tvm3.vedge.infomaniak.com/livecast/tvm3/playlist.m3u8"
   ],
   "url_block_patterns": [
     "cdn.ngenix.net",
@@ -2834,7 +2836,10 @@
     "ляминор": "Ля-минор ТВ",
     "техно24": "Т24",
     "365тест": "365 Дней",
-    "365дней": "365 дней ТВ"
+    "365дней": "365 дней ТВ",
+    "ruтvрутв": "RU.TV",
+    "vоsтоквосток": "Восток ТВ",
+    "жаратv": "Жара"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
