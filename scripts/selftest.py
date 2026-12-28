@@ -137,6 +137,183 @@ check(
     build.epg_icon_url('<channel id="x"><icon src="https://e/1.png"/></channel>') == 'https://e/1.png',
 )
 
+check(
+    'кириллическое имя предпочитается английскому',
+    build.pick_russian_name(
+        ['CNN International', 'Си-эн-эн', 'CNN'],
+        fallback='CNN International',
+    ) == 'Си-эн-эн',
+)
+check(
+    'override находится даже при суффиксе качества в исходном имени',
+    build.resolve_name_override(
+        'Sarafan (576p)',
+        {'sarafan': 'Сарафан'},
+    ) == 'Сарафан',
+)
+check(
+    'однобуквенное имя переопределяется только по точному tvg-id',
+    build.resolve_tvg_id_override(
+        'U.ru@SD',
+        settings.get('tvg_id_name_overrides', {}),
+    ) == 'Ю'
+    and not build.resolve_tvg_id_override(
+        'U',
+        settings.get('tvg_id_name_overrides', {}),
+    ),
+)
+check(
+    'полное имя Смотрим 100% сопоставляется после очистки качества',
+    build.resolve_name_override(
+        'Smotrim 100% Prazdnik (1080p)',
+        {
+            build.canonical_key('smotrim 100% prazdnik'):
+                'Смотрим 100% Праздник',
+        },
+    ) == 'Смотрим 100% Праздник',
+)
+check(
+    'английский канал не получает вымышленное русское имя',
+    build.pick_russian_name(
+        ['CNN International', 'CNN'],
+        fallback='CNN International',
+    ) == 'CNN International',
+)
+check(
+    'ручное переименование остаётся приоритетом',
+    build.pick_official_name(
+        'Россия 1',
+        ['Russia 1', 'Россия 1'],
+        fallback='Russia 1',
+    ) == 'Россия 1',
+)
+check(
+    'видимые латинские названия каналов имеют русские override',
+    all(
+        settings.get('name_overrides', {}).get(key) == value
+        for key, value in {
+            'match arena': 'Матч! Арена',
+            'match boets': 'Матч! Боец',
+            'match igra': 'Матч! Игра',
+            'match premier': 'Матч! Премьер',
+            'match strana': 'Матч! Страна',
+            'match ultra': 'Матч! Ультра',
+            'boks tv': 'Бокс ТВ',
+            'mma-tv.com': 'ММА-ТВ',
+            'russian extreme ultra': 'Русский Экстрим Ultra',
+            'astrahan.ru sport': 'Астрахань спорт',
+            'start triumf': 'Старт Триумф',
+            'poekhali': 'Поехали!',
+            'sarafan': 'Сарафан',
+            'smotrim 100% k 1': 'Смотрим 100% К одному',
+            'smotrim 100% prazdnik': 'Смотрим 100% Праздник',
+            'smotrim 100% talk-show': 'Смотрим 100% Ток-шоу',
+            'subbota!': 'Суббота!',
+            'tnt (russia)': 'ТНТ',
+            'tvoe tv': 'Твоё ТВ',
+            'tvoye tv yumor': 'Твоё ТВ Юмор',
+            'aris 24': 'Арис 24',
+            'arkhyz 24': 'Архыз 24',
+            'arktika 24': 'Арктика 24',
+            'astrahan 24': 'Астрахань 24',
+            'bashkortostan 24': 'Башкортостан 24',
+            'belgorod 24': 'Белгород 24',
+            '365 days tv': '365 дней ТВ',
+            'city eden kinodok': 'Сити Эдем Кинодок',
+            'doctor': 'Доктор',
+            'glazami turista': 'Глазами туриста',
+            'istoriya': 'История',
+            'kto est kto': 'Кто есть кто',
+            'nauka': 'Наука',
+            'neizvestnaya planeta': 'Неизвестная планета',
+        }.items()
+    ),
+)
+effective_overrides = dict(overrides)
+for raw_name, russian_name in list(overrides.items()):
+    effective_overrides.setdefault(build.canonical_key(raw_name), russian_name)
+observed_names = {
+    'Poekhali!': 'Поехали!',
+    'Sarafan': 'Сарафан',
+    'Smotrim 100% k 1 (1080p)': 'Смотрим 100% К одному',
+    'Smotrim 100% Prazdnik (1080p)': 'Смотрим 100% Праздник',
+    'Smotrim 100% Talk-show (1080p)': 'Смотрим 100% Ток-шоу',
+    'Subbota! (1080p)': 'Суббота!',
+    'TNT (Russia) HD (1080p)': 'ТНТ',
+    'Tvoe TV (1080p)': 'Твоё ТВ',
+    'Tvoye TV Yumor (1080p)': 'Твоё ТВ Юмор',
+    'Aris 24 (720p) [Not 24/7]': 'Арис 24',
+    'Arkhyz 24 (1080p)': 'Архыз 24',
+    'Arktika 24 (1080p)': 'Арктика 24',
+    'Astrahan 24 (720p)': 'Астрахань 24',
+    'Bashkortostan 24 (1080p)': 'Башкортостан 24',
+    'Belgorod 24 (1080p)': 'Белгород 24',
+    '365 days TV (576p)': '365 дней ТВ',
+    'City Eden KinoDok [Not 24/7]': 'Сити Эдем Кинодок',
+    'Doctor (1080p)': 'Доктор',
+    'Glazami Turista': 'Глазами туриста',
+    'Istoriya (576p)': 'История',
+    'Kto est kto (576p)': 'Кто есть кто',
+    'Nauka (1080p)': 'Наука',
+    'Neizvestnaya planeta': 'Неизвестная планета',
+}
+check(
+    'имена со скриншотов разрешаются вместе с качеством/служебными суффиксами',
+    all(
+        build.resolve_name_override(name, effective_overrides) == russian_name
+        for name, russian_name in observed_names.items()
+    ),
+)
+same_id_names = build.index_russian_names_by_tvg_id([
+    build.Channel(
+        name='Sarafan', tvg_name='Sarafan', tvg_id='Sarafan.ru@SD',
+        logo='', group='', country='RU', url='http://example.com/latin',
+    ),
+    build.Channel(
+        name='Сарафан', tvg_name='Сарафан', tvg_id='Sarafan.ru@HD',
+        logo='', group='', country='RU', url='http://example.com/cyrillic',
+    ),
+])
+check(
+    'кириллическое имя восстанавливается по тому же специфичному tvg-id',
+    build.resolve_russian_tvg_name('Sarafan.ru@SD', same_id_names) == 'Сарафан',
+)
+generic_id_names = build.index_russian_names_by_tvg_id([
+    build.Channel(
+        name='Суббота!', tvg_name='Суббота!', tvg_id='super',
+        logo='', group='', country='RU', url='http://example.com/generic',
+    ),
+])
+check(
+    'общий tvg-id не используется для подстановки имени',
+    not build.resolve_russian_tvg_name('super', generic_id_names),
+)
+check(
+    'русский алиас базы точно сопоставляется по имени источника',
+    build.resolve_russian_alias(
+        ['English Channel'],
+        build.database_name_aliases([
+            {'name': 'English Channel', 'alt_names': 'English Alias;Русский канал'},
+        ]),
+    ) == 'Русский канал',
+)
+check(
+    'неподтверждённое сходство не выдумывает русское имя',
+    not build.resolve_russian_alias(
+        ['A2'],
+        build.database_name_aliases([
+            {'name': 'А2', 'alt_names': 'А2'},
+        ]),
+    ),
+)
+check(
+    'pick_display_name предпочитает русское display-name',
+    build.pick_display_name(
+        ['CNN International', 'CNN International', 'Си-эн-эн'],
+        'CNN International',
+    ) == 'Си-эн-эн',
+)
+
 ww_index = build.build_ww_index(
     [
         {'id': 'ch_1', 'slug': 'ntv.ru', 'name': 'НТВ', 'aliases': '', 'parent': ''},

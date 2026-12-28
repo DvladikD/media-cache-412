@@ -161,6 +161,72 @@ def clean_official(value: str) -> str:
     return text
 
 
+def has_cyrillic(value: str) -> bool:
+    return any('\u0400' <= char <= '\u04ff' for char in (value or ''))
+
+
+def pick_russian_name(candidates: list[str], fallback: str = '') -> str:
+    """Предпочитает кириллическое имя, не меняя английские каналы на случайный fallback."""
+    cleaned = [clean_official(candidate) for candidate in candidates]
+    cleaned = [candidate for candidate in cleaned if candidate]
+    if not cleaned:
+        return clean_official(fallback)
+    russian = [candidate for candidate in cleaned if has_cyrillic(candidate)]
+    if russian:
+        return russian[0]
+    return clean_official(fallback) or cleaned[0]
+
+
+def pick_official_name(override: str, candidates: list[str], fallback: str = '') -> str:
+    """Ручное переименование всегда выше автоматических справочников."""
+    if clean_official(override):
+        return clean_official(override)
+    return pick_russian_name(candidates, fallback)
+
+
+def resolve_name_override(value: str, overrides: dict[str, str]) -> str:
+    """Finds an override using both raw and quality/region-cleaned name keys."""
+    cleaned = clean_official(value)
+    for candidate in (value, cleaned):
+        for key in (canonical_key(candidate), normalize(candidate)):
+            override = overrides.get(key)
+            if override:
+                return clean_official(override)
+    return ''
+
+
+def resolve_tvg_id_override(tvg_id: str, overrides: dict[str, str]) -> str:
+    key = (tvg_id or '').split('@', 1)[0].strip().lower()
+    return clean_official(overrides.get(key, ''))
+
+
+def database_name_aliases(rows: list[dict[str, str | None]]) -> dict[str, str]:
+    """Source/alt names with a verified Cyrillic alternative → Russian display name."""
+    aliases: dict[str, str] = {}
+    for row in rows:
+        alternatives = [
+            part.strip() for part in (row.get('alt_names') or '').split(';')
+        ]
+        russian = [name for name in alternatives if has_cyrillic(name)]
+        if not russian:
+            continue
+        official = clean_official(russian[0])
+        for alias in [row.get('name') or '', *alternatives]:
+            key = canonical_key(clean_official(alias))
+            if key:
+                aliases.setdefault(key, official)
+    return aliases
+
+
+def resolve_russian_alias(candidates: list[str], alias_index: dict[str, str]) -> str:
+    """Resolves only exact aliases backed by the channel database."""
+    for candidate in candidates:
+        key = canonical_key(clean_official(candidate))
+        if key and key in alias_index:
+            return alias_index[key]
+    return ''
+
+
 def with_source_details(official: str, source_name: str, shift: int) -> str:
     """Добавляет к каноническому имени регион и сдвиг из исходного плейлиста."""
     name = official.strip()
@@ -190,6 +256,7 @@ def pick_display_name(raw_names: list[str], source_name: str) -> str:
     best = max(
         cleaned,
         key=lambda name: (
+            has_cyrillic(name),
             counts[name],
             difflib.SequenceMatcher(None, normalize(name), source_norm).ratio(),
             -len(name),
@@ -220,7 +287,9 @@ def load_canonical_names(settings: dict) -> dict[str, str]:
     return names
 
 
-def load_database_names(settings: dict) -> tuple[dict[str, str], dict[str, set[str]]]:
+def load_database_names(
+    settings: dict,
+) -> tuple[dict[str, str], dict[str, set[str]], dict[str, str]]:
     """ID iptv-org → (русское имя, категории из базы каналов)."""
     url = settings.get(
         'channels_csv_url',
@@ -230,11 +299,13 @@ def load_database_names(settings: dict) -> tuple[dict[str, str], dict[str, set[s
         raw = fetch_text(url, timeout=120)
     except Exception as error:
         log(f'Не удалось загрузить channels.csv: {error}')
-        return {}, {}
+        return {}, {}, {}
     names: dict[str, str] = {}
     categories: dict[str, set[str]] = {}
     topic_map = settings.get('database_category_map', {})
-    for row in csv.DictReader(io.StringIO(raw)):
+    rows = list(csv.DictReader(io.StringIO(raw)))
+    aliases = database_name_aliases(rows)
+    for row in rows:
         channel_id = (row.get('id') or '').strip()
         if not channel_id:
             continue
@@ -257,8 +328,11 @@ def load_database_names(settings: dict) -> tuple[dict[str, str], dict[str, set[s
                     break
         if topics:
             categories[channel_id.lower()] = topics
-    log(f'Справочник iptv-org/database: {len(names)} имён, {len(categories)} категорий')
-    return names, categories
+    log(
+        f'Справочник iptv-org/database: {len(names)} имён, '
+        f'{len(categories)} категорий, {len(aliases)} русских алиасов'
+    )
+    return names, categories, aliases
 
 
 def assign_category(channel: Channel, settings: dict) -> str:
@@ -369,6 +443,29 @@ class Channel:
 
     def __post_init__(self) -> None:
         self.norm_name = normalize(self.tvg_name or self.name)
+
+
+def index_russian_names_by_tvg_id(channels: list[Channel]) -> dict[str, str]:
+    """Indexes observed Cyrillic channel names by their specific Russian tvg-id."""
+    counts_by_id: dict[str, dict[str, int]] = {}
+    for channel in channels:
+        tvg_id = (channel.tvg_id or '').split('@', 1)[0].strip().lower()
+        if not tvg_id.endswith('.ru'):
+            continue
+        name = clean_official(channel.tvg_name or channel.name)
+        if not name or not has_cyrillic(name):
+            continue
+        counts = counts_by_id.setdefault(tvg_id, {})
+        counts[name] = counts.get(name, 0) + 1
+    return {
+        tvg_id: max(names, key=names.get)
+        for tvg_id, names in counts_by_id.items()
+    }
+
+
+def resolve_russian_tvg_name(tvg_id: str, names_by_tvg_id: dict[str, str]) -> str:
+    key = (tvg_id or '').split('@', 1)[0].strip().lower()
+    return names_by_tvg_id.get(key, '')
 
 
 def read_settings(path: Path) -> dict:
@@ -1757,8 +1854,9 @@ def main() -> int:
             except ValueError:
                 pass
         canonical_names = load_canonical_names(settings)
-        database_names, database_categories = load_database_names(settings)
+        database_names, database_categories, database_aliases = load_database_names(settings)
         settings['_database_categories'] = database_categories
+        settings['_russian_aliases'] = database_aliases
         name_overrides = settings.get('name_overrides', {})
         # Ключи могут быть записаны с «ё»/пунктуацией, а ищем по каноническому ключу.
         for _key, _value in list(name_overrides.items()):
@@ -1792,6 +1890,7 @@ def main() -> int:
                 int(settings.get('state_max_age_days', 14)),
             )
         )
+        settings['_russian_names_by_tvg_id'] = index_russian_names_by_tvg_id(channels)
         forced_urls = set(settings.get('force_include_urls', []))
         id_overrides = settings.get('epg_id_overrides', {})
         for channel in channels:
@@ -1978,20 +2077,44 @@ def main() -> int:
                 stream.tvg_shift = 0
             best = working[0]
             base_id = best.tvg_id.split('@')[0].lower()
-            official = (
-                (
-                    name_overrides.get(canonical_key(best.tvg_name or best.name))
-                    or name_overrides.get(normalize(best.tvg_name or best.name))
+            override = (
+                resolve_tvg_id_override(
+                    best.tvg_id,
+                    settings.get('tvg_id_name_overrides', {}),
                 )
-                or canonical_names.get(best.epg_id)
-                or database_names.get(base_id)
-                or (
-                    pick_display_name(raw_by_id.get(best.epg_id, []), best.name)
-                    if best.epg_id
-                    else clean_official(best.name)
-                )
+                or resolve_name_override(best.tvg_name or best.name, name_overrides)
             )
-            official = clean_official(official)
+            epg_name = (
+                pick_display_name(raw_by_id.get(best.epg_id, []), best.name)
+                if best.epg_id
+                else ''
+            )
+            russian_alias = resolve_russian_alias(
+                [best.tvg_name, best.name, epg_name],
+                settings['_russian_aliases'],
+            )
+            russian_tvg_name = resolve_russian_tvg_name(
+                best.tvg_id,
+                settings['_russian_names_by_tvg_id'],
+            )
+            if override:
+                official = clean_official(override)
+            elif russian_tvg_name:
+                official = russian_tvg_name
+            elif russian_alias:
+                official = russian_alias
+            else:
+                official = pick_official_name(
+                    '',
+                    [
+                        canonical_names.get(best.epg_id, ''),
+                        database_names.get(base_id, ''),
+                        epg_name,
+                        best.tvg_name,
+                        best.name,
+                    ],
+                    fallback=clean_official(best.tvg_name or best.name),
+                )
             official = with_source_details(official, best.name, 0)
             category = assign_category(best, settings)
             for stream in working:
@@ -2029,11 +2152,7 @@ def main() -> int:
                     merged[key]['streams'].append(stream)
         prepared = list(merged.values())
         for item in prepared:
-            name = (
-                name_overrides.get(canonical_key(item['name']))
-                or name_overrides.get(normalize(item['name']))
-                or item['name']
-            )
+            name = resolve_name_override(item['name'], name_overrides) or item['name']
             # Чистка до финального слияния: «71. РБК» и «РБК» должны стать одним каналом.
             name = re.sub(r'^\d+[.)]\s*', '', name).replace('|', ' • ')
             item['name'] = name
