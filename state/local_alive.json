@@ -1,10 +1,16 @@
 {
  "urls": {
+  "http://176.100.46.245:90/red/index.m3u8": "2026-12-28T07:34:14.156618+00:00",
+  "http://176.113.48.221:8986/111": "2026-12-28T07:34:14.156618+00:00",
   "http://176.113.48.221:8986/44": "2026-12-10T11:22:12.532873+00:00",
+  "http://178.124.152.238:8088/sony": "2026-12-28T07:34:14.156618+00:00",
+  "http://178.134.1.158:8081/red/index.m3u8": "2026-12-28T07:34:14.156618+00:00",
   "http://31.131.141.195:8000/play/2030/index.m3u8": "2026-12-15T06:09:16.140162+00:00",
   "http://91.205.196.7:8000/play/a019": "2026-12-15T06:09:16.140162+00:00",
   "http://dmitry-tv.ddns.net/hls/CH_MCMHD720_IRK.m3u8": "2026-12-13T17:36:43.144916+00:00",
   "http://tshift-1.telecoma.tv/sts/index.m3u8": "2026-12-15T06:09:16.140162+00:00",
-  "https://flussonic.mkpnet.ru/tv-9cb92ea0862cd7b0/video.m3u8": "2026-12-15T06:09:16.140162+00:00"
+  "https://flussonic.mkpnet.ru/tv-9cb92ea0862cd7b0/video.m3u8": "2026-12-15T06:09:16.140162+00:00",
+  "https://inforedvos.lcdn.claro.net.co/Content/HLS_HLS_DIR/Live/channel(REDMASHDWEB)/master.m3u8": "2026-12-28T07:34:14.156618+00:00",
+  "https://river-4-421.rtbcdn.ru/hls-vod/UV6jW0bezQJYngPmqBMikw/1798659102/1891/0x5000c500e539c97b/d2deee2b1e68476daa2645ef36da01db.mp4.m3u8?i=3840x2160_16056&streams=v1a1": "2026-12-28T07:33:52.332292+00:00"
  }
 }

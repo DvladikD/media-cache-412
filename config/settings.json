@@ -853,7 +853,8 @@
     "МТРК (Петропавловск)",
     "Репортёр",
     "УТРК",
-    "СТВ Беларусь"
+    "СТВ Беларусь",
+    "Groznyj"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -1150,6 +1151,13 @@
     "https://bl.rutube.ru/livestream/9f87a9a0cecbe773be6fddcbd93585ac/index.m3u8?s=es0Qk2psZt4j95QNiU18SA&e=2097105954&scheme=https"
   ],
   "preferred_stream_urls": [
+    "http://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-03-srt.smil/tracks-v5a1/mono.m3u8",
+    "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-03-srt.smil/tracks-v5a1/mono.m3u8",
+    "https://bl.rutube.ru/livestream/07beff61e617797db550cc3a5f6ad92b/index.m3u8?s=wPcTalmAqEqZnrPOcHHWtQ&e=2097796669&scheme=https",
+    "http://tv.ttk.mx:9052",
+    "http://arbiter.bolshoe.tv/?path=streaming/podmoscowe360/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTQvMjAyNiA3OjQ5OjEzIEFNJmhhc2hfdmFsdWU9b0VEeTRHckw4MUZISWpPa3E1bFNIUT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
+    "http://arbiter.bolshoe.tv/?path=streaming/podmoscowe360/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMjAvMjAyNiA3OjU0OjQ1IFBNJmhhc2hfdmFsdWU9TjdCeFhBY3UwTUxyVWQ2Z3owSUc0dz09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
+    "https://360tv-live.lg.mncdn.com/tv360_turkmedya/live.m3u8",
     "https://flussonic.mkpnet.ru/tv-7d5e5db805057e8f/video.m3u8",
     "http://vod.tuva.ru/friday/index.m3u8",
     "http://85.117.61.84/piatnica/index.m3u8",
@@ -4738,7 +4746,11 @@
     "ANTENNA Нуар": "Кинозалы",
     "НТВ": "Досуг",
     "Спас": "Религия",
-    "Терраса": "Релакс"
+    "Терраса": "Релакс",
+    "ANTENNA Noir": "Кинозалы",
+    "ANTENNA Hollywood Classics": "Кинозалы",
+    "ANTENNA 80s Movies": "Кинозалы",
+    "ANTENNA 70s Movies": "Кинозалы"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -5186,7 +5198,9 @@
     "загородный": "Загородный International",
     "vipmegahit": "viju+ Megahit",
     "vipserial": "viju+ Serial",
-    "actionhollywood": "Action Hollywood Movies"
+    "actionhollywood": "Action Hollywood Movies",
+    "art": "Арт",
+    "365днейтест": "365 дней ТВ"
   },
   "epg_id_overrides": {
     "semtelesig-kz": "sts"
@@ -5230,7 +5244,8 @@
     "http://tv.ttk.mx:9184": "viju Explore",
     "http://tv.ttk.mx:9185": "viju History",
     "https://flussonic.mkpnet.ru/tv-687ba838ca927b9a/video.m3u8": "viju History",
-    "http://tv.ttk.mx:9186": "Viju Nature"
+    "http://tv.ttk.mx:9186": "Viju Nature",
+    "https://live-vgtrksmotrim.cdnvideo.ru/vgtrksmotrim/smotrim-live-03-srt.smil/playlist.m3u8": "360°"
   },
   "ww_logo_enabled": true,
   "channel_order": [
