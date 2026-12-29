@@ -2058,7 +2058,7 @@ function mostCommon(values) {
 
 function blacklistChip(blacklisted) {
     return blacklisted
-        ? '<span class="chip warn blacklist-chip" data-tip="Канал находится в чёрном списке">В чёрном списке</span>'
+        ? `<span class="tip-host blacklist-mark" data-tip="Канал находится в чёрном списке" role="img" aria-label="Канал находится в чёрном списке">${ICON_X}</span>`
         : '';
 }
 

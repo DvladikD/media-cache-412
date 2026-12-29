@@ -295,6 +295,20 @@ input[type="number"] { font-variant-numeric: tabular-nums; }
     border-color: rgba(215, 162, 63, 0.3);
     color: #e8be6a;
 }
+.blacklist-mark {
+    display: inline-flex;
+    flex: 0 0 17px;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    color: var(--danger);
+}
+.blacklist-mark svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2.8;
+}
 .status.s-blocked {
     background: var(--surface-3);
     border-color: var(--border);
