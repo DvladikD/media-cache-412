@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import build  # noqa: E402
+sys.path.insert(0, str(ROOT / 'tools'))
+import panel  # noqa: E402
 
 checks: list[tuple[str, bool]] = []
 
@@ -135,6 +137,19 @@ check('алиас Первый канал в слаг логотипа', 'channe
 check(
     'иконка EPG достаётся из XML канала',
     build.epg_icon_url('<channel id="x"><icon src="https://e/1.png"/></channel>') == 'https://e/1.png',
+)
+check(
+    'чёрный список канала определяется по исходному и отображаемому имени',
+    panel.is_blacklisted_channel(
+        'English Channel',
+        'Русский канал',
+        {build.canonical_key('Русский канал')},
+    )
+    and not panel.is_blacklisted_channel(
+        'Другой канал',
+        'Третий канал',
+        {build.canonical_key('Русский канал')},
+    ),
 )
 
 check(

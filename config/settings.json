@@ -927,7 +927,11 @@
     "TBN Україна",
     "NTV Vitrina",
     "MNB Монголын Мэдээ",
-    "Капитан фантастика"
+    "Капитан фантастика",
+    "Arirang TV UN",
+    "Arirang TV Korea",
+    "Arirang",
+    "Belsat"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -5367,7 +5371,8 @@
     "Кинозалы 12": "Кино и сериалы",
     "Кинозалы 11": "Кино и сериалы",
     "Кинозалы 1": "Кино и сериалы",
-    "Индийские фильмы": "Кино и сериалы"
+    "Индийские фильмы": "Кино и сериалы",
+    "Amedia 2": "Кино и сериалы"
   },
   "relax_name_keywords": [
     "Камчатка",
@@ -5865,7 +5870,8 @@
     "bridgetvclassic": "BRIDGE Classic",
     "bridgetvhits": "BRIDGE Hits",
     "bridgetv": "BRIDGE",
-    "курайтв": "Курай TV"
+    "курайтв": "Курай TV",
+    "vippremiere": "viju+ Premiere"
   },
   "tvg_id_name_overrides": {
     "u.ru": "Ю"

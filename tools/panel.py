@@ -517,6 +517,16 @@ def fetch_streams(force: bool = False) -> dict:
             _streams_building.set()
 
 
+def is_blacklisted_channel(
+    raw_name: str, resolved_name: str, excluded_names: set[str],
+) -> bool:
+    """Checks both source and displayed names against the channel-name blacklist."""
+    return any(
+        key and key in excluded_names
+        for key in (canonical_key(raw_name), canonical_key(resolved_name))
+    )
+
+
 def _build_streams(force: bool = False) -> dict:
     settings = load_settings()
     raw: list = []
@@ -685,6 +695,7 @@ def _build_streams(force: bool = False) -> dict:
             resolved_name = custom_name
             merged_from = ''
         base_name = resolved_name
+        blacklisted = is_blacklisted_channel(name, base_name, excluded_names)
         items.append({
             'url': url,
             'name': name,
@@ -701,6 +712,7 @@ def _build_streams(force: bool = False) -> dict:
             'status': status,
             'statusLabel': STATUS_LABELS.get(status, status),
             'excluded': excluded,
+            'blacklisted': blacklisted,
             'blocked': blocked,
             'inPlaylist': in_playlist,
             'epg': bool(item.get('epg_id')),
@@ -753,12 +765,13 @@ def _build_streams(force: bool = False) -> dict:
     for entry in items:
         group_entry = groups_by_key.setdefault(entry['groupKey'], {
             'name': entry['groupName'], 'streams': [], 'inPlaylist': 0,
-            'alive': 0, 'dead': 0, 'mergedFrom': set(),
+            'alive': 0, 'dead': 0, 'blacklisted': False, 'mergedFrom': set(),
         })
         group_entry['streams'].append(entry)
         group_entry['inPlaylist'] += bool(entry['inPlaylist'])
         group_entry['alive'] += bool(entry['alive'])
         group_entry['dead'] += 0 if entry['alive'] else 1
+        group_entry['blacklisted'] = group_entry['blacklisted'] or entry['blacklisted']
         if entry.get('mergedFrom'):
             group_entry['mergedFrom'].add(entry['mergedFrom'])
     groups_index = []
@@ -774,6 +787,7 @@ def _build_streams(force: bool = False) -> dict:
             'inPlaylist': group_entry['inPlaylist'],
             'alive': group_entry['alive'],
             'dead': group_entry['dead'],
+            'blacklisted': group_entry['blacklisted'],
             'mergedFrom': sorted(group_entry['mergedFrom']),
         })
     with _streams_lock:
@@ -3674,12 +3688,16 @@ class PanelHandler(BaseHTTPRequestHandler):
                         for item in all_items:
                             gentry = grouped_by_key.setdefault(item['groupKey'], {
                                 'name': item['groupName'], 'streams': [],
-                                'inPlaylist': 0, 'alive': 0, 'dead': 0, 'mergedFrom': set(),
+                                'inPlaylist': 0, 'alive': 0, 'dead': 0,
+                                'blacklisted': False, 'mergedFrom': set(),
                             })
                             gentry['streams'].append(item)
                             gentry['inPlaylist'] += bool(item['inPlaylist'])
                             gentry['alive'] += bool(item['alive'])
                             gentry['dead'] += 0 if item['alive'] else 1
+                            gentry['blacklisted'] = (
+                                gentry['blacklisted'] or item['blacklisted']
+                            )
                             if item.get('mergedFrom'):
                                 gentry['mergedFrom'].add(item['mergedFrom'])
                         groups_index = []
@@ -3692,7 +3710,9 @@ class PanelHandler(BaseHTTPRequestHandler):
                                 'name': gentry['name'], 'streams': gentry['streams'],
                                 'total': len(gentry['streams']),
                                 'inPlaylist': gentry['inPlaylist'], 'alive': gentry['alive'],
-                                'dead': gentry['dead'], 'mergedFrom': sorted(gentry['mergedFrom']),
+                                'dead': gentry['dead'],
+                                'blacklisted': gentry['blacklisted'],
+                                'mergedFrom': sorted(gentry['mergedFrom']),
                             })
                     groups = []
                     for entry in groups_index:
@@ -3707,6 +3727,7 @@ class PanelHandler(BaseHTTPRequestHandler):
                             'matched': len(hits), 'total': entry['total'],
                             'inPlaylist': entry['inPlaylist'],
                             'alive': entry['alive'], 'dead': entry['dead'],
+                            'blacklisted': entry['blacklisted'],
                             'mergedFrom': entry['mergedFrom'],
                         })
                     groups.sort(key=lambda item: stream_sort(item['streams'][0]))

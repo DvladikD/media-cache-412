@@ -2056,6 +2056,12 @@ function mostCommon(values) {
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 
+function blacklistChip(blacklisted) {
+    return blacklisted
+        ? '<span class="chip warn blacklist-chip" data-tip="Канал находится в чёрном списке">В чёрном списке</span>'
+        : '';
+}
+
 function renderStreamGroup(group, index) {
     const gid = `s${index}`;
     const groupEpg = mostCommon(group.streams.map((stream) => stream.epgId));
@@ -2108,6 +2114,7 @@ function renderStreamGroup(group, index) {
         ? `<img class="channel-logo" src="${escapeAttr(logoSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '';
     const head = `<span class="tip-host name-host" data-tip="${escapeAttr(group.name)}"><span class="group-name">${escapeHtml(group.name)}</span><button type="button" class="icon-btn channel-copy-btn" data-tip="Скопировать имя канала" aria-label="Скопировать имя канала" onclick="copyChannelName(event, this)">${ICON_COPY}</button></span>
+        ${blacklistChip(group.blacklisted)}
         ${categoryLabel}
         ${epgSpan(groupEpg, group.name)}
         ${hint}
@@ -2146,6 +2153,7 @@ function renderStreamRow(stream, fallbackName = '') {
         <div class="stream-body">
             <div class="stream-line">
                 ${stream.customName ? `<span class="pill warn-pill" data-tip="Своё имя этого потока">→ ${escapeHtml(stream.customName)}</span>` : ''}
+                ${blacklistChip(stream.blacklisted)}
                 ${showReasonPill ? `<span class="pill" data-tip="Причина, почему поток не в плейлисте">${escapeHtml(reasonText)}</span>` : ''}
                 ${stream.epg ? '<span class="pill muted-pill">EPG</span>' : ''}
                 ${stream.shift ? '<span class="pill warn-pill">сдвиг</span>' : ''}
