@@ -944,7 +944,9 @@
     "Беларусь РТР",
     "Толк",
     "FightBox Rossiya",
-    "Первый канал Спорт"
+    "Первый канал Спорт",
+    "Пятый канал Int.",
+    "ТНТ International"
   ],
   "exclude_name_contains": [
     "BYСТВ BYСТВ",
@@ -1268,6 +1270,15 @@
     "https://flussonic.mkpnet.ru/tv-e3d23fc7511b5fcd/video.m3u8"
   ],
   "preferred_stream_urls": [
+    "https://live.smotrim.ru/vgtrk/0/kultura-hd/index.m3u8",
+    "https://flussonic.mkpnet.ru/tv-111deaa2142146ee/video.m3u8",
+    "https://bl.rutube.ru/livestream/d0c0d69362edfbe706cb82d973439bb5/index.m3u8?s=PyJ0qeOAzJ5EiVxE3UfhYA&e=2098014286&scheme=https",
+    "https://stream.smotrim.ru/hls2/russia_k_dubl3/playlist_5.m3u8",
+    "https://stream.smotrim.ru/hls2/russia_k_dubl2/playlist_5.m3u8",
+    "https://stream.smotrim.ru/hls2/russia_k_dubl1/playlist_5.m3u8",
+    "http://31.131.141.195:8000/play/1050/index.m3u8",
+    "https://flussonic.mkpnet.ru/tv-a5ff8c7a86c8b951/video.m3u8",
+    "http://tv.ttk.mx:9004",
     "https://flussonic.mkpnet.ru/tv-e3d23fc7511b5fcd/video.m3u8",
     "http://85.117.61.84/khl/index.m3u8",
     "http://arbiter.bolshoe.tv/?path=streaming/khl/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTgvMjAyNiA3OjUxOjM0IFBNJmhhc2hfdmFsdWU9Snh0U0FFUlVGWmg1ZkFBM2V3LzNrUT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
@@ -4175,9 +4186,6 @@
     "http://arbiter.bolshoe.tv/?path=abr2/rtdhdru/71/copy/playlist.m3u8&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTgvMjAyNiA3OjU3OjU5IEFNJmhhc2hfdmFsdWU9alE3RVQvWmtkSVdhWXVENlZUTzZoUT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
     "http://arbiter.bolshoe.tv/?path=abr2/rtdhdru/71/copy/playlist.m3u8&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTcvMjAyNiA4OjE1OjMyIFBNJmhhc2hfdmFsdWU9ZWdwZ3VES0lIeVVWblBPK3VHK2JFUT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
     "https://rt-rtd.rttv.com/live/rtdoc/playlist.m3u8",
-    "https://flussonic.mkpnet.ru/tv-a5ff8c7a86c8b951/video.m3u8",
-    "http://31.131.141.195:8000/play/1050/index.m3u8",
-    "http://tv.ttk.mx:9004",
     "http://dmitry-tv.ddns.net/hls/DVB-T2/CH_5TV.m3u8",
     "http://5.188.221.43:8080/play/5_kanal",
     "http://arbiter.bolshoe.tv/?path=streaming/5kanal/71/tvrec/playlist.m3u8&&wmsAuthSign=c2VydmVyX3RpbWU9MTIvMTIvMjAyNiA3OjUyOjM3IEFNJmhhc2hfdmFsdWU9bTBqanMyVzdsNXROajlNNWNXSXF3UT09JnZhbGlkbWludXRlcz03MjAmaWQ9Nzc3",
@@ -5820,7 +5828,7 @@
     "матч!": "Матч!",
     "sts": "СТС",
     "тнт": "ТНТ",
-    "культура": "Культура",
+    "культура": "Россия-Культура",
     "пятый канал": "Пятый канал",
     "рен тв": "РЕН ТВ",
     "звезда": "Звезда",
@@ -6024,7 +6032,8 @@
     "рентвinт": "РенТВ International",
     "novorossiyatv": "Новороссия ТВ",
     "kinoman": "КИНОСАТ",
-    "честныйдетектив": "Смотрим Честный детектив"
+    "честныйдетектив": "Смотрим Честный детектив",
+    "экшн": "Экшн фильмы"
   },
   "tvg_id_name_overrides": {
     "u.ru": "Ю"
